@@ -72,6 +72,28 @@ class LaunchTest {
         compose.onAllNodesWithText("30 盒").onFirst().assertIsDisplayed()
     }
 
+    @Test fun paymentWithoutExpense() {
+        addCustomer()
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("entry_payment").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000) {compose.onNodeWithTag("付款金额（元）").isDisplayed()}
+        compose.onNodeWithText("客户").performClick()
+        compose.waitUntil(6000) {compose.onNodeWithText("林示例 · 星河医院").isDisplayed()}
+        compose.onNodeWithText("林示例 · 星河医院").performClick()
+        compose.onNodeWithTag("付款金额（元）").performTextReplacement("2000")
+        compose.onNodeWithText("支付方式").performClick()
+        compose.waitUntil(6000) {compose.onNodeWithText("现金").isDisplayed()}
+        compose.onNodeWithText("现金").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("记录付款"))
+        compose.onNodeWithTag("合同、审批或业务依据").performTextReplacement("测试合同")
+        compose.onNodeWithText("记录付款").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000) {compose.onNodeWithTag("tab_2").isDisplayed()}
+        compose.onNodeWithTag("tab_2").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithText("¥2000.00").isDisplayed()}
+        compose.onNodeWithText("全部单据与预付款抵扣").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithText("实际付款 ¥2000.00",substring=true).isDisplayed()}
+    }
+
     @Test fun saveAndReopen() {
         compose.onNodeWithTag("settings").performClick()
         val saved = "当前设置已保存到本机"

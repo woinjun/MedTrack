@@ -41,8 +41,6 @@ private val tabs = listOf("看板", "销量", "结算")
 private val tabIcons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.BarChart, Icons.Outlined.AccountBalanceWallet)
 private val entryLabels = linkedMapOf("sales" to "销量录入", "expense" to "费用录入", "payment" to "结算录入", "customer" to "新增客户", "product" to "新增产品")
 private val destinations = mapOf(
-    "expense" to ("费用录入" to "第四阶段开放费用草稿、确认、凭证和费用明细。"),
-    "payment" to ("结算录入" to "第四阶段开放付款与预付款。支持无费用单提前付款，超额部分留作客户预付款，后续可抵扣。"),
     "data" to ("数据管理" to "第六阶段开放 Excel / CSV 导入导出、加密备份和恢复。"),
     "security" to ("安全与隐私" to "应用锁与备份保护尚未开放。当前版本仅供基础功能验收，请勿录入敏感信息。"),
     "widgets" to ("看板组件" to "第五阶段开放组件添加、隐藏、排序、尺寸和周期设置。"),
@@ -50,10 +48,10 @@ private val destinations = mapOf(
 )
 
 @Composable
-fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null) {
+fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, finance: FinanceRepository? = null) {
     val nav = rememberNavController()
     NavHost(navController = nav, startDestination = "main") {
-        composable("main") { MainPages(state, contacts, sales, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
+        composable("main") { MainPages(state, contacts, sales, finance, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
         listOf("customer","customers","directory","fields","detail/{id}","edit/{id}").forEach { path ->
             composable(path) { entry ->
                 if (contacts != null) ContactsScreen(contacts,path,entry.arguments?.getString("id"),{ nav.navigate(it) },{ nav.popBackStack() })
@@ -65,13 +63,18 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                 if(sales!=null && contacts!=null) SalesScreen(sales,contacts,path,entry.arguments?.getString("id"),{nav.navigate(it)},{nav.popBackStack()})
             }
         }
+        listOf("expense","payment","expense/{id}","payment/{id}","ledger","account/{id}","draft/{id}","financeOptions").forEach { path ->
+            composable(path) { entry ->
+                if(finance!=null && contacts!=null) FinanceScreen(finance,contacts,path,entry.arguments?.getString("id"),{nav.navigate(it)},{nav.popBackStack()})
+            }
+        }
         composable("settings") { SettingsPage(state, onSave, { nav.popBackStack() }, { nav.navigate(it) }) }
         destinations.forEach { (route, copy) ->
             composable(route) { PlannedPage(copy.first, copy.second) { nav.popBackStack() } }
         }
         composable("about") {
             Page("关于应用", { nav.popBackStack() }) {
-                item { InfoCard("MedTrack 医药业务助手", "0.3.0 · 产品与销量版\nAndroid 10 及以上 · 本地优先") }
+                item { InfoCard("MedTrack 医药业务助手", "0.4.0 · 费用与结算版\nAndroid 10 及以上 · 本地优先") }
                 item { InfoCard("客户管理", "可维护医院、科室、职称与自定义字段，搜索和归档客户。") }
             }
         }
@@ -80,9 +83,13 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepository?, sales: SalesRepository?, onSettings: () -> Unit, onEntry: (String) -> Unit) {
-    val people = contacts?.people?.collectAsState(emptyList())?.value.orEmpty().filterNot { it.archived }
+private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepository?, sales: SalesRepository?, finance: FinanceRepository?, onSettings: () -> Unit, onEntry: (String) -> Unit) {
+    val customers = contacts?.people?.collectAsState(emptyList())?.value.orEmpty()
+    val people = customers.filterNot { it.archived }
     val current=YearMonth.now()
+    val book=finance?.ledger?.collectAsState(Ledger())?.value?:Ledger()
+    val balance=book.overview()
+    val latest=book.overview(book.docs.filter {it.month==current.toString()})
     val cfg=sales?.config?.collectAsState(SalesConfig())?.value?:SalesConfig()
     val products=sales?.products?.collectAsState(emptyList())?.value.orEmpty()
     val rows=sales?.lines?.collectAsState(emptyList())?.value.orEmpty().filter { it.counted }.map { it.sale }
@@ -119,7 +126,7 @@ private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepos
             LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 100.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxSize()) {
                 item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (index == 0) state.preferences.spaceName else "本月${tabs[index]}情况", modifier = Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.labelLarge)
+                    Text(if (index == 0) state.preferences.spaceName else if(index==2) "累计结算概览" else "本月销量情况", modifier = Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.labelLarge)
                     Text(LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy 年 M 月")), style = MaterialTheme.typography.labelMedium)
                 } }
                 when (index) {
@@ -131,7 +138,7 @@ private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepos
                         } }
                         item { MenuRow("客户 ${people.size}　·　本月新增 ${people.count { it.created>=monthStart }}", Icons.Outlined.People) { onEntry("customers") } }
                         item { InfoCard("建档医院 ${people.mapNotNull { it.hospital }.distinct().size}　·　启用产品 ${products.count { it.active }}", "按在册客户的当前医院统计") }
-                        item { InfoCard("费用与结算", "应结算 ¥0.00　已结算 ¥0.00\n未结算 ¥0.00　预付款 ¥0.00") }
+                        item { MenuRow("未结算 "+money(balance.pending)+" · 预付款 "+money(balance.advance),Icons.Outlined.AccountBalanceWallet) { onEntry("ledger") } }
                         if (people.isEmpty()) item { InfoCard("建立第一份客户档案", "点右下角＋，选择「新增客户」。没有医院时可在表单里直接添加。") }
                     }
                     1 -> {
@@ -143,10 +150,14 @@ private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepos
                         }
                     }
                     2 -> {
-                        item { MetricCard("未结算费用", "¥0.00", "应结算 ¥0.00　·　已结算 ¥0.00", prominent = true) }
-                        item { MetricCard("客户预付款余额", "¥0.00", "超额付款与提前付款保留为预付款") }
-                        item { InfoCard("结算完成率　—", "暂无应结算费用") }
-                        item { InfoCard("暂无结算记录", "支持一笔费用多次付款，也支持先付款、后抵扣。付款与费用抵扣分别记录，不重复计入。") }
+                        item { MetricCard("累计未结算费用",money(balance.pending),"应结算 "+money(balance.due)+" · 已结算 "+money(balance.settled),prominent=true) }
+                        item { MenuRow("全部单据与预付款抵扣",Icons.AutoMirrored.Outlined.ReceiptLong) {onEntry("ledger")} }
+                        item { MetricCard("客户预付款余额",money(balance.advance),"累计实际付款 "+money(balance.cash)) }
+                        item { InfoCard("累计结算完成率　"+balance.rate,"本月发生费用 "+money(latest.due)+" · 本月付款 "+money(latest.cash)) }
+                        book.docs.groupBy { it.customer }.forEach { (id,rowsForCustomer)->
+                            val sum=book.overview(rowsForCustomer)
+                            item { MenuRow((customers.find {it.id==id}?.name?:"已归档客户")+"\n未结 "+money(sum.pending)+" · 预付 "+money(sum.advance),Icons.Outlined.Person) { onEntry("account/"+id) } }
+                        }
                     }
                 }
                 state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
@@ -216,6 +227,7 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
         item { MenuRow("医院、科室与职称", Icons.Outlined.LocalHospital) { onNavigate("directory") } }
         item { MenuRow("客户自定义字段", Icons.Outlined.Tune) { onNavigate("fields") } }
         item { MenuRow("产品管理", Icons.Outlined.Inventory2) { onNavigate("products") } }
+        item { MenuRow("费用类型与支付方式",Icons.Outlined.AccountBalanceWallet) {onNavigate("financeOptions")} }
         item { Text("应用设置", style = MaterialTheme.typography.titleMedium) }
         listOf("data" to "数据管理", "security" to "安全与隐私", "widgets" to "看板组件", "business" to "业务设置",
             "statistics" to "统计设置", "notifications" to "通知设置", "about" to "版本与关于").forEach { (route, label) ->

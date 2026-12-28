@@ -166,7 +166,10 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                     } else if(tab==1) item {
                         if(!c.archived) Button({go("sales/"+c.id)}) { Text("录入销量") }
                         OutlinedButton({go("customerSales/"+c.id)}) { Text("查看销量与趋势") }
-                    } else item { Text(listOf("","","暂无费用记录","暂无结算记录，后续支持提前付款与抵扣。")[tab]) }
+                    } else item {
+                        if(!c.archived) Button({go((if(tab==2) "expense/" else "payment/")+c.id)}) { Text(if(tab==2) "录入费用" else "录入付款") }
+                        OutlinedButton({go("account/"+c.id)}) { Text("费用、付款与抵扣明细") }
+                    }
                 }
                 if(action.isNotBlank()) AlertDialog({action=""},title={Text(action+"这份档案？")},
                     text={Text(if(action=="永久删除") "将删除档案、归属历史和自定义字段内容，无法撤回。" else c.name)},

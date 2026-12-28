@@ -16,6 +16,7 @@ import org.robolectric.annotation.Config
 class DatabasePersistenceTest {
     @Test fun upgradeFromStageOnePreservesSettingsAndWidgets() = upgrade(1)
     @Test fun upgradeFromStageTwoPreservesCustomer() = upgrade(2)
+    @Test fun upgradeFromStageThreePreservesSales() = upgrade(3)
     private fun upgrade(version:Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val directory = java.io.File("build/tmp/room-test").apply { mkdirs() }
@@ -31,10 +32,15 @@ class DatabasePersistenceTest {
                     for(j in 0 until indices.length()) old.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}",e.getString("tableName")))
                 }
             }
-            if(version==2) {
+            if(version>=2) {
                 old.execSQL("INSERT INTO DirectoryItem VALUES('h','HOSPITAL','','示例医院',1)")
                 old.execSQL("INSERT INTO Customer VALUES('c','示例客户','','h',NULL,NULL,'',0,1,1)")
                 old.execSQL("INSERT INTO Affiliation VALUES('a','c','h',NULL,1,NULL,'示例医院')")
+            }
+            if(version==3) {
+                old.execSQL("INSERT INTO Product VALUES('p','示例产品','','盒',NULL,NULL,NULL,'',1,1)")
+                old.execSQL("INSERT INTO Sale VALUES('s','b','k','c','p','_','2025-01',NULL,'h',NULL,'示例医院','',30000,'盒','示例产品','',0,1)")
+                old.execSQL("INSERT INTO SourceChoice VALUES(1,'k',1,1)")
             }
             old.execSQL("INSERT INTO app_settings VALUES(1,'旧空间','DARK')")
             old.execSQL("INSERT INTO dashboard_widgets VALUES('w','SALES',1,1,'LARGE','YEAR')")
@@ -44,8 +50,13 @@ class DatabasePersistenceTest {
         try {
             assertEquals(AppSettingsEntity(1,"旧空间","DARK"), db.settingsDao().observe().first())
             assertEquals("YEAR", db.settingsDao().observeWidgets().first().single().periodRule)
-            assertEquals(0, db.sales().lines().first().size)
-            if(version==2) {
+            assertEquals(0, db.finance().documents().size)
+            if(version==3) {
+                val line=db.sales().lines().first().single()
+                assertEquals(true,line.counted)
+                assertEquals(30000L,line.sale.quantity)
+            } else assertEquals(0, db.sales().lines().first().size)
+            if(version>=2) {
                 assertEquals("示例客户",db.contacts().customers().first().single().name)
                 assertEquals("示例医院",db.sales().affiliations("c").single().snapshot)
             } else assertEquals(0, db.contacts().customers().first().size)

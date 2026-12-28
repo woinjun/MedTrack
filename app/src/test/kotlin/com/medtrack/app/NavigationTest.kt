@@ -49,16 +49,20 @@ class NavigationTest {
         compose.onNodeWithTag("tab_2").assertIsSelected()
     }
     @Test fun paymentEntryExplainsAdvancePaymentsAndReturnsToSales() {
-        compose.setContent { MedTrackTheme(ThemeMode.LIGHT) { MedTrackApp(MainState(loaded = true), {}) } }
+        val db=androidx.room.Room.inMemoryDatabaseBuilder(androidx.test.core.app.ApplicationProvider.getApplicationContext(),com.medtrack.database.MedTrackDatabase::class.java).build()
+        val finance=com.medtrack.data.FinanceRepository(db)
+        val contacts=com.medtrack.data.ContactRepository(db)
+        compose.setContent { MedTrackTheme(ThemeMode.LIGHT) { MedTrackApp(MainState(loaded = true), {},contacts,finance=finance) } }
         compose.onNodeWithTag("tab_1").performClick()
         compose.onNodeWithTag("add").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("entry_payment").assertIsDisplayed()
             .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitForIdle()
-        compose.onNodeWithText("功能尚未开放").assertIsDisplayed()
+        compose.waitUntil(10000) {compose.onNodeWithText("付款金额（元）").isDisplayed()}
         compose.onNodeWithText("支持无费用单提前付款", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("tab_1").assertIsSelected()
+        db.close()
     }
 }

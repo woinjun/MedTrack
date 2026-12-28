@@ -1,3 +1,18 @@
+# MedTrack 0.4.0-stage4 验收记录
+
+执行 `assembleDebug testDebugUnitTest :core:model:test lintDebug --offline --continue --max-workers=3` 成功，270 个任务中 64 个执行，206 个复用结果。5 个 Android 模块 Lint 均无问题。
+
+39 项测试通过，失败、错误、跳过均为零。Android 测试使用 Robolectric API 29、35。
+
+- 费用结算 8 项。覆盖无单付款 2,000 元、跨月抵扣 600 元、累计付款不变、余额 1,400 元、撤销回补、草稿保护、分次结算、超额预付 300 元、失败事务回滚、防重复提交、跨客户拒绝、并发余额保护、凭证内容变化和 CSV 关联导出。
+- 启动与界面 10 项、导航 6 项。新增从加号选客户、无费用单录入 2,000 元、检查结算页和明细的界面测试。
+- Room 8 项。验证文件重开、v1 / v2 / v3 升级至 v4，保留设置、客户、归属、销量与来源决议。
+- 客户 2 项、销量 2 项、配置模型 3 项。
+
+安装包 com.medtrack.app.debug，版本号 4，v2 签名及 zipalign -c 4 验证通过，证书与第三版一致。APK SHA-256 为 4912F09CDF4564F5BB5556DC026D92DC3632466CFE6D88EA5AE65E808E5D0C39。
+
+未实测真机安装、系统文件选择器或大数据量性能。单据及凭证未加密，测试请用虚构资料。尚无退款流水、历史月末余额重建及便携加密备份。
+
 # MedTrack 0.3.0-stage3 验收记录
 
 执行 `assembleDebug testDebugUnitTest :core:model:test lintDebug --offline --continue --max-workers=3` 成功，270 个任务中 65 个执行，205 个复用结果。5 个 Android 模块 Lint 均无问题。

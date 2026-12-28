@@ -38,9 +38,11 @@ interface SettingsDao {
 
 @Database(entities = [AppSettingsEntity::class, DashboardWidgetEntity::class, DirectoryItem::class,
     Customer::class, Affiliation::class, FieldDefinition::class, FieldValue::class, Product::class,
-    SalesOption::class,SalesConfig::class,Sale::class,SourceChoice::class], version = 3,
-    autoMigrations = [androidx.room.AutoMigration(from = 1, to = 2),androidx.room.AutoMigration(from = 2, to = 3)], exportSchema = true)
+    SalesOption::class,SalesConfig::class,Sale::class,SourceChoice::class,
+    Voucher::class,Allocation::class,FinanceOption::class], version = 4,
+    autoMigrations = [androidx.room.AutoMigration(from = 1, to = 2),androidx.room.AutoMigration(from = 2, to = 3),androidx.room.AutoMigration(from = 3, to = 4)], exportSchema = true)
 abstract class MedTrackDatabase : RoomDatabase() {
+    abstract fun finance():FinanceDao
     abstract fun sales():SalesDao
     abstract fun contacts(): ContactDao
     abstract fun settingsDao(): SettingsDao
