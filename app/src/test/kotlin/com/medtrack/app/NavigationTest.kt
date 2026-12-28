@@ -1,0 +1,64 @@
+package com.medtrack.app
+
+import android.app.Application
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.medtrack.designsystem.MedTrackTheme
+import com.medtrack.feature.main.MainState
+import com.medtrack.feature.main.MedTrackApp
+import com.medtrack.model.ThemeMode
+import org.junit.Rule
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29, 35], qualifiers = "w412dp-h892dp", application = Application::class)
+class NavigationTest {
+    @get:Rule val compose = createComposeRule()
+    @Test fun swipeKeepsAddAboveNavigationAndSettingsAtTopRight() {
+        compose.setContent { MedTrackTheme(ThemeMode.DARK) { MedTrackApp(MainState(loaded = true), {}) } }
+        for (tab in listOf(0, 1, 2, 1)) {
+            val selected = compose.onNode(isSelected() and hasTestTag("tab_2")).isDisplayed()
+            if (tab != 0) compose.onNodeWithTag("main_pager").performTouchInput {
+                if (selected) swipeRight() else swipeLeft()
+            }
+            compose.onNodeWithTag("tab_$tab").assertIsSelected()
+            val plus = compose.onNodeWithTag("add").fetchSemanticsNode().boundsInRoot
+            val gear = compose.onNodeWithTag("settings").fetchSemanticsNode().boundsInRoot
+            val bottom = compose.onNodeWithTag("tab_2").fetchSemanticsNode().boundsInRoot
+            val pager = compose.onNodeWithTag("main_pager").fetchSemanticsNode().boundsInRoot
+            assertTrue(plus.bottom <= bottom.top && plus.center.y > pager.center.y)
+            assertTrue(gear.bottom <= pager.top && gear.center.x > pager.center.x && plus.center.x > pager.center.x)
+        }
+    }
+    @Test fun threeTabsHaveFloatingAddAndSettingsHasNoEntryGroup() {
+        compose.setContent { MedTrackTheme(ThemeMode.LIGHT) { MedTrackApp(MainState(loaded = true), {}) } }
+        for (tab in 0..2) {
+            compose.onNodeWithTag("tab_$tab").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag("add").assertIsDisplayed()
+            compose.onNodeWithTag("settings").assertIsDisplayed()
+        }
+        compose.onNodeWithTag("settings").performClick()
+        compose.onNodeWithTag("add").assertDoesNotExist()
+        compose.onNodeWithText("新增录入").assertDoesNotExist()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithTag("tab_2").assertIsSelected()
+    }
+    @Test fun paymentEntryExplainsAdvancePaymentsAndReturnsToSales() {
+        compose.setContent { MedTrackTheme(ThemeMode.LIGHT) { MedTrackApp(MainState(loaded = true), {}) } }
+        compose.onNodeWithTag("tab_1").performClick()
+        compose.onNodeWithTag("add").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("entry_payment").assertIsDisplayed()
+            .performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+        compose.onNodeWithText("功能尚未开放").assertIsDisplayed()
+        compose.onNodeWithText("支持无费用单提前付款", substring = true).assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithTag("tab_1").assertIsSelected()
+    }
+}
