@@ -42,9 +42,7 @@ private val destinations = mapOf(
     "sales" to ("销量录入" to "第三阶段开放日销量、月销量和来源冲突处理。"),
     "expense" to ("费用录入" to "第四阶段开放费用草稿、确认、凭证和费用明细。"),
     "payment" to ("结算录入" to "第四阶段开放付款与预付款。支持无费用单提前付款，超额部分留作客户预付款，后续可抵扣。"),
-    "customer" to ("新增客户" to "第二阶段开放客户档案、医院科室及自定义字段。"),
     "product" to ("新增产品" to "第三阶段开放产品规格、单位与启用停用管理。"),
-    "customers" to ("客户管理" to "第二阶段开放客户搜索、编辑、归档及历史归属。"),
     "products" to ("产品管理" to "第三阶段开放产品列表、编辑与历史销量。"),
     "data" to ("数据管理" to "第六阶段开放 Excel / CSV 导入导出、加密备份和恢复。"),
     "security" to ("安全与隐私" to "应用锁与备份保护尚未开放。当前版本仅供基础功能验收，请勿录入敏感信息。"),
@@ -55,18 +53,23 @@ private val destinations = mapOf(
 )
 
 @Composable
-fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit) {
+fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null) {
     val nav = rememberNavController()
     NavHost(navController = nav, startDestination = "main") {
-        composable("main") { MainPages(state, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
+        composable("main") { MainPages(state, contacts, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
+        listOf("customer","customers","directory","fields","detail/{id}","edit/{id}").forEach { path ->
+            composable(path) { entry ->
+                if (contacts != null) ContactsScreen(contacts,path,entry.arguments?.getString("id"),{ nav.navigate(it) },{ nav.popBackStack() })
+            }
+        }
         composable("settings") { SettingsPage(state, onSave, { nav.popBackStack() }, { nav.navigate(it) }) }
         destinations.forEach { (route, copy) ->
             composable(route) { PlannedPage(copy.first, copy.second) { nav.popBackStack() } }
         }
         composable("about") {
             Page("关于应用", { nav.popBackStack() }) {
-                item { InfoCard("MedTrack 医药业务助手", "0.1.0 · 第一阶段开发版\nAndroid 10 及以上 · 本地优先\n当前没有联网、账号或数据上传功能。") }
-                item { InfoCard("本版已实现", "主导航、悬浮新增菜单、页面骨架、业务空间名称、主题切换及本地配置保存。") }
+                item { InfoCard("MedTrack 医药业务助手", "0.2.0 · 客户管理版\nAndroid 10 及以上 · 本地优先") }
+                item { InfoCard("客户管理", "可维护医院、科室、职称与自定义字段，搜索和归档客户。") }
             }
         }
     }
@@ -74,7 +77,9 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainPages(state: MainState, onSettings: () -> Unit, onEntry: (String) -> Unit) {
+private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepository?, onSettings: () -> Unit, onEntry: (String) -> Unit) {
+    val people = contacts?.people?.collectAsState(emptyList())?.value.orEmpty().filterNot { it.archived }
+    val monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     val pager = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
     var showEntries by rememberSaveable { mutableStateOf(false) }
@@ -106,7 +111,6 @@ private fun MainPages(state: MainState, onSettings: () -> Unit, onEntry: (String
                     Text(if (index == 0) state.preferences.spaceName else "本月${tabs[index]}情况", modifier = Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.labelLarge)
                     Text(LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy 年 M 月")), style = MaterialTheme.typography.labelMedium)
                 } }
-                item { Text("第一阶段 · 基础功能版", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium) }
                 when (index) {
                     0 -> {
                         item { MetricCard("本月销量", "—", "暂无销量记录 · 按产品单位分别统计", prominent = true) }
@@ -114,9 +118,10 @@ private fun MainPages(state: MainState, onSettings: () -> Unit, onEntry: (String
                             MetricCard("年度销量", "—", "暂无记录", modifier = Modifier.weight(1f))
                             MetricCard("月均销量", "—", "暂无记录", modifier = Modifier.weight(1f))
                         } }
-                        item { InfoCard("客户 0　·　医院 0　·　产品 0", "本月新增客户 0") }
+                        item { MenuRow("客户 ${people.size}　·　本月新增 ${people.count { it.created>=monthStart }}", Icons.Outlined.People) { onEntry("customers") } }
+                        item { InfoCard("建档医院 ${people.mapNotNull { it.hospital }.distinct().size}　·　产品 0", "按在册客户的当前医院统计") }
                         item { InfoCard("费用与结算", "应结算 ¥0.00　已结算 ¥0.00\n未结算 ¥0.00　预付款 ¥0.00") }
-                        item { InfoCard("开始建立你的业务台账", "主页面已就绪。点击右下角加号可查看各项录入的开发进度。") }
+                        if (people.isEmpty()) item { InfoCard("建立第一份客户档案", "点右下角＋，选择「新增客户」。没有医院时可在表单里直接添加。") }
                     }
                     1 -> {
                         item { MetricCard("本月销量", "—", "不同单位分别统计", prominent = true) }
@@ -194,6 +199,8 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
         }
         item { Text("档案管理", style = MaterialTheme.typography.titleMedium) }
         item { MenuRow("客户管理", Icons.Outlined.People) { onNavigate("customers") } }
+        item { MenuRow("医院、科室与职称", Icons.Outlined.LocalHospital) { onNavigate("directory") } }
+        item { MenuRow("客户自定义字段", Icons.Outlined.Tune) { onNavigate("fields") } }
         item { MenuRow("产品管理", Icons.Outlined.Inventory2) { onNavigate("products") } }
         item { Text("应用设置", style = MaterialTheme.typography.titleMedium) }
         listOf("data" to "数据管理", "security" to "安全与隐私", "widgets" to "看板组件", "business" to "业务设置",
@@ -205,7 +212,7 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Page(title: String, onBack: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+internal fun Page(title: String, onBack: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
         TopAppBar(title = { Text(title) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } })
     }) { padding ->

@@ -13,6 +13,25 @@ import org.robolectric.annotation.Config
 class LaunchTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @Test fun addCustomerFromDashboard() {
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("entry_customer").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000) { compose.onNodeWithTag("姓名 *").isDisplayed() }
+        compose.onNodeWithTag("姓名 *").performTextReplacement("林示例")
+        compose.onNodeWithText("新建医院").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.onNodeWithTag("医院名称").performTextReplacement("星河医院")
+        compose.onNodeWithText("保存").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000) { compose.onNodeWithTag("姓名 *").isDisplayed() && compose.onNodeWithText("星河医院", substring = true).isDisplayed() }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存客户"))
+        compose.onNodeWithText("保存客户").assertIsDisplayed().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        try { compose.waitUntil(4000) { compose.onNodeWithText("本月新增 1",substring=true).isDisplayed() } }
+        catch (failure: Throwable) { println(compose.onAllNodes(hasText("",substring=true)).printToString()); throw failure }
+        compose.onNodeWithText("本月新增 1",substring=true).performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("林示例",substring=true).isDisplayed() }
+        compose.onNodeWithText("林示例",substring=true).performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("客户详情").isDisplayed() }
+    }
+
     @Test fun saveAndReopen() {
         compose.onNodeWithTag("settings").performClick()
         val saved = "当前设置已保存到本机"

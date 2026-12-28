@@ -20,7 +20,8 @@ data class MainState(
 )
 
 @HiltViewModel
-class MainViewModel @Inject constructor(private val repository: SettingsRepository) : ViewModel() {
+class MainViewModel @Inject constructor(private val repository: SettingsRepository,
+    val contacts: com.medtrack.data.ContactRepository) : ViewModel() {
     private val mutableState = MutableStateFlow(MainState())
     val state = mutableState.asStateFlow()
     init {

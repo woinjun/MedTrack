@@ -8,8 +8,9 @@ android {
 }
 dependencies {
     api(project(":core:model"))
-    implementation(project(":core:database"))
-    implementation(libs.room.runtime)
+    api(project(":core:database"))
+    api(libs.room.runtime)
+    implementation(libs.room.ktx)
     implementation(libs.coroutines)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

@@ -36,8 +36,11 @@ interface SettingsDao {
     @Upsert suspend fun saveWidget(widget: DashboardWidgetEntity)
 }
 
-@Database(entities = [AppSettingsEntity::class, DashboardWidgetEntity::class], version = 1, exportSchema = true)
+@Database(entities = [AppSettingsEntity::class, DashboardWidgetEntity::class, DirectoryItem::class,
+    Customer::class, Affiliation::class, FieldDefinition::class, FieldValue::class], version = 2,
+    autoMigrations = [androidx.room.AutoMigration(from = 1, to = 2)], exportSchema = true)
 abstract class MedTrackDatabase : RoomDatabase() {
+    abstract fun contacts(): ContactDao
     abstract fun settingsDao(): SettingsDao
     // Add explicit, tested migrations when subsequent stages introduce business tables.
     // Never enable fallbackToDestructiveMigration for a user database.

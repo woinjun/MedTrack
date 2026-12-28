@@ -1,0 +1,131 @@
+package com.medtrack.data
+
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.room.withTransaction
+import com.medtrack.database.*
+import java.security.KeyStore
+import java.time.LocalDate
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private object Secrets {
+    private const val alias = "medtrack.customer.v1"
+    private fun key(create:Boolean):SecretKey {
+        val store=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(alias,null) as? SecretKey)?.let { return it }
+        check(create)
+        return KeyGenerator.getInstance("AES","AndroidKeyStore").apply {
+            init(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes("GCM").setEncryptionPaddings("NoPadding").setKeySize(256).build())
+        }.generateKey()
+    }
+    fun encrypt(text:String,aad:String):String {
+        val c=Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.ENCRYPT_MODE,key(true))
+        c.updateAAD(aad.toByteArray())
+        return "v1."+Base64.encodeToString(c.iv+c.doFinal(text.toByteArray()),Base64.NO_WRAP)
+    }
+    fun decrypt(row:FieldValue):String {
+        check(row.value.startsWith("v1."))
+        val bytes=Base64.decode(row.value.drop(3),Base64.NO_WRAP)
+        val c=Cipher.getInstance("AES/GCM/NoPadding")
+        c.init(Cipher.DECRYPT_MODE,key(false),GCMParameterSpec(128,bytes,0,12))
+        c.updateAAD((row.customerId+":"+row.fieldId).toByteArray())
+        return c.doFinal(bytes,12,bytes.size-12).decodeToString()
+    }
+}
+
+class DuplicateContact:Exception()
+
+@Singleton
+class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
+    private val dao=db.contacts()
+    val people=dao.customers()
+    val directory=dao.directory()
+    val definitions=dao.definitions()
+    fun history(id:String)=dao.history(id)
+    fun values(id:String)=dao.values(id)
+    suspend fun reveal(row:FieldValue)=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Secrets.decrypt(row) }
+
+    suspend fun saveItem(item:DirectoryItem)=db.withTransaction {
+        require(item.name.isNotBlank()) { "请填写名称" }
+        if(item.kind==Kind.DEPARTMENT) require(dao.item(item.parent)?.kind==Kind.HOSPITAL) { "请选择所属医院" }
+        val old=dao.item(item.id)
+        require(old==null || old.kind==item.kind && old.parent==item.parent) { "不能更换字典归属" }
+        dao.save(item.copy(name=item.name.trim()))
+    }
+    suspend fun field(f:FieldDefinition)=db.withTransaction {
+        require(f.name.isNotBlank()) { "请填写字段名称" }
+        require(f.visible || !f.required) { "隐藏字段不能设为必填" }
+        val old=dao.fields().find { it.id==f.id }
+        val options=if(f.type in listOf(FieldType.SINGLE,FieldType.MULTIPLE)) {
+            f.options.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct().also {
+                require(it.isNotEmpty()) { "至少填写一个选项" }
+            }.joinToString("\n")
+        } else ""
+        if(old!=null && dao.uses(f.id)>0) require(old.type==f.type && old.options==options) { "已有客户使用，不能改变类型或选项" }
+        dao.save(f.copy(name=f.name.trim(),options=options))
+    }
+    suspend fun deleteField(f:FieldDefinition)=db.withTransaction {
+        require(dao.uses(f.id)==0) { "已有客户使用，请改为隐藏" }
+        dao.remove(f)
+    }
+    suspend fun archive(c:Customer)=db.withTransaction {
+        val current=requireNotNull(dao.customer(c.id))
+        dao.save(current.copy(archived=!current.archived,modified=System.currentTimeMillis()))
+    }
+    suspend fun delete(c:Customer)=db.withTransaction {
+        require(dao.customer(c.id)?.archived==true) { "请先归档" }
+        dao.remove(c)
+    }
+
+    suspend fun save(input:Customer,changes:Map<String,String>,confirmed:Boolean)=db.withTransaction {
+        val old=dao.customer(input.id)
+        val now=System.currentTimeMillis()
+        val c=input.copy(name=input.name.trim(),phone=input.phone.replace(Regex("[ -]"),""),modified=now,created=old?.created?:now)
+        require(c.name.isNotEmpty()) { "请填写姓名" }
+        require(c.phone.isEmpty() || phone(c.phone)) { "请检查手机号" }
+        val h=c.hospital?.let { dao.item(it) }
+        val d=c.department?.let { dao.item(it) }
+        val t=c.title?.let { dao.item(it) }
+        require(h?.kind==Kind.HOSPITAL && (h.active || old?.hospital==h.id)) { "请选择启用的医院" }
+        require(c.department==null || d?.kind==Kind.DEPARTMENT && d.parent==h.id && (d.active || old?.department==d.id)) { "科室与医院不匹配" }
+        require(c.title==null || t?.kind==Kind.TITLE && (t.active || old?.title==t.id)) { "请选择有效职称" }
+        if(!confirmed && (old?.name!=c.name || old.phone!=c.phone) && dao.duplicates(c.id,c.name,c.phone)>0) throw DuplicateContact()
+        dao.save(c)
+        if(old?.hospital!=c.hospital || old?.department!=c.department) {
+            dao.closeHistory(c.id,now)
+            dao.insert(Affiliation(customerId=c.id,hospital=h.id,department=d?.id,since=now,snapshot=listOfNotNull(h.name,d?.name).joinToString(" · ")))
+        }
+        val existing=dao.storedValues(c.id).associateBy { it.fieldId }
+        for(f in dao.fields().filter { it.visible }) {
+            val v=changes[f.id]?.trim()
+            if(v==null && existing.containsKey(f.id)) continue
+            if(v.isNullOrEmpty()) {
+                require(!f.required) { "请填写「${f.name}」" }
+                dao.clear(c.id,f.id)
+                continue
+            }
+            val valid=when(f.type) {
+                FieldType.INTEGER -> v.toLongOrNull()!=null
+                FieldType.DECIMAL -> v.toBigDecimalOrNull()!=null
+                FieldType.DATE -> runCatching { LocalDate.parse(v) }.isSuccess
+                FieldType.PHONE -> phone(v)
+                FieldType.SINGLE -> v in f.options.lines()
+                FieldType.MULTIPLE -> v.lines().all { it in f.options.lines() }
+                FieldType.LINE -> !v.contains('\n')
+                else -> true
+            }
+            require(valid) { "请检查「${f.name}」格式" }
+            val stored=if(f.type==FieldType.SECRET) Secrets.encrypt(v,c.id+":"+f.id) else v
+            dao.save(FieldValue(c.id,f.id,stored))
+        }
+    }
+    private fun phone(value:String)=Regex("[+]?\\d{6,15}").matches(value)
+}

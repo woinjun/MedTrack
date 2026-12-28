@@ -12,12 +12,12 @@ android {
         applicationId = "com.medtrack.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
-        debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-stage1" }
+        debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-stage2" }
         release { isMinifyEnabled = false }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -37,6 +37,9 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     testImplementation(libs.junit)
+    testImplementation(project(":core:database"))
+    testImplementation(libs.room.runtime)
+    testImplementation(libs.coroutines)
     testImplementation(libs.robolectric)
     testImplementation(libs.test.core)
     testImplementation(libs.compose.test)
