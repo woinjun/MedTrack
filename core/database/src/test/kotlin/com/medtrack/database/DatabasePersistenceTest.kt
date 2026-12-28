@@ -17,6 +17,7 @@ class DatabasePersistenceTest {
     @Test fun upgradeFromStageOnePreservesSettingsAndWidgets() = upgrade(1)
     @Test fun upgradeFromStageTwoPreservesCustomer() = upgrade(2)
     @Test fun upgradeFromStageThreePreservesSales() = upgrade(3)
+    @Test fun upgradeFromStageFourPreservesAdvanceAndAllocation() = upgrade(4)
     private fun upgrade(version:Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val directory = java.io.File("build/tmp/room-test").apply { mkdirs() }
@@ -37,10 +38,15 @@ class DatabasePersistenceTest {
                 old.execSQL("INSERT INTO Customer VALUES('c','示例客户','','h',NULL,NULL,'',0,1,1)")
                 old.execSQL("INSERT INTO Affiliation VALUES('a','c','h',NULL,1,NULL,'示例医院')")
             }
-            if(version==3) {
+            if(version>=3) {
                 old.execSQL("INSERT INTO Product VALUES('p','示例产品','','盒',NULL,NULL,NULL,'',1,1)")
                 old.execSQL("INSERT INTO Sale VALUES('s','b','k','c','p','_','2025-01',NULL,'h',NULL,'示例医院','',30000,'盒','示例产品','',0,1)")
                 old.execSQL("INSERT INTO SourceChoice VALUES(1,'k',1,1)")
+            }
+            if(version==4) {
+                old.execSQL("INSERT INTO Voucher VALUES('pay',1,'c',200000,'2025-01-10','2025-01','现金','依据','','','h','','a','','',0,'',0,'',1,1,NULL,1)")
+                old.execSQL("INSERT INTO Voucher VALUES('cost',0,'c',60000,'2025-02-01','2025-02','讲课费','依据','活动','','h','','a','','',0,'',0,'',1,1,NULL,1)")
+                old.execSQL("INSERT INTO Allocation VALUES('link','pay','cost',60000,'2025-02-01','',1,NULL)")
             }
             old.execSQL("INSERT INTO app_settings VALUES(1,'旧空间','DARK')")
             old.execSQL("INSERT INTO dashboard_widgets VALUES('w','SALES',1,1,'LARGE','YEAR')")
@@ -50,8 +56,11 @@ class DatabasePersistenceTest {
         try {
             assertEquals(AppSettingsEntity(1,"旧空间","DARK"), db.settingsDao().observe().first())
             assertEquals("YEAR", db.settingsDao().observeWidgets().first().single().periodRule)
-            assertEquals(0, db.finance().documents().size)
-            if(version==3) {
+            if(version==4) {
+                val paid=db.finance().documents().single {it.payment}.cents
+                assertEquals(140000L,paid-db.finance().links().single().cents)
+            } else assertEquals(0, db.finance().documents().size)
+            if(version>=3) {
                 val line=db.sales().lines().first().single()
                 assertEquals(true,line.counted)
                 assertEquals(30000L,line.sale.quantity)

@@ -26,6 +26,10 @@ data class DashboardWidgetEntity(
     val periodRule: String = "MONTH",
 )
 
+@Entity
+data class Appearance(@PrimaryKey val id:Int=1,val color:String="BLUE",val font:Int=100,
+    val period:String="MONTH",val configured:Boolean=false)
+
 @Dao
 interface SettingsDao {
     @Query("SELECT * FROM app_settings WHERE id = 1")
@@ -33,14 +37,19 @@ interface SettingsDao {
     @Upsert suspend fun save(settings: AppSettingsEntity)
     @Query("SELECT * FROM dashboard_widgets ORDER BY sortOrder, id")
     fun observeWidgets(): Flow<List<DashboardWidgetEntity>>
+    @Query("SELECT * FROM Appearance WHERE id=1") suspend fun appearance():Appearance?
+    @Query("SELECT * FROM dashboard_widgets ORDER BY sortOrder,id") suspend fun layout():List<DashboardWidgetEntity>
+    @Query("SELECT (SELECT COUNT(*) FROM Appearance)+(SELECT COUNT(*) FROM dashboard_widgets)") fun layoutChanges():Flow<Long>
+    @Query("DELETE FROM dashboard_widgets") suspend fun clearLayout()
+    @Upsert suspend fun saveAppearance(value:Appearance)
     @Upsert suspend fun saveWidget(widget: DashboardWidgetEntity)
 }
 
 @Database(entities = [AppSettingsEntity::class, DashboardWidgetEntity::class, DirectoryItem::class,
     Customer::class, Affiliation::class, FieldDefinition::class, FieldValue::class, Product::class,
     SalesOption::class,SalesConfig::class,Sale::class,SourceChoice::class,
-    Voucher::class,Allocation::class,FinanceOption::class], version = 4,
-    autoMigrations = [androidx.room.AutoMigration(from = 1, to = 2),androidx.room.AutoMigration(from = 2, to = 3),androidx.room.AutoMigration(from = 3, to = 4)], exportSchema = true)
+    Voucher::class,Allocation::class,FinanceOption::class,Appearance::class], version = 5,
+    autoMigrations = [androidx.room.AutoMigration(from = 1, to = 2),androidx.room.AutoMigration(from = 2, to = 3),androidx.room.AutoMigration(from = 3, to = 4),androidx.room.AutoMigration(from = 4, to = 5)], exportSchema = true)
 abstract class MedTrackDatabase : RoomDatabase() {
     abstract fun finance():FinanceDao
     abstract fun sales():SalesDao

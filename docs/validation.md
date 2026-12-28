@@ -1,3 +1,18 @@
+# MedTrack 0.5.0-stage5 验收记录
+
+执行 `assembleDebug testDebugUnitTest :core:model:test lintDebug --offline --continue --max-workers=3` 成功，270 个任务中 11 个执行，259 个复用结果。5 个 Android 模块 Lint 均无问题。
+
+47 项自动化测试通过，失败、错误、跳过均为零。Android 测试使用 Robolectric API 29、35。
+
+- 看板持久化 2 项。文件数据库关闭重开后检查布局、字体、颜色、周期，覆盖跨年、无效配置回滚、清空与恢复。
+- 启动与界面 14 项、导航 6 项。覆盖长按拖动、130% 字体、隐藏后重建界面、恢复默认、切换上月、30 盒销量卡片及图表单位明细。测试曾同时匹配横向和纵向列表，限定滚动目标后重跑通过。
+- Room 10 项。验证文件重开、v1 至 v4 升级至 v5。第四版样本中付款 2,000 元、抵扣 600 元，升级后预付款余额仍为 1,400 元。
+- 费用结算 8 项、客户 2 项、销量 2 项、配置模型 3 项。
+
+安装包 com.medtrack.app.debug，版本号 5，v2 签名及 zipalign -c 4 验证通过，证书与第四版一致。APK SHA-256 为 BBDF519BF718369838895F41E9DD368061B7BF4D6A9BDDD968D24AD02E71008C。
+
+未在真机或系统模拟器上安装。未验证大数据量下的图表性能、所有设备尺寸和字体组合。应用锁与加密备份尚未开放。
+
 # MedTrack 0.4.0-stage4 验收记录
 
 执行 `assembleDebug testDebugUnitTest :core:model:test lintDebug --offline --continue --max-workers=3` 成功，270 个任务中 64 个执行，206 个复用结果。5 个 Android 模块 Lint 均无问题。

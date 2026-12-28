@@ -65,6 +65,15 @@ class LaunchTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存销量"))
         compose.onNodeWithText("保存销量").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitUntil(10000) { compose.onAllNodesWithText("30 盒").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("tile_SALES").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithText("本月销量明细").isDisplayed()}
+        compose.onNodeWithText("30 盒").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag("main_pager"))).performScrollToNode(hasTestTag("tile_TREND"))
+        compose.onNodeWithTag("tile_TREND").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000) {compose.onNodeWithText("图表单位 · 盒").isDisplayed()}
+        compose.onNodeWithText("30 盒").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("tab_1").performClick()
         compose.waitUntil(10000) { compose.onNodeWithText("销量统计与明细").isDisplayed() }
         compose.onNodeWithText("销量统计与明细").performClick()
@@ -92,6 +101,52 @@ class LaunchTest {
         compose.waitUntil(10000) {compose.onNodeWithText("¥2000.00").isDisplayed()}
         compose.onNodeWithText("全部单据与预付款抵扣").performClick()
         compose.waitUntil(10000) {compose.onNodeWithText("实际付款 ¥2000.00",substring=true).isDisplayed()}
+    }
+
+    @Test fun dragWidgetAndChangeFont() {
+        compose.onNodeWithTag("settings").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("看板组件与个性化"))
+        compose.onNodeWithText("看板组件与个性化").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithContentDescription("拖动年度销量").isDisplayed()}
+        fun centerY(name:String)=compose.onNodeWithContentDescription("拖动"+name).fetchSemanticsNode().boundsInRoot.center.y
+        val distance=centerY("年度销量")-centerY("本月销量")
+        compose.onNodeWithContentDescription("拖动本月销量").performTouchInput {
+            down(center)
+            advanceEventTime(800)
+            moveBy(androidx.compose.ui.geometry.Offset(0f,distance))
+            up()
+        }
+        compose.waitUntil(10000) {centerY("年度销量")<centerY("本月销量")}
+        compose.onNodeWithText("字体大小").performClick()
+        compose.onNodeWithText("特大 130%").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithText("特大 130%  ▾").isDisplayed()}
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithTag("tile_YEAR").isDisplayed()}
+        compose.onNodeWithTag("tile_SALES").assertIsDisplayed()
+    }
+
+    @Test fun customizeDashboard() {
+        compose.onNodeWithTag("tile_SALES").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithText("本月销量明细").isDisplayed()}
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithTag("settings").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("看板组件与个性化"))
+        compose.onNodeWithText("看板组件与个性化").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithContentDescription("隐藏本月销量").isDisplayed()}
+        compose.onNodeWithContentDescription("隐藏本月销量").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithContentDescription("显示本月销量").isDisplayed()}
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(10000) {compose.onNodeWithContentDescription("显示本月销量").isDisplayed()}
+        compose.onNodeWithText("恢复默认").performClick()
+        compose.onNodeWithText("恢复").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithContentDescription("隐藏本月销量").isDisplayed()}
+        compose.onNodeWithText("默认周期").performClick()
+        compose.onNodeWithText("上月").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithText("上月  ▾").isDisplayed()}
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithText("上月销量").isDisplayed()}
     }
 
     @Test fun saveAndReopen() {

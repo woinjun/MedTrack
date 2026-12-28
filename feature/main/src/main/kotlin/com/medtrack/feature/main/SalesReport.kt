@@ -18,7 +18,7 @@ import androidx.compose.ui.geometry.Size
 import java.time.temporal.ChronoUnit
 
 @Composable
-internal fun Trend(rows:List<Sale>,first:YearMonth,last:YearMonth) {
+internal fun Trend(rows:List<Sale>,first:YearMonth,last:YearMonth,chartHeight:Int=112,onUnit:(String)->Unit={}) {
     val start=maxOf(first,last.minusMonths(11))
     val months=(0L..ChronoUnit.MONTHS.between(start,last)).map {start.plusMonths(it).toString()}
     val data=rows.filter {it.month in months}
@@ -26,19 +26,20 @@ internal fun Trend(rows:List<Sale>,first:YearMonth,last:YearMonth) {
     var chosen by rememberSaveable { mutableStateOf("") }
     val unit=units.find {it==chosen}?:units.firstOrNull()
     var bars by rememberSaveable { mutableStateOf(false) }
+    SideEffect {onUnit(unit.orEmpty())}
     if(unit==null) { InfoCard("月度趋势","所选月份暂无销量");return }
     val points=months.map { m->data.filter {it.month==m && it.unit==unit} }
     val values=points.map { list->list.sumOf {it.quantity.toDouble()} }
     val max=values.maxOrNull()?.coerceAtLeast(1.0)?:1.0
     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        Text("月度趋势 · 最近 ${months.size} 个月 · $unit",style=MaterialTheme.typography.titleMedium)
+        Text("月度趋势 · ${months.size} 个月 · $unit",style=MaterialTheme.typography.titleMedium)
         if(units.size>1) Choice("图表单位",unit,units.map {it to it}) {chosen=it}
         Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             FilterChip(!bars,{bars=false},{Text("折线")})
             FilterChip(bars,{bars=true},{Text("柱状")})
         }
         val color=MaterialTheme.colorScheme.primary
-        Canvas(Modifier.fillMaxWidth().height(112.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(chartHeight.dp)) {
             val w=size.width/months.size
             drawLine(color.copy(alpha=.3f),Offset(0f,size.height),Offset(size.width,size.height),2f)
             var prev:Offset?=null
