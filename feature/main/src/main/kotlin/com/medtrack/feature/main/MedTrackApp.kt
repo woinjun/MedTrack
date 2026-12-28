@@ -32,34 +32,37 @@ import androidx.navigation.compose.rememberNavController
 import com.medtrack.model.AppPreferences
 import com.medtrack.model.ThemeMode
 import kotlinx.coroutines.launch
-import java.time.LocalDate
+import com.medtrack.data.*
+import com.medtrack.database.SalesConfig
+import java.time.*
 import java.time.format.DateTimeFormatter
 
 private val tabs = listOf("看板", "销量", "结算")
 private val tabIcons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.BarChart, Icons.Outlined.AccountBalanceWallet)
 private val entryLabels = linkedMapOf("sales" to "销量录入", "expense" to "费用录入", "payment" to "结算录入", "customer" to "新增客户", "product" to "新增产品")
 private val destinations = mapOf(
-    "sales" to ("销量录入" to "第三阶段开放日销量、月销量和来源冲突处理。"),
     "expense" to ("费用录入" to "第四阶段开放费用草稿、确认、凭证和费用明细。"),
     "payment" to ("结算录入" to "第四阶段开放付款与预付款。支持无费用单提前付款，超额部分留作客户预付款，后续可抵扣。"),
-    "product" to ("新增产品" to "第三阶段开放产品规格、单位与启用停用管理。"),
-    "products" to ("产品管理" to "第三阶段开放产品列表、编辑与历史销量。"),
     "data" to ("数据管理" to "第六阶段开放 Excel / CSV 导入导出、加密备份和恢复。"),
     "security" to ("安全与隐私" to "应用锁与备份保护尚未开放。当前版本仅供基础功能验收，请勿录入敏感信息。"),
     "widgets" to ("看板组件" to "第五阶段开放组件添加、隐藏、排序、尺寸和周期设置。"),
-    "business" to ("业务设置" to "业务字典随客户、产品、费用模块分阶段开放。"),
-    "statistics" to ("统计设置" to "第三阶段起开放周期、年度起始月份及销量显示规则。"),
     "notifications" to ("通知设置" to "第六阶段开放销量、统计和备份提醒。"),
 )
 
 @Composable
-fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null) {
+fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null) {
     val nav = rememberNavController()
     NavHost(navController = nav, startDestination = "main") {
-        composable("main") { MainPages(state, contacts, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
+        composable("main") { MainPages(state, contacts, sales, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
         listOf("customer","customers","directory","fields","detail/{id}","edit/{id}").forEach { path ->
             composable(path) { entry ->
                 if (contacts != null) ContactsScreen(contacts,path,entry.arguments?.getString("id"),{ nav.navigate(it) },{ nav.popBackStack() })
+            }
+        }
+        listOf("sales","sales/{id}","product","products","business","statistics","productEdit/{id}",
+            "productDetail/{id}","report","customerSales/{id}","productSales/{id}").forEach { path ->
+            composable(path) { entry ->
+                if(sales!=null && contacts!=null) SalesScreen(sales,contacts,path,entry.arguments?.getString("id"),{nav.navigate(it)},{nav.popBackStack()})
             }
         }
         composable("settings") { SettingsPage(state, onSave, { nav.popBackStack() }, { nav.navigate(it) }) }
@@ -68,7 +71,7 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
         }
         composable("about") {
             Page("关于应用", { nav.popBackStack() }) {
-                item { InfoCard("MedTrack 医药业务助手", "0.2.0 · 客户管理版\nAndroid 10 及以上 · 本地优先") }
+                item { InfoCard("MedTrack 医药业务助手", "0.3.0 · 产品与销量版\nAndroid 10 及以上 · 本地优先") }
                 item { InfoCard("客户管理", "可维护医院、科室、职称与自定义字段，搜索和归档客户。") }
             }
         }
@@ -77,8 +80,16 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepository?, onSettings: () -> Unit, onEntry: (String) -> Unit) {
+private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepository?, sales: SalesRepository?, onSettings: () -> Unit, onEntry: (String) -> Unit) {
     val people = contacts?.people?.collectAsState(emptyList())?.value.orEmpty().filterNot { it.archived }
+    val current=YearMonth.now()
+    val cfg=sales?.config?.collectAsState(SalesConfig())?.value?:SalesConfig()
+    val products=sales?.products?.collectAsState(emptyList())?.value.orEmpty()
+    val rows=sales?.lines?.collectAsState(emptyList())?.value.orEmpty().filter { it.counted }.map { it.sale }
+    val month=rows.filter { it.month==current.toString() }
+    val start=financialStart(current,cfg.yearStart)
+    val year=rows.filter { it.month in start.toString()..current.toString() }
+    val months=java.time.temporal.ChronoUnit.MONTHS.between(start,current).toInt()+1
     val monthStart = LocalDate.now().withDayOfMonth(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     val pager = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
@@ -113,20 +124,23 @@ private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepos
                 } }
                 when (index) {
                     0 -> {
-                        item { MetricCard("本月销量", "—", "暂无销量记录 · 按产品单位分别统计", prominent = true) }
+                        item { MetricCard("本月销量", month.totals(), "按单位统计 · 本月覆盖医院 "+month.distinctBy { it.hospital }.size, prominent = true) }
                         item { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            MetricCard("年度销量", "—", "暂无记录", modifier = Modifier.weight(1f))
-                            MetricCard("月均销量", "—", "暂无记录", modifier = Modifier.weight(1f))
+                            MetricCard("年度销量", year.totals(), "$start 起", modifier = Modifier.weight(1f))
+                            MetricCard("月均销量", year.totals(months), "含本月及零销量月", modifier = Modifier.weight(1f))
                         } }
                         item { MenuRow("客户 ${people.size}　·　本月新增 ${people.count { it.created>=monthStart }}", Icons.Outlined.People) { onEntry("customers") } }
-                        item { InfoCard("建档医院 ${people.mapNotNull { it.hospital }.distinct().size}　·　产品 0", "按在册客户的当前医院统计") }
+                        item { InfoCard("建档医院 ${people.mapNotNull { it.hospital }.distinct().size}　·　启用产品 ${products.count { it.active }}", "按在册客户的当前医院统计") }
                         item { InfoCard("费用与结算", "应结算 ¥0.00　已结算 ¥0.00\n未结算 ¥0.00　预付款 ¥0.00") }
                         if (people.isEmpty()) item { InfoCard("建立第一份客户档案", "点右下角＋，选择「新增客户」。没有医院时可在表单里直接添加。") }
                     }
                     1 -> {
-                        item { MetricCard("本月销量", "—", "不同单位分别统计", prominent = true) }
-                        item { InfoCard("月度趋势", "暂无销量数据；日/月来源冲突处理随第三阶段交付。") }
-                        item { InfoCard("销量明细", "产品销量　·　医院销量　·　客户销量\n录入功能开放后在这里查看。") }
+                        item { MetricCard("本月销量", month.totals(), "按单位汇总数量，不代表效价或营收", prominent = true) }
+                        item { MenuRow("销量统计与明细",Icons.Outlined.BarChart) { onEntry("report") } }
+                        item { Trend(rows,current.minusMonths(2),current) }
+                        month.groupBy { it.product }.forEach { (id,list) ->
+                            item { MenuRow(list.first().description+" · "+list.totals(),Icons.Outlined.Inventory2) { onEntry("productSales/"+id) } }
+                        }
                     }
                     2 -> {
                         item { MetricCard("未结算费用", "¥0.00", "应结算 ¥0.00　·　已结算 ¥0.00", prominent = true) }
@@ -250,7 +264,7 @@ private fun MetricCard(label: String, value: String, detail: String, modifier: M
 }
 
 @Composable
-private fun InfoCard(title: String, description: String) {
+internal fun InfoCard(title: String, description: String) {
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium)

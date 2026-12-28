@@ -14,27 +14,41 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29, 35])
 class DatabasePersistenceTest {
-    @Test fun upgradeFromStageOnePreservesSettingsAndWidgets() = runBlocking {
+    @Test fun upgradeFromStageOnePreservesSettingsAndWidgets() = upgrade(1)
+    @Test fun upgradeFromStageTwoPreservesCustomer() = upgrade(2)
+    private fun upgrade(version:Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val directory = java.io.File("build/tmp/room-test").apply { mkdirs() }
         val file = java.io.File.createTempFile("upgrade-", ".db", directory)
-        val schema = org.json.JSONObject(java.io.File("schemas/com.medtrack.database.MedTrackDatabase/1.json").readText())
+        val schema = org.json.JSONObject(java.io.File("schemas/com.medtrack.database.MedTrackDatabase/$version.json").readText())
             .getJSONObject("database")
         android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { old ->
             val entities = schema.getJSONArray("entities")
             for (i in 0 until entities.length()) {
                 val e = entities.getJSONObject(i)
                 old.execSQL(e.getString("createSql").replace("\${TABLE_NAME}", e.getString("tableName")))
+                e.optJSONArray("indices")?.let { indices->
+                    for(j in 0 until indices.length()) old.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}",e.getString("tableName")))
+                }
+            }
+            if(version==2) {
+                old.execSQL("INSERT INTO DirectoryItem VALUES('h','HOSPITAL','','示例医院',1)")
+                old.execSQL("INSERT INTO Customer VALUES('c','示例客户','','h',NULL,NULL,'',0,1,1)")
+                old.execSQL("INSERT INTO Affiliation VALUES('a','c','h',NULL,1,NULL,'示例医院')")
             }
             old.execSQL("INSERT INTO app_settings VALUES(1,'旧空间','DARK')")
             old.execSQL("INSERT INTO dashboard_widgets VALUES('w','SALES',1,1,'LARGE','YEAR')")
-            old.version = 1
+            old.version = version
         }
         val db = Room.databaseBuilder(context, MedTrackDatabase::class.java, file.absolutePath).build()
         try {
             assertEquals(AppSettingsEntity(1,"旧空间","DARK"), db.settingsDao().observe().first())
             assertEquals("YEAR", db.settingsDao().observeWidgets().first().single().periodRule)
-            assertEquals(0, db.contacts().customers().first().size)
+            assertEquals(0, db.sales().lines().first().size)
+            if(version==2) {
+                assertEquals("示例客户",db.contacts().customers().first().single().name)
+                assertEquals("示例医院",db.sales().affiliations("c").single().snapshot)
+            } else assertEquals(0, db.contacts().customers().first().size)
         } finally { db.close();file.delete() }
     }
     @Test fun settingsSurviveDatabaseReopen() = runBlocking {

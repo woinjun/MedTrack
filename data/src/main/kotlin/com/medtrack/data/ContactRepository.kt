@@ -81,6 +81,7 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
         dao.save(current.copy(archived=!current.archived,modified=System.currentTimeMillis()))
     }
     suspend fun delete(c:Customer)=db.withTransaction {
+        require(!db.sales().hasSales(c.id)) { "客户已有销量记录，请保留归档" }
         require(dao.customer(c.id)?.archived==true) { "请先归档" }
         dao.remove(c)
     }

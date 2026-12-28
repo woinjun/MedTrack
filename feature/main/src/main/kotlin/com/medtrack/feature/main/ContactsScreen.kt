@@ -33,13 +33,13 @@ private fun String.mask()=if(length>=7) take(3)+" **** "+takeLast(3) else "•�
 private typealias Submit = (suspend ()->Unit)->Unit
 
 @Composable
-private fun Input(label:String,v:String,secret:Boolean=false,multi:Boolean=false,change:(String)->Unit) {
+internal fun Input(label:String,v:String,secret:Boolean=false,multi:Boolean=false,change:(String)->Unit) {
     OutlinedTextField(v,change,Modifier.fillMaxWidth().testTag(label),label={Text(label)},singleLine=!multi,
         minLines=if(multi) 3 else 1, visualTransformation=if(secret) PasswordVisualTransformation() else VisualTransformation.None)
 }
 
 @Composable
-private fun Choice(title:String,selected:String,options:List<Pair<String,String>>,pick:(String)->Unit) {
+internal fun Choice(title:String,selected:String,options:List<Pair<String,String>>,pick:(String)->Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         OutlinedButton({open=true},Modifier.fillMaxWidth()) {
@@ -54,7 +54,7 @@ private fun Choice(title:String,selected:String,options:List<Pair<String,String>
 }
 
 @Composable
-private fun Toggle(label:String,checked:Boolean,change:(Boolean)->Unit) {
+internal fun Toggle(label:String,checked:Boolean,change:(Boolean)->Unit) {
     Row(Modifier.fillMaxWidth().clickable { change(!checked) },verticalAlignment=Alignment.CenterVertically) {
         Checkbox(checked,change); Text(label)
     }
@@ -163,7 +163,10 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                         item { Text("归属历史",style=MaterialTheme.typography.titleMedium) }
                         items(history) { Text(it.snapshot+"\n"+stamp(it.since)+" 至 "+(it.until?.let(::stamp)?:"现在")) }
                         item { Text("创建于 "+stamp(c.created)+"\n修改于 "+stamp(c.modified),style=MaterialTheme.typography.bodySmall) }
-                    } else item { Text(listOf("","暂无销量记录","暂无费用记录","暂无结算记录，后续支持提前付款与抵扣。")[tab]) }
+                    } else if(tab==1) item {
+                        if(!c.archived) Button({go("sales/"+c.id)}) { Text("录入销量") }
+                        OutlinedButton({go("customerSales/"+c.id)}) { Text("查看销量与趋势") }
+                    } else item { Text(listOf("","","暂无费用记录","暂无结算记录，后续支持提前付款与抵扣。")[tab]) }
                 }
                 if(action.isNotBlank()) AlertDialog({action=""},title={Text(action+"这份档案？")},
                     text={Text(if(action=="永久删除") "将删除档案、归属历史和自定义字段内容，无法撤回。" else c.name)},

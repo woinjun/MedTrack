@@ -1,3 +1,18 @@
+# MedTrack 0.3.0-stage3 验收记录
+
+执行 `assembleDebug testDebugUnitTest :core:model:test lintDebug --offline --continue --max-workers=3` 成功，270 个任务中 65 个执行，205 个复用结果。5 个 Android 模块 Lint 均无问题。
+
+27 项测试通过，失败、错误、跳过均为零。Android 测试使用 Robolectric API 29 和 35。
+
+- 启动与界面 8 项，覆盖客户、产品建档，从悬浮加号录入 30 盒，核对看板与统计页，设置重开。
+- 销量 2 项，覆盖日 30 与月 35 择一、取消和切换、重复提交、作废保护、整月与部分月、跨年季度、两种单位、精度、重复产品、同月跨院、渠道关闭与零值。
+- Room 6 项，覆盖文件重开、v1 → v3 保留设置及组件、v2 → v3 保留客户和归属。
+- 客户业务 2 项、导航 6 项、配置模型 3 项。
+
+安装包 com.medtrack.app.debug，版本号 3，v2 签名验证与 zipalign -c 4 通过，证书与第二阶段一致。APK SHA-256 为 E2D3A9BB707DAEFD4B0C3CB68A5A54B793853CBC5E94DBAC6370EF65ED6EC150。
+
+本轮未在真机或系统模拟器上安装。统计页当前读取全部本地销量，大数据量下性能尚未验证。费用、付款和预付款抵扣留待第四阶段。
+
 # MedTrack 0.2.0-stage2 验收记录
 
 已使用工作区 Gradle 8.11.1 执行 `assembleDebug testDebugUnitTest :core:model:test lintDebug --offline --continue --max-workers=3`，最终构建成功。270 个任务中 71 个执行，199 个使用已有结果。5 个 Android 模块的 Lint 均无问题。

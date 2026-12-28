@@ -37,9 +37,11 @@ interface SettingsDao {
 }
 
 @Database(entities = [AppSettingsEntity::class, DashboardWidgetEntity::class, DirectoryItem::class,
-    Customer::class, Affiliation::class, FieldDefinition::class, FieldValue::class], version = 2,
-    autoMigrations = [androidx.room.AutoMigration(from = 1, to = 2)], exportSchema = true)
+    Customer::class, Affiliation::class, FieldDefinition::class, FieldValue::class, Product::class,
+    SalesOption::class,SalesConfig::class,Sale::class,SourceChoice::class], version = 3,
+    autoMigrations = [androidx.room.AutoMigration(from = 1, to = 2),androidx.room.AutoMigration(from = 2, to = 3)], exportSchema = true)
 abstract class MedTrackDatabase : RoomDatabase() {
+    abstract fun sales():SalesDao
     abstract fun contacts(): ContactDao
     abstract fun settingsDao(): SettingsDao
     // Add explicit, tested migrations when subsequent stages introduce business tables.

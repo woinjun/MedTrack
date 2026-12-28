@@ -13,7 +13,7 @@ import org.robolectric.annotation.Config
 class LaunchTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
-    @Test fun addCustomerFromDashboard() {
+    private fun addCustomer() {
         compose.onNodeWithTag("add").performClick()
         compose.onNodeWithTag("entry_customer").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitUntil(10000) { compose.onNodeWithTag("姓名 *").isDisplayed() }
@@ -26,10 +26,50 @@ class LaunchTest {
         compose.onNodeWithText("保存客户").assertIsDisplayed().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         try { compose.waitUntil(4000) { compose.onNodeWithText("本月新增 1",substring=true).isDisplayed() } }
         catch (failure: Throwable) { println(compose.onAllNodes(hasText("",substring=true)).printToString()); throw failure }
+    }
+
+    @Test fun addCustomerFromDashboard() {
+        addCustomer()
         compose.onNodeWithText("本月新增 1",substring=true).performClick()
         compose.waitUntil(10000) { compose.onNodeWithText("林示例",substring=true).isDisplayed() }
         compose.onNodeWithText("林示例",substring=true).performClick()
         compose.waitUntil(10000) { compose.onNodeWithText("客户详情").isDisplayed() }
+    }
+
+    @Test fun createProduct() {
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("entry_product").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000) { compose.onNodeWithTag("产品名称").isDisplayed() }
+        compose.onNodeWithTag("产品名称").performTextReplacement("示例产品")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存产品"))
+        compose.onNodeWithText("保存产品").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000) { compose.onNodeWithText("启用产品 1",substring=true).isDisplayed() }
+    }
+
+    @Test fun recordSalesFromDashboard() {
+        addCustomer()
+        createProduct()
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("entry_sales").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000) { compose.onNodeWithText("每日销量").isDisplayed() }
+        fun pick(field:String,choice:String) {
+            compose.onNodeWithText(field).performClick()
+            compose.waitUntil(6000) { compose.onNodeWithText(choice).isDisplayed() }
+            compose.onNodeWithText(choice).performClick()
+            compose.waitForIdle()
+        }
+        pick("客户","林示例 · 星河医院")
+        pick("产品","示例产品 · 盒")
+        pick("销售渠道","院内渠道")
+        compose.onNodeWithTag("销量 盒").performTextReplacement("30")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存销量"))
+        compose.onNodeWithText("保存销量").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000) { compose.onAllNodesWithText("30 盒").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("tab_1").performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("销量统计与明细").isDisplayed() }
+        compose.onNodeWithText("销量统计与明细").performClick()
+        compose.waitUntil(10000) { compose.onNodeWithText("计入销量").isDisplayed() }
+        compose.onAllNodesWithText("30 盒").onFirst().assertIsDisplayed()
     }
 
     @Test fun saveAndReopen() {

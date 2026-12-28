@@ -1,0 +1,132 @@
+package com.medtrack.data
+
+import androidx.room.withTransaction
+import com.medtrack.database.*
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.time.*
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+fun parseAmount(raw:String,scale:Int=3):Long {
+    require(raw.trim().matches(Regex("[0-9]+([.][0-9]{1,$scale})?"))) { "请填写非负数，最多 $scale 位小数" }
+    return try { BigDecimal(raw.trim()).movePointRight(scale).longValueExact() }
+    catch(_:ArithmeticException) { throw IllegalArgumentException("数值过大") }
+}
+fun amount(value:Long,scale:Int=3)=BigDecimal.valueOf(value,scale).stripTrailingZeros().toPlainString()
+fun List<Sale>.totals(divisor:Int=1)=groupBy { it.unit }.map { (unit,items)->
+    items.sumOf { BigDecimal.valueOf(it.quantity,3) }.divide(divisor.toBigDecimal(),3,RoundingMode.HALF_UP)
+        .stripTrailingZeros().toPlainString()+" "+unit
+}.joinToString("\n").ifEmpty { "—" }
+
+fun Sale.inside(start:LocalDate,end:LocalDate):Boolean {
+    if(day!=null) return LocalDate.parse(day) in start..end
+    val m=YearMonth.parse(month)
+    return m.atDay(1)>=start && m.atEndOfMonth()<=end
+}
+fun financialStart(month:YearMonth,start:Int)=YearMonth.of(month.year-(if(month.monthValue<start) 1 else 0),start)
+
+fun quarterStart(month:YearMonth,start:Int):YearMonth {
+    val y=financialStart(month,start)
+    return y.plusMonths(java.time.temporal.ChronoUnit.MONTHS.between(y,month)/3*3)
+}
+
+private val defaults=listOf("盒","支","瓶","套","院内渠道","院外渠道","其他渠道").mapIndexed { i,name->
+    SalesOption("default-$i",name,i>=4)
+}
+private fun merge(rows:List<SalesOption>)=(defaults+rows).associateBy { it.id }.values.toList()
+data class SaleInput(val customer:String,val product:String,val channel:String,val date:String,
+    val monthly:Boolean,val quantity:Long,val note:String="",val batch:String=newId(),val split:Map<String,Long> = emptyMap())
+class ReviewSale(val summary:String,val conflict:Boolean,val signature:String):Exception()
+
+fun matchingHistory(history:List<Affiliation>,month:YearMonth,day:LocalDate?):List<Affiliation> {
+    val zone=ZoneId.systemDefault()
+    val start=(day?:month.atDay(1)).atStartOfDay(zone).toInstant().toEpochMilli()
+    val end=(day?:month.atEndOfMonth()).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val matches=history.filter { it.since<end && (it.until?:Long.MAX_VALUE)>start }.sortedBy { it.since }
+    return matches.ifEmpty { history.minByOrNull { it.since }?.let { listOf(it) }.orEmpty() }
+}
+
+@Singleton
+class SalesRepository @Inject constructor(private val db:MedTrackDatabase) {
+    private val dao=db.sales()
+    val products=dao.products()
+    val options=dao.options().map(::merge)
+    val config=dao.config().map { it?:SalesConfig() }
+    val lines=dao.lines()
+    suspend fun configure(cfg:SalesConfig) {
+        require(cfg.yearStart in 1..12)
+        dao.save(cfg)
+    }
+    suspend fun option(o:SalesOption)=db.withTransaction {
+        val all=merge(dao.optionRows())
+        val n=o.name.trim()
+        require(n.isNotBlank() && n!="未分类" && all.none { it.id!=o.id && it.channel==o.channel && it.name==n }) { "名称为空、重复或保留" }
+        val old=all.find { it.id==o.id }
+        require(o.channel || old==null || old.name==n) { "请新增单位，保留原单位含义" }
+        dao.save(o.copy(name=n))
+    }
+    suspend fun product(p:Product)=db.withTransaction {
+        require(p.name.isNotBlank()) { "请填写产品名称" }
+        require(dao.products().first().none { it.id!=p.id && it.name==p.name.trim() && it.spec==p.spec.trim() && it.unit==p.unit }) {
+            "已存在同名、同规格、同单位的产品"
+        }
+        val old=dao.product(p.id)
+        require(old?.unit==p.unit || merge(dao.optionRows()).any { !it.channel && it.active && it.name==p.unit }) { "请选择有效单位" }
+        if(old!=null && dao.used(p.id)) require(old.unit==p.unit && old.spec==p.spec) { "已有历史销量，变更规格或单位请新建产品" }
+        dao.save(p.copy(name=p.name.trim(),spec=p.spec.trim()))
+    }
+    suspend fun delete(p:Product)=db.withTransaction {
+        require(!dao.used(p.id)) { "已有销量记录，请停用产品" }
+        dao.remove(p)
+    }
+    suspend fun switchSource(key:String,monthly:Boolean)=db.withTransaction {
+        require(dao.bucket(key).any { (it.day==null)==monthly }) { "所选来源已不存在" }
+        dao.decide(SourceChoice(bucket=key,monthly=monthly))
+    }
+    suspend fun void(s:Sale)=db.withTransaction {
+        val remaining=dao.bucket(s.bucket).filterNot { it.batch==s.batch }
+        val selected=dao.choice(s.bucket)?.monthly
+        require(remaining.isEmpty() || remaining.any { (it.day==null)==selected }) { "请先切换至另一来源，再作废当前来源的最后一笔" }
+        dao.cancel(s.batch)
+    }
+    suspend fun record(input:SaleInput,review:String?=null,useMonth:Boolean?=null)=db.withTransaction {
+        if(dao.submitted(input.batch)) return@withTransaction
+        val p=dao.product(input.product)
+        val c=db.contacts().customer(input.customer)
+        require(p!=null && p.active && c!=null && !c.archived) { "请选择在册客户和启用的产品" }
+        val channel=if(dao.settings()?.channels==false) "_" else input.channel
+        require(channel=="_" && dao.settings()?.channels==false || merge(dao.optionRows()).any { it.channel && it.active && it.id==channel }) { "请选择有效渠道" }
+        val day=if(input.monthly) null else LocalDate.parse(input.date)
+        val month=day?.let { YearMonth.from(it) }?:YearMonth.parse(input.date)
+        val key=listOf(c.id,p.id,channel,month).joinToString("/")
+        val prior=dao.bucket(key)
+        val history=matchingHistory(dao.affiliations(c.id),month,day)
+        require(history.isNotEmpty()) { "客户缺少归属信息" }
+        val split=if(history.size==1) mapOf(history.first().id to input.quantity) else input.split
+        require(input.quantity>=0 && split.keys.all { id->history.any { it.id==id } } &&
+            split.values.all { it>=0 } && split.values.fold(0L,Math::addExact)==input.quantity && split.isNotEmpty()) { "各归属分配之和必须等于销量" }
+        val monthly=prior.filter { it.day==null }
+        val daily=prior.filter { it.day!=null }
+        val duplicate=if(input.monthly) monthly.isNotEmpty() else daily.filter { it.day==input.date }.groupBy { it.batch }.values.any { rows-> rows.sumOf { it.quantity }==input.quantity }
+        val conflict=if(input.monthly) daily.isNotEmpty() else monthly.isNotEmpty()
+        val sig=input.toString()+prior.map { it.id }.sorted()+dao.choice(key)?.seq
+        if((duplicate || conflict) && (review!=sig || conflict && useMonth==null)) {
+            val dailySum=daily.sumOf { BigDecimal.valueOf(it.quantity,3) }+if(input.monthly) BigDecimal.ZERO else BigDecimal.valueOf(input.quantity,3)
+            val monthSum=if(input.monthly) input.quantity else monthly.sumOf { it.quantity }
+            val explanation=if(!duplicate) "" else if(input.monthly) "已有月总量，确认后旧版留档。\n" else "同日已有相同数量，确认后追加一笔。\n"
+            throw ReviewSale(explanation+if(conflict) "保存后日合计 ${dailySum.stripTrailingZeros().toPlainString()} ${p.unit}，月总量 ${amount(monthSum)} ${p.unit}。请选择整月统计来源，双方原始数据均保留。" else "",conflict,sig)
+        }
+        if(input.monthly) monthly.map { it.batch }.distinct().forEach { dao.cancel(it) }
+        for((id,q) in split) {
+            val a=history.single { it.id==id }
+            if(q==0L && (input.quantity>0 || id!=split.keys.first())) continue
+            dao.add(Sale(batch=input.batch,bucket=key,customer=c.id,product=p.id,channel=channel,month=month.toString(),
+                day=day?.toString(),hospital=a.hospital,department=a.department,hospitalName=a.snapshot.substringBefore(" · "),
+                departmentName=a.snapshot.substringAfter(" · ",""),quantity=q,unit=p.unit,description=p.name+" "+p.spec,note=input.note))
+        }
+        dao.decide(SourceChoice(bucket=key,monthly=if(conflict) requireNotNull(useMonth) else input.monthly))
+    }
+}
