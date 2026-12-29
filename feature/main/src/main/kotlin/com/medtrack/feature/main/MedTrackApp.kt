@@ -1,6 +1,8 @@
 package com.medtrack.feature.main
 
-import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -42,10 +44,10 @@ private val tabIcons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.BarChart,
 private val entryLabels = linkedMapOf("sales" to "销量录入", "payment" to "结算录入")
 
 @Composable
-fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, finance: FinanceRepository? = null, board:Board=Board(), dashboard:DashboardRepository?=null, exchange:Exchange?=null, repository:String="") {
+fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, finance: FinanceRepository? = null, exchange:Exchange?=null, repository:String="") {
     val nav = rememberNavController()
     NavHost(navController = nav, startDestination = "main") {
-        composable("main") { MainPages(state, contacts, sales, finance, board, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
+        composable("main") { MainPages(contacts, sales, finance, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
         listOf("customer","customers","directory","fields","detail/{id}","edit/{id}").forEach { path ->
             composable(path) { entry ->
                 if (contacts != null) ContactsScreen(contacts,path,entry.arguments?.getString("id"),{ nav.navigate(it) },{ nav.popBackStack() })
@@ -90,7 +92,7 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepository?, sales: SalesRepository?, finance: FinanceRepository?, board:Board, onSettings: () -> Unit, onEntry: (String) -> Unit) {
+private fun MainPages(contacts: com.medtrack.data.ContactRepository?, sales: SalesRepository?, finance: FinanceRepository?, onSettings: () -> Unit, onEntry: (String) -> Unit) {
     val customers = contacts?.people?.collectAsState(emptyList())?.value.orEmpty()
     val current=YearMonth.now()
     val book=finance?.ledger?.collectAsState(Ledger())?.value?:Ledger()
@@ -104,21 +106,30 @@ private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepos
     var showEntries by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { TopAppBar(title = { Text(tabs[pager.currentPage], fontWeight = FontWeight.Bold) }, actions = {
+        topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(tabs[pager.currentPage], fontWeight = FontWeight.Bold) }, actions = {
             IconButton(onClick = onSettings, modifier = Modifier.testTag("settings")) { Icon(Icons.Outlined.Settings, "设置") }
         }) },
         bottomBar = {
-            NavigationBar {
-                tabs.forEachIndexed { i, label ->
-                    NavigationBarItem(selected = pager.currentPage == i,
-                        onClick = { scope.launch { pager.animateScrollToPage(i) } },
-                        icon = { Icon(tabIcons[i], null) }, label = { Text(label) }, modifier = Modifier.testTag("tab_$i"))
+            val colors=MaterialTheme.colorScheme
+            Row(Modifier.fillMaxWidth().background(colors.surface).navigationBarsPadding()
+                .selectableGroup().padding(horizontal=16.dp,vertical=9.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                tabs.forEachIndexed { i,label ->
+                    val active=pager.currentPage==i
+                    val ink=if(active)colors.primary else colors.onSurfaceVariant
+                    Column(Modifier.weight(1f).testTag("tab_"+i).clip(RoundedCornerShape(12.dp))
+                        .background(if(active)colors.primaryContainer else Color.Transparent)
+                        .selectable(selected=active,role=Role.Tab,onClick={scope.launch {pager.animateScrollToPage(i)}})
+                        .padding(vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                        Icon(tabIcons[i],null,Modifier.size(22.dp),tint=ink)
+                        Spacer(Modifier.height(3.dp))
+                        Text(label,color=ink,fontSize=13.sp,lineHeight=18.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
+                    }
                 }
             }
         },
         floatingActionButton = {
             FloatingActionButton(onClick = { showEntries = true }, modifier = Modifier.testTag("add"),
-                containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
+                shape=RoundedCornerShape(16.dp),containerColor=lake,contentColor=Color.White) {
                 Icon(Icons.Outlined.Add, "新增录入")
             }
         },
@@ -127,20 +138,27 @@ private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepos
             when(index) {
                 0 -> Home15(current,month,products,sales,balance,onEntry)
                 1 -> Sales15(rows,customers.associate {it.id to it.name},products)
-                else -> Balance15(balance,onEntry)
+                else -> Balance15(balance,remember(book){book.docs.filter {it.valid && !it.payment && book.left(it)>0}.distinctBy {it.customer}.size},onEntry)
             }
         }
     }
     if (showEntries) {
-        ModalBottomSheet(onDismissRequest = { showEntries = false },
+        ModalBottomSheet(containerColor=MaterialTheme.colorScheme.surface,dragHandle=null,onDismissRequest = { showEntries = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("新增录入", style = MaterialTheme.typography.headlineSmall)
+                Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Text("新增录入",Modifier.weight(1f),fontWeight=FontWeight.Bold)
+                    IconButton({showEntries=false}){Icon(Icons.Outlined.Close,"关闭")}
+                }
                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     entryLabels.forEach { (route,label) ->
-                        Card({showEntries=false;onEntry(route)},Modifier.weight(1f).testTag("entry_"+route)) {
+                        Card({showEntries=false;onEntry(route)},Modifier.weight(1f).testTag("entry_"+route),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.background)) {
                             Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                                Icon(if(route=="sales") Icons.Outlined.BarChart else Icons.Outlined.AccountBalanceWallet,null,Modifier.size(32.dp),tint=MaterialTheme.colorScheme.primary)
+                                val colors=MaterialTheme.colorScheme
+                                val salesEntry=route=="sales"
+                                Box(Modifier.size(46.dp).background(if(salesEntry)colors.primaryContainer else colors.secondaryContainer,RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center) {
+                                    Icon(if(salesEntry) Icons.Outlined.BarChart else Icons.Outlined.AccountBalanceWallet,null,Modifier.size(25.dp),tint=if(salesEntry)colors.primary else colors.secondary)
+                                }
                                 Spacer(Modifier.height(8.dp))
                                 Text(label)
                             }
@@ -156,23 +174,27 @@ private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepos
 private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onBack: () -> Unit, onNavigate: (String) -> Unit) {
     Page("设置",onBack) {
         item {
-            Text("外观")
-            Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                ThemeMode.entries.forEach { mode ->
-                    FilterChip(selected=state.preferences.theme==mode,onClick={onSave(state.preferences.copy(theme=mode))},
-                        enabled=state.loaded && !state.saving,label={Text(when(mode){ThemeMode.SYSTEM->"跟随系统";ThemeMode.LIGHT->"浅色";ThemeMode.DARK->"深色"})})
-                }
+            Caption("外观")
+            Spacer(Modifier.height(6.dp))
+            Segments(listOf("跟随系统","浅色","深色"),state.preferences.theme.ordinal,state.loaded && !state.saving) {
+                onSave(state.preferences.copy(theme=ThemeMode.entries[it]))
             }
-            state.error?.let {Text(it)}
+            state.error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
         }
-        item { MenuRow("客户管理",Icons.Outlined.People){onNavigate("manage")} }
-        item { MenuRow("产品管理",Icons.Outlined.Inventory2){onNavigate("products")} }
-        item { MenuRow("费用管理",Icons.Outlined.AccountBalanceWallet){onNavigate("financeOptions")} }
-        item { MenuRow("数据管理",Icons.Outlined.Storage){onNavigate("data")} }
-        item { HorizontalDivider() }
-        item { MenuRow("业务设置",Icons.Outlined.Tune){onNavigate("business")} }
-        item { MenuRow("统计设置",Icons.Outlined.BarChart){onNavigate("statistics")} }
-        item { HorizontalDivider() }
+        item { MenuGroup {
+            MenuRow("客户管理",Icons.Outlined.People){onNavigate("manage")}
+            HorizontalDivider(Modifier.padding(horizontal=16.dp))
+            MenuRow("产品管理",Icons.Outlined.Inventory2){onNavigate("products")}
+            HorizontalDivider(Modifier.padding(horizontal=16.dp))
+            MenuRow("费用管理",Icons.Outlined.AccountBalanceWallet){onNavigate("financeOptions")}
+            HorizontalDivider(Modifier.padding(horizontal=16.dp))
+            MenuRow("数据管理",Icons.Outlined.Storage){onNavigate("data")}
+        }}
+        item { MenuGroup {
+            MenuRow("业务设置",Icons.Outlined.Work){onNavigate("business")}
+            HorizontalDivider(Modifier.padding(horizontal=16.dp))
+            MenuRow("统计设置",Icons.Outlined.BarChart){onNavigate("statistics")}
+        }}
         item { MenuRow("版本与关于",Icons.Outlined.Info){onNavigate("about")} }
     }
 }
@@ -181,29 +203,25 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
 @Composable
 internal fun Page(title: String, onBack: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
-        TopAppBar(title = { Text(title) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } })
+        TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(title,fontWeight=FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } })
     }) { padding ->
-        LazyColumn(modifier = Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+        LazyColumn(modifier = Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp,6.dp,16.dp,28.dp), verticalArrangement = gaps15, content = content)
     }
+}
+
+@Composable
+private fun MenuGroup(content:@Composable ()->Unit){
+    Column(Modifier.fillMaxWidth().clip(paperShape).background(MaterialTheme.colorScheme.surface).padding(vertical=3.dp)) {content()}
 }
 
 @Composable
 internal fun MenuRow(title: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Card(onClick = onClick, modifier = modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Icon(icon, null); Text(title, modifier = Modifier.weight(1f)); Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)
-        }
-    }
-}
-
-@Composable
-private fun MetricCard(label: String, value: String, detail: String, modifier: Modifier = Modifier, prominent: Boolean = false) {
-    Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(
-        containerColor = if (prominent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(label, style = MaterialTheme.typography.labelLarge)
-            Text(value, fontSize = if (prominent) 36.sp else 26.sp, fontWeight = FontWeight.Bold)
-            Text(detail, style = MaterialTheme.typography.bodySmall)
+    val colors=MaterialTheme.colorScheme
+    Surface(onClick=onClick,modifier=modifier,shape=paperShape,color=colors.surface) {
+        Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+            Icon(icon,null,Modifier.size(21.dp),tint=colors.primary)
+            Text(title,Modifier.weight(1f),fontSize=15.sp)
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(18.dp),tint=colors.onSurfaceVariant)
         }
     }
 }

@@ -22,9 +22,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
-            val board by viewModel.dashboard.board.collectAsStateWithLifecycle(com.medtrack.data.Board())
-            MedTrackTheme(state.preferences.theme,board.look.color,board.look.font) {
-                MedTrackApp(state, viewModel::updatePreferences, viewModel.contacts, viewModel.sales, viewModel.finance,board,viewModel.dashboard,viewModel.exchange,BuildConfig.REPOSITORY)
+            MedTrackTheme(state.preferences.theme) {
+                MedTrackApp(state, viewModel::updatePreferences, viewModel.contacts, viewModel.sales, viewModel.finance,viewModel.exchange,BuildConfig.REPOSITORY)
             }
         }
     }

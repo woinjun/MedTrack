@@ -7,35 +7,32 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.medtrack.model.ThemeMode
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 
 private val Light = lightColorScheme(
-    primary = Color(0xFF2463EB), onPrimary = Color.White,
-    primaryContainer = Color(0xFFE7EFFF), onPrimaryContainer = Color(0xFF163369),
-    background = Color(0xFFF3F6FC), surface = Color(0xFFF9FAFE),
-    surfaceContainer = Color.White, onSurface = Color(0xFF172D4C),
+    primary=Color(0xFF007479), onPrimary=Color.White,
+    primaryContainer=Color(0xFFDBF2ED), onPrimaryContainer=Color(0xFF006468),
+    secondary=Color(0xFF365FB6),secondaryContainer=Color(0xFFE1EAFE),onSecondaryContainer=Color(0xFF365FB6),
+    background=Color(0xFFF2F6F8),onBackground=Color(0xFF17313F),
+    surface=Color.White,onSurface=Color(0xFF17313F),onSurfaceVariant=Color(0xFF587080),
+    surfaceContainer=Color.White,surfaceContainerHigh=Color.White,surfaceContainerHighest=Color.White,
+    surfaceVariant=Color(0xFFE3EBEF),outlineVariant=Color(0xFFE3EBEF),outline=Color(0xFF829BA4)
 )
 private val Dark = darkColorScheme(
-    primary = Color(0xFFAAC7FF), onPrimary = Color(0xFF062E6F),
-    primaryContainer = Color(0xFF233D64), onPrimaryContainer = Color(0xFFD6E4FF),
-    background = Color(0xFF101A2C), surface = Color(0xFF152237),
-    surfaceContainer = Color(0xFF1B2940), onSurface = Color(0xFFE7EFFF),
+    primary=Color(0xFF69DDD3),onPrimary=Color(0xFF003B3E),
+    primaryContainer=Color(0xFF153D40),onPrimaryContainer=Color(0xFF69DDD3),
+    secondary=Color(0xFFABCAFF),secondaryContainer=Color(0xFF243E65),onSecondaryContainer=Color(0xFFABCAFF),
+    background=Color(0xFF101A20),onBackground=Color(0xFFEEF6FA),
+    surface=Color(0xFF1D2B34),onSurface=Color(0xFFEEF6FA),onSurfaceVariant=Color(0xFFABC1CD),
+    surfaceContainer=Color(0xFF1D2B34),surfaceContainerHigh=Color(0xFF1D2B34),surfaceContainerHighest=Color(0xFF1D2B34),
+    surfaceVariant=Color(0xFF34444C),outlineVariant=Color(0xFF34444C),outline=Color(0xFF728895)
 )
+private val rounded=Shapes(small=RoundedCornerShape(12.dp),medium=RoundedCornerShape(18.dp),large=RoundedCornerShape(20.dp))
 
 @Composable
-fun MedTrackTheme(mode: ThemeMode, accent:String="BLUE", font:Int=100, content: @Composable () -> Unit) {
-    val dark = when (mode) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
-    val base=if(dark) Dark else Light
-    val colors=when(accent) {
-        "TEAL" -> if(dark) base.copy(primary=Color(0xFF70D6C1),onPrimary=Color(0xFF003831),
-            primaryContainer=Color(0xFF054E47),onPrimaryContainer=Color(0xFFB3F5E7))
-            else base.copy(primary=Color(0xFF006B5D),primaryContainer=Color(0xFFD4F5EE),onPrimaryContainer=Color(0xFF053E35))
-        "VIOLET" -> if(dark) base.copy(primary=Color(0xFFD2BCFF),onPrimary=Color(0xFF35105C),
-            primaryContainer=Color(0xFF493263),onPrimaryContainer=Color(0xFFF1DEFF))
-            else base.copy(primary=Color(0xFF6941AA),primaryContainer=Color(0xFFEFE5FF),onPrimaryContainer=Color(0xFF40206B))
-        else -> base
-    }
-    val density=androidx.compose.ui.platform.LocalDensity.current
-    androidx.compose.runtime.CompositionLocalProvider(
-        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density,density.fontScale*font/100f)
-    ) { MaterialTheme(colorScheme=colors,content=content) }
+fun MedTrackTheme(mode:ThemeMode, content:@Composable ()->Unit) {
+    val dark=when(mode){ThemeMode.SYSTEM->isSystemInDarkTheme();ThemeMode.DARK->true;ThemeMode.LIGHT->false}
+    MaterialTheme(colorScheme=if(dark) Dark else Light,shapes=rounded,content=content)
 }

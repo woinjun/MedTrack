@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-1.5.0 使用 com.medtrack.app 和本地独立签名，versionCode 为 10。授权范围为私有仓库 woinjun/MedTrack 的源码与签名 APK 草稿。密钥留在本地，本次不使用云端签名。后续升级必须沿用相同密钥并递增版本号。
+1.5.1 使用 com.medtrack.app 和本地独立签名，versionCode 为 11。授权范围为私有仓库 woinjun/MedTrack 的源码与签名 APK 草稿。密钥留在本地，本次不使用云端签名。后续升级必须沿用相同密钥并递增版本号。
 
 ## 版本与检查
 

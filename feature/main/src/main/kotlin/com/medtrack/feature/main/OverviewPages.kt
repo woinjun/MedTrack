@@ -22,13 +22,20 @@ import java.math.RoundingMode
 import java.time.*
 import kotlinx.coroutines.*
 
-internal val inset15=PaddingValues(18.dp,12.dp,18.dp,110.dp)
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
+
+internal val inset15=PaddingValues(16.dp,4.dp,16.dp,110.dp)
 internal val gaps15=Arrangement.spacedBy(12.dp)
 
 @Composable
 private fun Hero(content:@Composable ColumnScope.()->Unit) {
-    Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=gaps15,content=content)
+    CompositionLocalProvider(LocalContentColor provides Color.White) {
+        Column(Modifier.fillMaxWidth().clip(paperShape).background(Brush.linearGradient(listOf(Color(0xFF006468),Color(0xFF087E82)))).padding(20.dp),verticalArrangement=gaps15,content=content)
     }
 }
 
@@ -45,21 +52,28 @@ internal fun Home15(current:YearMonth,month:List<Sale>,products:List<Product>,re
     var error by remember {mutableStateOf("")}
     val scope=rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize(),contentPadding=inset15,verticalArrangement=gaps15) {
-        item {Text(current.toString())}
+        item {Caption("${current.year} 年 ${current.monthValue} 月")}
         if(units.size>1)item {Choice("销量单位",unit,units.map {it to it}) {choice=it}}
         item {
             Hero {
                 Text("本月销量")
-                Text(total.movePointLeft(3).stripTrailingZeros().toPlainString()+" "+unit,fontSize=34.sp,fontWeight=FontWeight.Bold)
-                LinearProgressIndicator(progress={((percent?.toFloat()?:0f)/100).coerceIn(0f,1f)},modifier=Modifier.fillMaxWidth())
+                val number=total.movePointLeft(3).stripTrailingZeros().toPlainString()
+                Text(buildAnnotatedString {
+                    withStyle(SpanStyle(fontSize=if(number.length<9)44.sp else 29.sp,fontWeight=FontWeight.Bold,letterSpacing=(-1).sp)){
+                        append(java.text.DecimalFormat("#,##0.###").format(total.movePointLeft(3)))
+                    }
+                    append(" "+unit)
+                },lineHeight=52.sp)
+                Rail((percent?.toFloat()?:0f)/100,true)
+                Spacer(Modifier.height(0.dp))
                 Row {
                     Column(Modifier.weight(1f).clickable {error="";edit=target?.let {amount(it)}.orEmpty()}.testTag("editGoal")) {
-                        Text("本月目标 ✎")
-                        Text(target?.let {amount(it)+" "+unit}?:"设置目标",fontSize=19.sp)
+                        Row(verticalAlignment=Alignment.CenterVertically) { Text("本月目标",color=hint,fontSize=13.sp);Spacer(Modifier.width(6.dp));Icon(Icons.Outlined.Edit,null,Modifier.size(14.dp),tint=hint) }
+                        Text(target?.let {amount(it)+" "+unit}?:"设置目标",fontSize=22.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold)
                     }
                     Column(Modifier.weight(1f),horizontalAlignment=Alignment.End) {
-                        Text("完成率")
-                        Text(percent?.let {it.stripTrailingZeros().toPlainString()+"%"}?:"—",fontSize=19.sp)
+                        Text("完成率",color=hint,fontSize=13.sp)
+                        Text(percent?.let {it.stripTrailingZeros().toPlainString()+"%"}?:"—",fontSize=22.sp,lineHeight=32.sp,fontWeight=FontWeight.Bold)
                     }
                 }
             }
@@ -78,9 +92,11 @@ internal fun Home15(current:YearMonth,month:List<Sale>,products:List<Product>,re
         }
         item {
             Card(Modifier.fillMaxWidth()) {
+                Text("结算",Modifier.padding(start=16.dp,top=16.dp,bottom=4.dp),fontWeight=FontWeight.Bold)
                 listOf("应结算" to balance.due,"已结算" to balance.settled,"未结算" to balance.pending).forEachIndexed {i,(label,value)->
-                    Row(Modifier.fillMaxWidth().clickable {go("summary/"+i)}.padding(16.dp),horizontalArrangement=Arrangement.SpaceBetween) {
-                        Text(label);Text(money(value),fontWeight=FontWeight.Bold)
+                    if(i>0)HorizontalDivider(Modifier.padding(horizontal=16.dp))
+                    Row(Modifier.fillMaxWidth().clickable {go("summary/"+i)}.padding(horizontal=16.dp,vertical=14.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+                        Caption(label);Text(displayMoney(value),fontWeight=FontWeight.Bold,color=if(i==2) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                     }
                 }
             }
@@ -90,19 +106,24 @@ internal fun Home15(current:YearMonth,month:List<Sale>,products:List<Product>,re
 }
 
 @Composable
-internal fun Balance15(sum:Overview,go:(String)->Unit) {
+internal fun Balance15(sum:Overview,count:Int,go:(String)->Unit) {
     LazyColumn(Modifier.fillMaxSize(),contentPadding=inset15,verticalArrangement=gaps15) {
         item {
             Hero {
                 Column(Modifier.fillMaxWidth().clickable {go("summary/2")}) {
-                    Text("未结算")
-                    Text(money(sum.pending),fontWeight=FontWeight.Bold,fontSize=33.sp)
+                    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                        Text("未结算")
+                        Text("$count 位医生　›",color=hint,fontSize=13.sp)
+                    }
+                    val pending=displayMoney(sum.pending)
+                    Text(pending,fontWeight=FontWeight.Bold,fontSize=if(pending.length<=10)42.sp else 28.sp,lineHeight=56.sp)
                 }
-                HorizontalDivider()
-                Row {
+                HorizontalDivider(color=Color.White.copy(alpha=.28f))
+                Row(Modifier.height(IntrinsicSize.Min)) {
                     listOf("应结算" to sum.due,"已结算" to sum.settled).forEachIndexed {i,(label,v)->
-                        Column(Modifier.weight(1f).clickable {go("summary/"+i)}) {
-                            Text(label);Text(money(v),fontSize=18.sp,fontWeight=FontWeight.Bold)
+                        if(i==1) VerticalDivider(color=Color.White.copy(alpha=.28f))
+                        Column(Modifier.weight(1f).clickable {go("summary/"+i)}.padding(start=if(i==1)16.dp else 0.dp)) {
+                            Text(label+"　›",color=hint,fontSize=13.sp);Text(displayMoney(v),fontSize=19.sp,lineHeight=30.sp,fontWeight=FontWeight.Bold)
                         }
                     }
                 }
@@ -131,8 +152,8 @@ internal fun AccountSummary(finance:FinanceRepository,contacts:ContactRepository
             val c=names[id]
             Card({go("account/"+id)},Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
-                    Text((c?.name?:"已归档")+" · "+hospitals[c?.hospital].orEmpty())
-                    Text((if(type=="3") "未结算 " else "")+money(key(o)),fontSize=20.sp,fontWeight=FontWeight.Bold)
+                    Caption((c?.name?:"已归档")+" · "+hospitals[c?.hospital].orEmpty())
+                    Text((if(type=="3") "未结算 " else "")+displayMoney(key(o)),color=MaterialTheme.colorScheme.primary,fontSize=20.sp,fontWeight=FontWeight.Bold)
                     if(type=="3") Text("应结 "+money(o.due)+"　已结 "+money(o.settled))
                 }
             }

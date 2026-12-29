@@ -1,3 +1,9 @@
+# MedTrack 1.5.1 界面验收
+
+- 本地构建及 80 项测试通过，无失败、错误或跳过。Lint 无错误，保留 3 条 UseKtx 建议。
+- Robolectric API 35 原生绘图使用 390 × 810 dp 中文浅色配置，已检查看板、销量、结算和设置截图。图中使用虚构数据。深色外观切换已通过交互测试，真机仍待复核。
+- versionCode 11，正式包名与签名未变。APK v3 签名和 zipalign 通过。SHA-256 为 `18c37df0fdf100236290b6ea1384821f7a6f29cbc7339b4f32585e16b27aa07d`。
+
 # MedTrack 1.5.0 本地验收
 
 - 版本脚本、Release 构建、testDebugUnitTest、core:model:test、lintDebug 通过。79 项测试，无失败、错误或跳过。Lint 为 0 错误、3 条 UseKtx 提示。
