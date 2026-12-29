@@ -18,6 +18,54 @@ import org.robolectric.annotation.Config
 class TransferTest {
     private val ctx=ApplicationProvider.getApplicationContext<Application>()
     private fun open()=Room.inMemoryDatabaseBuilder(ctx,MedTrackDatabase::class.java).build()
+    @Test fun productBookLifecycle()=runBlocking {
+        val db=open()
+        val dir=java.io.File(ctx.filesDir,newId()).apply {mkdirs()}
+        try {
+            val repo=SalesRepository(db)
+            val a=Customer(name="甲")
+            val b=Customer(name="乙")
+            for(c in listOf(a,b))ContactRepository(db).saveNamed(c,"中心医院","内科","主任",emptyMap(),false)
+            assertEquals(3,db.contacts().directory().first().size)
+            val p=Product(name="A",glyph=2,unit="小支")
+            val other=Product(name="B")
+            repo.product(other)
+            val regular=ProductRate(product=p.id,start="2026-01-01",end="9999-12-31",cents=10000)
+            val prices=replacePeriod(listOf(regular),ProductRate(product=p.id,start="2026-12-01",end="2026-12-31",cents=8000))
+            assertEquals(listOf(10000L,8000L,10000L),prices.map {it.cents})
+            assertEquals("2027-01-01",prices.last().start)
+            repo.saveProfile(p,prices)
+            val nov=SaleInput(a.id,p.id,"_","2026-11-25",false,1000,through="2026-11-30",requirePrice=true)
+            val dec=SaleInput(a.id,p.id,"_","2026-12-01",false,1000000,through="2026-12-07",requirePrice=true)
+            assertTrue(runCatching {repo.recordRange(listOf(nov,dec.copy(through="2027-01-01")),emptySet())}.isFailure)
+            assertTrue(repo.lines.first().isEmpty())
+            repo.recordRange(listOf(nov,dec),emptySet())
+            repo.saveProfile(p,listOf(regular))
+            val rows=repo.lines.first().filter {it.counted}.map {it.sale}
+            assertEquals(8000000L,rows.single {it.month=="2026-12"}.earned(listOf(regular)))
+            val transfer=BookEntry(product=p.id,customer=a.id,recipient=b.id,cents=40000,date="2027-01-05")
+            assertTrue(runCatching {repo.post(transfer.copy(recipient=a.id))}.isFailure)
+            assertTrue(runCatching {repo.post(transfer.copy(cents=8100000))}.isFailure)
+            repo.post(transfer);repo.post(transfer)
+            repo.addMethod("银行卡")
+            repo.post(BookEntry(product=p.id,customer=b.id,cents=60000,date="2027-01-06",method="银行卡"))
+            repo.post(BookEntry(product=other.id,customer=a.id,cents=50000,date="2027-01-07",method="现金"))
+            val ex=Exchange(db)
+            assertEquals(2,ex.export("余额转账",columns.getValue("余额转账")).size)
+            assertEquals(3,ex.export("结算",columns.getValue("结算")).size)
+            val vault=Portable(db,dir)
+            val bytes=vault.create("testing-16")
+            vault.clearBusiness()
+            assertTrue(repo.entries.first().isEmpty() && repo.products.first().isEmpty() && db.contacts().customers().first().isEmpty())
+            assertEquals(listOf("会议","现金"),repo.methods())
+            vault.restore(bytes.inputStream(),"testing-16",java.io.File(dir,"point"))
+            assertEquals(2,repo.products.first().single {it.id==p.id}.glyph)
+            val result=positions(p.id,repo.lines.first().map {it.sale},repo.rates.first(),repo.entries.first())
+            assertEquals(7970000L,result.getValue(a.id).left)
+            assertEquals(-20000L,result.getValue(b.id).left)
+        } finally {db.close();dir.listFiles()?.forEach {it.delete()};dir.delete()}
+    }
+
     @Test fun spreadsheets() {
         val rows=listOf(listOf("姓名","备注"),listOf("陈,甲","换行\n\"测试\" & <文>"),listOf("王","=1+1"))
         for(excel in listOf(true,false)) {

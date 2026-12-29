@@ -19,6 +19,7 @@ class DatabasePersistenceTest {
     @Test fun upgradeFromStageThreePreservesSales() = upgrade(3)
     @Test fun upgradeFromStageFourPreservesAdvanceAndAllocation() = upgrade(4)
     @Test fun upgradeFromReleasePreservesLedger() = upgrade(5)
+    @Test fun upgradeFrom152PreservesLedger() = upgrade(6)
     private fun upgrade(version:Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val directory = java.io.File("build/tmp/room-test").apply { mkdirs() }

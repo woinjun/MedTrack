@@ -1,4 +1,6 @@
 package com.medtrack.feature.main
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -60,15 +62,33 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
                 size="业务文件及数据库约 "+total/1024+" KB · 当前可用 "+space/1048576+" MB"
             }
             LaunchedEffect(Unit) {footprint()}
+            val desk=LocalDesk.current
+            var reset by remember {mutableStateOf<String?>(null)}
+            val counts="客户 ${desk.people.size} · 产品 ${desk.products.size} · 有效销量 ${desk.all.size} 笔 · 结算与转账 ${desk.entries.size} 笔"
+            reset?.let {raw->AlertDialog({reset=null},title={Text("清空全部业务数据？")},text={Column {
+                Text(counts)
+                Text("将永久删除全部客户、产品、价格、销量、结算、转账、旧账、本机恢复点、附件和业务设置，关闭自动备份。保留外观和外部备份。请先备份。")
+                Input("输入「清空」确认",raw){reset=it}
+            }},confirmButton={TextButton({reset=null;submit {
+                withContext(Dispatchers.IO+NonCancellable){
+                    lock.configure(null,"")
+                    vault.clearBusiness()
+                    ctx.cacheDir.listFiles().orEmpty().filter {it.isFile && it.name.startsWith("proof-")}.forEach {it.delete()}
+                }
+                desk.select("")
+                footprint();message="已清空全部业务数据"
+            }},enabled=raw=="清空"){Text("永久删除",color=MaterialTheme.colorScheme.error)}},
+                dismissButton={TextButton({reset=null}){Text("取消")}})}
             Page("数据管理",back) {
-                item {Button({go("sheet")},Modifier.fillMaxWidth()) {Text("Excel 与 CSV 导入导出")}}
-                item {Button({go("backup")},Modifier.fillMaxWidth()) {Text("加密备份与恢复")}}
-                item {OutlinedButton({submit {message=withContext(Dispatchers.IO) {vault.audit()}}},Modifier.fillMaxWidth()) {Text("数据安全检查")}}
-                item {InfoCard("存储空间",size)}
-                item {OutlinedButton({clean=true}) {Text("清理过期临时文件")}}
-                item {Text("清理仅针对一天前未保存的临时凭证，不会删除业务记录、已保存凭证或备份。")}
+                item {Hero {Text("本机数据");Text(counts,color=hint)}}
+                item {Line("导入与导出","Excel、CSV · 选择数据和字段","",Icons.Outlined.SwapVert){go("sheet")}}
+                item {Line("加密备份与恢复",if(lock.auto)"每日自动备份已开启" else "创建备份、恢复与自动备份","",Icons.Outlined.Backup){go("backup")}}
+                item {Line("数据安全检查","核对档案、价格和账目","",Icons.Outlined.VerifiedUser){submit {message=withContext(Dispatchers.IO){vault.audit()}}}}
+                item {Line("存储空间",size+" · 清理过期临时文件","",Icons.Outlined.Storage){clean=true}}
+                item {Line("旧版账本","核对未关联产品的历史单据","",Icons.Outlined.History){go("ledger")}}
+                item {OutlinedButton({reset=""},Modifier.fillMaxWidth()){Text("清空全部业务数据",color=MaterialTheme.colorScheme.error)}}
             }
-            if(clean) AlertDialog({clean=false},title={Text("清理过期临时凭证？")},confirmButton={TextButton({
+            if(clean) AlertDialog({clean=false},title={Text("清理过期临时凭证？")},text={Text("只清理超过一天的未保存临时文件。")},confirmButton={TextButton({
                 clean=false
                 val count=ctx.cacheDir.listFiles().orEmpty().count {it.name.startsWith("proof-") && it.lastModified()<System.currentTimeMillis()-86400000 && it.delete()}
                 message="已清理 $count 个文件";footprint()
@@ -180,11 +200,11 @@ private fun SheetPage(exchange:Exchange,submit:Post,back:()->Unit,notify:(String
         }
     }
     Page("Excel 与 CSV",back) {
-        item {Choice("数据类型",kind,columns.keys.map {it to it}) {kind=it;table=emptyList();map=emptyMap()}}
-        if(kind!="抵扣") {
-            item {Text("按第一张工作表或 UTF-8 CSV 读取，日期请用文本。上限 8 MB、5000 行。只新增，费用存草稿，付款记全额预付款。")}
+        item {Choice("数据类型",kind,listOf("客户","产品","销量","结算","余额转账").map {it to it}) {kind=it;table=emptyList();map=emptyMap()}}
+        if(kind!="余额转账") {
+            item {Text("按第一张工作表或 UTF-8 CSV 读取，日期请用文本。上限 8 MB、5000 行。仅新增，销量按生效价核算。")}
             item {OutlinedButton({input.launch(arrayOf("*/*"))}) {Text("选择文件并映射字段")}}
-        } else item {Text("抵扣仅供导出对账。完整迁移请使用加密备份。")}
+        } else item {Text("转账仅供导出对账。完整迁移请使用加密备份。")}
         if(table.isNotEmpty()) {
             item {Text("已读取 ${table.size-1} 行，选择来源列")}
             items(names) {name->Choice(name,map[name].orEmpty().ifEmpty {"忽略"},listOf("" to "忽略")+table.first().map {it to it}) {map=map+(name to it)}}
@@ -194,7 +214,7 @@ private fun SheetPage(exchange:Exchange,submit:Post,back:()->Unit,notify:(String
             item {Text("导出字段",style=MaterialTheme.typography.titleMedium)
                 Text("明文文件，不包含敏感自定义字段或凭证原件。状态及核对编号随表导出。")}
             items(names) {field->Toggle(field,field in selected) {selected=if(it) selected+field else selected-field}}
-            item {Text("客户与产品按创建月，费用按发生月，其他按记录月。留空为不限。")}
+            item {Text("客户与产品按创建月，其他按记录月。留空为不限。")}
             item {Input("开始月份 YYYY-MM",start) {start=it}}
             item {Input("结束月份 YYYY-MM",end) {end=it}}
             item {Choice("格式",if(excel) "Excel" else "CSV",listOf("x" to "Excel","c" to "CSV")) {excel=it=="x"}}
@@ -205,7 +225,7 @@ private fun SheetPage(exchange:Exchange,submit:Post,back:()->Unit,notify:(String
         confirmButton={Button({exporting=false;output.launch("MedTrack-"+kind+if(excel) ".xlsx" else ".csv")}) {Text("选择位置")}},
         dismissButton={TextButton({exporting=false}) {Text("取消")}})
     if(preview) AlertDialog({preview=false},title={Text("新增 $kind · ${table.size-1} 行")},text={Column(Modifier.verticalScroll(rememberScrollState())) {
-        Text("校验通过，以下为前 3 行。费用为草稿，付款为未抵扣预付款。")
+        Text("校验通过，以下为前 3 行。请核对单价、日期和金额。")
         table.drop(1).take(3).forEach {row->
             HorizontalDivider()
             names.filter {map[it].orEmpty()!=""}.forEach {k->

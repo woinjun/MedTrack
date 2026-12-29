@@ -1,6 +1,7 @@
 package com.medtrack.feature.main
 
 import androidx.compose.foundation.background
+import androidx.core.content.edit
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
@@ -46,6 +47,22 @@ private val entryLabels = linkedMapOf("sales" to "销量录入", "payment" to "�
 @Composable
 fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, finance: FinanceRepository? = null, exchange:Exchange?=null, repository:String="") {
     val nav = rememberNavController()
+    val context=androidx.compose.ui.platform.LocalContext.current
+    val prefs=remember {context.getSharedPreferences("medtrack.selection",android.content.Context.MODE_PRIVATE)}
+    var selected by rememberSaveable {mutableStateOf(prefs.getString("product","").orEmpty())}
+    val products=sales?.products?.collectAsState(emptyList())?.value.orEmpty()
+    val lines=sales?.lines?.collectAsState(emptyList())?.value.orEmpty()
+    val rates=sales?.rates?.collectAsState(emptyList())?.value.orEmpty()
+    val entries=sales?.entries?.collectAsState(emptyList())?.value.orEmpty()
+    val people=contacts?.people?.collectAsState(emptyList())?.value.orEmpty()
+    val directory=contacts?.directory?.collectAsState(emptyList())?.value.orEmpty()
+    val desk=remember(selected,products,lines,rates,entries,people,directory) {
+        Desk(selected,products,lines.filter {it.counted}.map {it.sale},rates,entries,people,directory){selected=it;prefs.edit {putString("product",selected)}}
+    }
+    LaunchedEffect(desk.current?.id) {
+        desk.current?.let {if(it.id!=selected)desk.select(it.id)}
+    }
+    CompositionLocalProvider(LocalDesk provides desk) {
     NavHost(navController = nav, startDestination = "main") {
         composable("main") { MainPages(contacts, sales, finance, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
         listOf("customer","customers","directory","fields","detail/{id}","edit/{id}").forEach { path ->
@@ -53,15 +70,31 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                 if (contacts != null) ContactsScreen(contacts,path,entry.arguments?.getString("id"),{ nav.navigate(it) },{ nav.popBackStack() })
             }
         }
-        listOf("sales","sales/{id}","product","products","business","statistics","productEdit/{id}",
-            "productDetail/{id}","report","customerSales/{id}","productSales/{id}").forEach { path ->
-            composable(path) { entry ->
-                if(sales!=null && contacts!=null) SalesScreen(sales,contacts,path,entry.arguments?.getString("id"),{nav.navigate(it)},{nav.popBackStack()})
+        listOf("sales","sales/{id}","payment","payment/{id}","move/{id}","product","products","productEdit/{id}",
+            "hospitalBalance/{id}","summary/{id}","account/{id}").forEach {path->
+            composable(path) {entry->
+                val id=entry.arguments?.getString("id").orEmpty()
+                val go:(String)->Unit={nav.navigate(it)}
+                val back:()->Unit={nav.popBackStack()}
+                when(val route=path.substringBefore("/")){
+                    "products"->Catalog(go,back)
+                    "product","productEdit"->if(sales!=null)Profile(sales,id,back)
+                    "hospitalBalance","summary"->Balances(route,id,go,back)
+                    "account"->Doctor(id,go,back)
+                    else->if(sales!=null)Booking(route,id,sales,go,back)
+                }
             }
         }
-        listOf("expense","payment","expense/{id}","payment/{id}","ledger","account/{id}","draft/{id}","financeOptions").forEach { path ->
-            composable(path) { entry ->
-                if(finance!=null && contacts!=null) FinanceScreen(finance,contacts,path,entry.arguments?.getString("id"),{nav.navigate(it)},{nav.popBackStack()})
+        composable("ledger"){
+            val book=finance?.ledger?.collectAsState(Ledger())?.value?:Ledger()
+            Page("旧版账本",{nav.popBackStack()}){
+                item {Caption("旧版单据没有关联产品，仅供核对。付款不会自动抵扣新账。")}
+                if(book.docs.isEmpty())item {Caption("暂无旧版单据")}
+                items(book.docs.size){i->
+                    val v=book.docs[i]
+                    InfoCard(LocalDesk.current.name(v.customer)+" · "+v.category+" · "+displayMoney(v.cents),
+                        listOf(v.date,if(v.payment)"付款" else "费用",book.status(v),"已抵扣 "+displayMoney(book.used(v)),v.description,v.basis,v.note).filter {it.isNotBlank()}.joinToString(" · "))
+                }
             }
         }
         composable("manage") {
@@ -71,21 +104,13 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                     ActionTile("批量新增客户",Icons.Outlined.GroupAdd,false){nav.navigate("batch")}
                 }}
                 item {MenuGroup {
-                    MenuRow("客户档案",Icons.Outlined.People){nav.navigate("customers")}
+                    Line("客户档案","查看在册和已归档的客户","",Icons.Outlined.People){nav.navigate("customers")}
                     HorizontalDivider(Modifier.padding(horizontal=16.dp))
-                    MenuRow("医院、科室与职称",Icons.Outlined.LocalHospital){nav.navigate("directory")}
-                    HorizontalDivider(Modifier.padding(horizontal=16.dp))
-                    MenuRow("客户自定义字段",Icons.Outlined.Tune){nav.navigate("fields")}
+                    Line("客户自定义字段","补充档案信息","",Icons.Outlined.Tune){nav.navigate("fields")}
                 }}
             }
         }
         composable("batch") { if(exchange!=null && contacts!=null) BatchContacts(exchange,contacts,{nav.popBackStack()}) }
-        composable("hospitalBalance/{hospital}") {entry->
-            if(finance!=null && contacts!=null) HospitalBalance(finance,contacts,entry.arguments?.getString("hospital").orEmpty(),{nav.navigate(it)},{nav.popBackStack()})
-        }
-        composable("summary/{type}") { entry ->
-            if(finance!=null && contacts!=null) AccountSummary(finance,contacts,entry.arguments?.getString("type").orEmpty(),{nav.navigate(it)},{nav.popBackStack()})
-        }
         composable("settings") { SettingsPage(state, onSave, { nav.popBackStack() }, { nav.navigate(it) }) }
         listOf("data","sheet","backup").forEach {path->
             composable(path) {
@@ -96,20 +121,13 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
         listOf("changes","licenses","privacy").forEach {path->
             composable(path) { VersionDocument(path) {nav.popBackStack()} }
         }
-    }
+    }}
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainPages(contacts: com.medtrack.data.ContactRepository?, sales: SalesRepository?, finance: FinanceRepository?, onSettings: () -> Unit, onEntry: (String) -> Unit) {
-    val customers = contacts?.people?.collectAsState(emptyList())?.value.orEmpty()
-    val current=YearMonth.now()
-    val book=finance?.ledger?.collectAsState(Ledger())?.value?:Ledger()
-    val balance=remember(book) {book.overview()}
-    val products=sales?.products?.collectAsState(emptyList())?.value.orEmpty()
-    val lines=sales?.lines?.collectAsState(emptyList())?.value.orEmpty()
-    val rows=remember(lines) {lines.filter { it.counted }.map { it.sale }}
-    val month=remember(rows,current) {rows.filter { it.month==current.toString() }}
+    var period by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
     val pager = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
     var showEntries by rememberSaveable { mutableStateOf(false) }
@@ -145,9 +163,9 @@ private fun MainPages(contacts: com.medtrack.data.ContactRepository?, sales: Sal
     ) { padding ->
         HorizontalPager(state = pager, modifier = Modifier.padding(padding).fillMaxSize().testTag("main_pager")) { index ->
             when(index) {
-                0 -> Home15(current,month,products,sales,balance,onEntry)
-                1 -> Sales15(rows,customers.associate {it.id to it.name},products)
-                else -> Balance15(balance,book,contacts,onEntry)
+                0 -> Dashboard(sales,onEntry){period=it;scope.launch {pager.animateScrollToPage(1)}}
+                1 -> Volume(period,{period=it},onEntry)
+                else -> Settlement(onEntry)
             }
         }
     }
@@ -182,6 +200,7 @@ private fun MainPages(contacts: com.medtrack.data.ContactRepository?, sales: Sal
 @Composable
 private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onBack: () -> Unit, onNavigate: (String) -> Unit) {
     Page("设置",onBack) {
+        item {Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){BadgeIcon(Icons.Outlined.Dashboard);Text("Medtrack",fontWeight=FontWeight.Bold,fontSize=22.sp)}}
         item {
             Caption("外观")
             Spacer(Modifier.height(6.dp))
@@ -190,21 +209,15 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
             }
             state.error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
         }
+        item {Caption("业务管理")}
         item { MenuGroup {
-            MenuRow("客户管理",Icons.Outlined.People){onNavigate("manage")}
+            Line("客户管理","新增、批量新增与客户档案","",Icons.Outlined.People){onNavigate("manage")}
             HorizontalDivider(Modifier.padding(horizontal=16.dp))
-            MenuRow("产品管理",Icons.Outlined.Inventory2){onNavigate("products")}
+            Line("产品管理","各产品月销量、规格与结算价","",Icons.Outlined.Inventory2){onNavigate("products")}
             HorizontalDivider(Modifier.padding(horizontal=16.dp))
-            MenuRow("费用管理",Icons.Outlined.AccountBalanceWallet){onNavigate("financeOptions")}
-            HorizontalDivider(Modifier.padding(horizontal=16.dp))
-            MenuRow("数据管理",Icons.Outlined.Storage){onNavigate("data")}
+            Line("数据管理","导入、导出与备份","",Icons.Outlined.Storage){onNavigate("data")}
         }}
-        item { MenuGroup {
-            MenuRow("业务设置",Icons.Outlined.Work){onNavigate("business")}
-            HorizontalDivider(Modifier.padding(horizontal=16.dp))
-            MenuRow("统计设置",Icons.Outlined.BarChart){onNavigate("statistics")}
-        }}
-        item { MenuRow("版本与关于",Icons.Outlined.Info){onNavigate("about")} }
+        item { Line("版本与关于","检查更新与查看更新日志","",Icons.Outlined.Info){onNavigate("about")} }
     }
 }
 

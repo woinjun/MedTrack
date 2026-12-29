@@ -1,0 +1,97 @@
+package com.medtrack.data
+
+import androidx.room.withTransaction
+import com.medtrack.database.*
+import java.math.RoundingMode
+import java.time.*
+import kotlinx.coroutines.flow.first
+
+data class Position(val due:Long=0,val paid:Long=0,val moved:Long=0) {
+    val left get()=Math.addExact(Math.subtractExact(due,paid),moved)
+}
+fun Sale.earned(rates:List<ProductRate>)=productCents(rates)?.setScale(0,RoundingMode.HALF_UP)?.longValueExact()
+fun positions(product:String,rows:List<Sale>,rates:List<ProductRate>,entries:List<BookEntry>):Map<String,Position> {
+    val result=mutableMapOf<String,Position>()
+    fun add(id:String,d:Long=0,p:Long=0,m:Long=0) {
+        val old=result[id]?:Position()
+        result[id]=Position(Math.addExact(old.due,d),Math.addExact(old.paid,p),Math.addExact(old.moved,m))
+    }
+    rows.filter {it.product==product}.forEach {add(it.customer,d=it.earned(rates)?:0)}
+    entries.filter {it.product==product}.forEach {
+        val to=it.recipient
+        if(to==null)add(it.customer,p=it.cents) else {
+            add(it.customer,m=-it.cents)
+            add(to,m=it.cents)
+        }
+    }
+    return result
+}
+
+fun replacePeriod(old:List<ProductRate>,rate:ProductRate):List<ProductRate> {
+    require(rate.cents>0 && rate.start<=rate.end) {"请检查价格与起止日期"}
+    val result=mutableListOf(rate)
+    for(r in old) {
+        if(r.end<rate.start || r.start>rate.end)result.add(r)
+        else {
+            if(r.start<rate.start)result.add(r.copy(id=newId(),end=LocalDate.parse(rate.start).minusDays(1).toString()))
+            if(r.end>rate.end)result.add(r.copy(id=newId(),start=LocalDate.parse(rate.end).plusDays(1).toString()))
+        }
+    }
+    return result.sortedBy {it.start}
+}
+suspend fun SalesRepository.saveProfile(p:Product,prices:List<ProductRate>)=db.withTransaction {
+    val dao=db.sales()
+    require(p.unit.isNotBlank()) {"请填写单位"}
+    if(options.first().none {!it.channel && it.name==p.unit}) option(SalesOption(name=p.unit,channel=false))
+    product(p)
+    val old=dao.prices(p.id)
+    require(prices.isNotEmpty() && prices.all {it.product==p.id && it.start<=it.end && it.cents>=0} &&
+        prices.zipWithNext().all {it.first.end<it.second.start}) {"请设置有效结算价格"}
+    for(row in dao.unlocked(p.id)) {
+        val month=YearMonth.parse(row.month)
+        val start=row.day?:month.atDay(1).toString()
+        val end=row.through?:row.day?:month.atEndOfMonth().toString()
+        val price=(old+prices).firstOrNull {it.start<=start && it.end>=end}?:continue
+        row.copy(lockedPrice=price.cents).also {
+            require(it.earned(emptyList())!!<=100000000000000L) {"金额过大"}
+            dao.updateSale(it)
+        }
+    }
+    dao.clearPrices(p.id)
+    prices.forEach {dao.save(it)}
+}
+suspend fun SalesRepository.post(entry:BookEntry)=db.withTransaction {
+    val dao=db.sales()
+    if(dao.entry(entry.id)!=null)return@withTransaction
+    LocalDate.parse(entry.date)
+    require(entry.cents in 1..100000000000000L) {"请填写有效金额"}
+    require(dao.product(entry.product)?.active==true && db.contacts().customer(entry.customer)?.archived==false) {"请选择有效产品与客户"}
+    val to=entry.recipient
+    if(to==null) require(entry.method.isNotBlank()) {"请选择结算方式"}
+    else {
+        require(to!=entry.customer && db.contacts().customer(to)?.archived==false) {"请选择另一位在册客户"}
+        val balance=positions(entry.product,lines.first().filter {it.counted}.map {it.sale},rates.first(),entries.first())
+        require(entry.cents<=(balance[entry.customer]?.left?:0)) {"转账金额超过可转余额"}
+    }
+    dao.addEntry(entry)
+}
+suspend fun SalesRepository.recordRange(parts:List<SaleInput>,accepted:Set<String>)=db.withTransaction {
+    require(parts.isNotEmpty()) {"请填写销量"}
+    for(input in parts) {
+        val m=if(input.monthly)YearMonth.parse(input.date) else YearMonth.from(LocalDate.parse(input.date))
+        input.through?.let {require(!input.monthly && it>=input.date && YearMonth.from(LocalDate.parse(it))==m) {"请按月拆分日期"}}
+        val old=db.sales().existing(input.product,input.customer,m.toString())
+        require(old.none {it.channel!="_" && (input.monthly || it.day==null)}) {"本月已有旧渠道记录，请核对后按区间补录"}
+        try {record(input)} catch(e:ReviewSale) {
+            if(e.signature !in accepted)throw ReviewSale("$m\n"+e.summary+if(e.conflict)"\n确认后按本次录入的来源统计。" else "",e.conflict,e.signature)
+            record(input,e.signature,input.monthly)
+        }
+    }
+}
+
+suspend fun SalesRepository.methods()=(listOf("会议","现金")+db.finance().options().filter {it.payment && it.active}.map {it.name}+
+    entries.first().filter {it.recipient==null}.map {it.method}).distinct()
+suspend fun SalesRepository.addMethod(name:String)=db.withTransaction {
+    require(name.trim().length in 1..16 && name !in methods()) {"名称重复或长度无效"}
+    db.finance().save(FinanceOption(payment=true,name=name.trim()))
+}

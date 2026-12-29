@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.Flow
 @Entity(indices=[Index(value=["name","spec","unit"],unique=true)])
 data class Product(@PrimaryKey val id:String=newId(),val name:String="",val spec:String="",
     val unit:String="盒",val cost:Long?=null,val price:Long?=null,val stock:Long?=null,
-    val note:String="",val active:Boolean=true,val created:Long=System.currentTimeMillis())
+    val note:String="",val active:Boolean=true,val created:Long=System.currentTimeMillis(),val glyph:Int?=null)
 
 @Entity(indices=[Index(value=["name","channel"],unique=true)])
 data class SalesOption(@PrimaryKey val id:String=newId(),val name:String,val channel:Boolean,val active:Boolean=true)
@@ -21,7 +21,7 @@ data class Sale(@PrimaryKey val id:String=newId(),val batch:String,val bucket:St
     val customer:String,val product:String,val channel:String,val month:String,val day:String?,
     val hospital:String,val department:String?,val hospitalName:String,val departmentName:String,
     val quantity:Long,val unit:String,val description:String,val note:String,
-    val voided:Boolean=false,val created:Long=System.currentTimeMillis())
+    val voided:Boolean=false,val created:Long=System.currentTimeMillis(),val through:String?=null,val lockedPrice:Long?=null)
 
 @Entity(indices=[Index("bucket")])
 data class SourceChoice(@PrimaryKey(autoGenerate=true) val seq:Long=0,val bucket:String,
@@ -35,8 +35,24 @@ data class MonthlyGoal(val month:String,val unit:String,val quantity:Long)
 @Entity(indices=[Index("product")],foreignKeys=[ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"],onDelete=ForeignKey.CASCADE)])
 data class ProductRate(@PrimaryKey val id:String=newId(),val product:String,val start:String,val end:String,val cents:Long)
 
+@Entity(indices=[Index("customer"),Index("product"),Index("recipient")],foreignKeys=[
+    ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"]),
+    ForeignKey(entity=Customer::class,parentColumns=["id"],childColumns=["customer"]),
+    ForeignKey(entity=Customer::class,parentColumns=["id"],childColumns=["recipient"])])
+data class BookEntry(@PrimaryKey val id:String=newId(),val product:String,val customer:String,
+    val cents:Long,val date:String,val method:String="",val note:String="",val recipient:String?=null,
+    val created:Long=System.currentTimeMillis())
+
 @Dao
 interface SalesDao {
+    @Query("SELECT * FROM BookEntry ORDER BY date DESC,created DESC") fun entries():Flow<List<BookEntry>>
+    @Insert suspend fun addEntry(entry:BookEntry)
+    @Query("SELECT * FROM BookEntry WHERE id=:id") suspend fun entry(id:String):BookEntry?
+    @Query("SELECT * FROM Sale WHERE product=:product AND lockedPrice IS NULL") suspend fun unlocked(product:String):List<Sale>
+    @Update suspend fun updateSale(row:Sale)
+    @Query("DELETE FROM ProductRate WHERE product=:id") suspend fun clearPrices(id:String)
+    @Query("SELECT EXISTS(SELECT 1 FROM BookEntry WHERE customer=:id OR recipient=:id)") suspend fun inBook(id:String):Boolean
+    @Query("SELECT * FROM Sale WHERE product=:product AND customer=:customer AND month=:month AND voided=0") suspend fun existing(product:String,customer:String,month:String):List<Sale>
     @Query("SELECT * FROM MonthlyGoal ORDER BY month DESC") fun goals():Flow<List<MonthlyGoal>>
     @Upsert suspend fun save(goal:MonthlyGoal)
     @Query("SELECT * FROM ProductRate ORDER BY start") fun rates():Flow<List<ProductRate>>

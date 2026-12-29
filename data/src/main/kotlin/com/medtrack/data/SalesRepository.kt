@@ -24,7 +24,7 @@ fun List<Sale>.totals(divisor:Int=1):String {
 }
 
 fun Sale.inside(start:LocalDate,end:LocalDate):Boolean {
-    if(day!=null) return LocalDate.parse(day) in start..end
+    if(day!=null) return LocalDate.parse(day) in start..end && LocalDate.parse(through?:day)<=end
     val m=YearMonth.parse(month)
     return m.atDay(1)>=start && m.atEndOfMonth()<=end
 }
@@ -40,7 +40,7 @@ private val defaults=listOf("盒","支","瓶","套","院内渠道","院外渠道
 }
 private fun merge(rows:List<SalesOption>)=(defaults+rows).associateBy { it.id }.values.toList()
 data class SaleInput(val customer:String,val product:String,val channel:String,val date:String,
-    val monthly:Boolean,val quantity:Long,val note:String="",val batch:String=newId(),val split:Map<String,Long> = emptyMap())
+    val monthly:Boolean,val quantity:Long,val note:String="",val batch:String=newId(),val split:Map<String,Long> = emptyMap(),val through:String?=null,val requirePrice:Boolean=false)
 class ReviewSale(val summary:String,val conflict:Boolean,val signature:String):Exception()
 
 fun matchingHistory(history:List<Affiliation>,month:YearMonth,day:LocalDate?):List<Affiliation> {
@@ -52,7 +52,7 @@ fun matchingHistory(history:List<Affiliation>,month:YearMonth,day:LocalDate?):Li
 }
 
 @Singleton
-class SalesRepository @Inject constructor(private val db:MedTrackDatabase) {
+class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
     private val dao=db.sales()
     val products=dao.products()
     val options=dao.options().map(::merge)
@@ -60,6 +60,7 @@ class SalesRepository @Inject constructor(private val db:MedTrackDatabase) {
     val lines=dao.lines()
     val goals=dao.goals()
     val rates=dao.rates()
+    val entries=dao.entries()
     suspend fun target(month:YearMonth,unit:String,quantity:Long) {
         require(quantity>0 && unit.isNotBlank()) {"目标必须大于零"}
         dao.save(MonthlyGoal(month.toString(),unit,quantity))
@@ -124,9 +125,12 @@ class SalesRepository @Inject constructor(private val db:MedTrackDatabase) {
         val c=db.contacts().customer(input.customer)
         require(p!=null && p.active && c!=null && !c.archived) { "请选择在册客户和启用的产品" }
         val channel=if(dao.settings()?.channels==false) "_" else input.channel
-        require(channel=="_" && dao.settings()?.channels==false || merge(dao.optionRows()).any { it.channel && it.active && it.id==channel }) { "请选择有效渠道" }
+        require(channel=="_" || merge(dao.optionRows()).any { it.channel && it.active && it.id==channel }) { "请选择有效渠道" }
         val day=if(input.monthly) null else LocalDate.parse(input.date)
         val month=day?.let { YearMonth.from(it) }?:YearMonth.parse(input.date)
+        val rate=dao.prices(p.id).singleOrNull {it.start<=(day?:month.atDay(1)).toString() && it.end>=(input.through?:(day?:month.atEndOfMonth()).toString())}
+        if(rate!=null)require(input.quantity.toBigDecimal()*rate.cents.toBigDecimal()<=100000000000000000L.toBigDecimal()) {"结算金额过大"}
+        if(input.requirePrice)require(rate!=null) {"所选期间没有统一结算价，请先设置单价或分段录入"}
         val key=listOf(c.id,p.id,channel,month).joinToString("/")
         val prior=dao.bucket(key)
         val history=matchingHistory(dao.affiliations(c.id),month,day)
@@ -151,7 +155,7 @@ class SalesRepository @Inject constructor(private val db:MedTrackDatabase) {
             if(q==0L && (input.quantity>0 || id!=split.keys.first())) continue
             dao.add(Sale(batch=input.batch,bucket=key,customer=c.id,product=p.id,channel=channel,month=month.toString(),
                 day=day?.toString(),hospital=a.hospital,department=a.department,hospitalName=a.snapshot.substringBefore(" · "),
-                departmentName=a.snapshot.substringAfter(" · ",""),quantity=q,unit=p.unit,description=p.name+" "+p.spec,note=input.note))
+                departmentName=a.snapshot.substringAfter(" · ",""),quantity=q,unit=p.unit,description=p.name+" "+p.spec,note=input.note,through=input.through,lockedPrice=rate?.cents))
         }
         dao.decide(SourceChoice(bucket=key,monthly=if(conflict) requireNotNull(useMonth) else input.monthly))
     }
@@ -160,7 +164,8 @@ class SalesRepository @Inject constructor(private val db:MedTrackDatabase) {
 fun Sale.productCents(rates:List<ProductRate>):BigDecimal? {
     val period=YearMonth.parse(month)
     val start=day?:period.atDay(1).toString()
-    val end=day?:period.atEndOfMonth().toString()
+    val end=through?:day?:period.atEndOfMonth().toString()
+    lockedPrice?.let {return BigDecimal.valueOf(quantity,3).multiply(it.toBigDecimal())}
     val price=rates.singleOrNull {it.product==product && it.start<=start && it.end>=end}?:return null
     return BigDecimal.valueOf(quantity,3).multiply(price.cents.toBigDecimal())
 }

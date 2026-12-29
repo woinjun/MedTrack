@@ -36,7 +36,8 @@ class VisualCheckTest {
             runBlocking {
                 val p=Product(name="产品 A")
                 sales.product(p)
-                sales.target(m,"盒",1600000)
+                sales.target(m,"product:"+p.id,1600000)
+                sales.price(ProductRate(product=p.id,start=m.minusMonths(12).atDay(1).toString(),end="9999-12-31",cents=8000))
                 val mainHospital=DirectoryItem(kind=Kind.HOSPITAL,name="明湖医院")
                 contacts.saveItem(mainHospital)
                 listOf("明湖医院","南山医院","青禾医院","江湾医院","明湖医院","明湖医院").forEachIndexed {i,name->
@@ -47,10 +48,8 @@ class VisualCheckTest {
                     val c=Customer(name=listOf("林悦","王晓","李晴","孙晓","周宁","吴辰")[i],hospital=h.id,department=dept.id)
                     contacts.save(c,emptyMap(),false)
                     sales.record(SaleInput(c.id,p.id,"default-4",m.toString(),true,listOf(250L,400L,260L,120L,150L,100L)[i]*1000))
-                    val fee=Voucher(payment=false,customer=c.id,cents=320000,date=m.atDay(1).toString(),month=m.toString(),category="讲课费",basis="示例合同",description="示例会议")
-                    finance.save(fee)
-                    val pay=Voucher(payment=true,customer=c.id,cents=listOf(230000L,250000L,270000L,280000L,275000L,295000L)[i],date=m.atDay(1).toString(),month=m.toString(),category="现金",basis="示例合同")
-                    finance.save(pay,fee.id,pay.cents)
+                    sales.post(BookEntry(product=p.id,customer=c.id,date=m.atEndOfMonth().toString(),method="现金",cents=300000))
+                    if(i==0)for(j in 1..minOf(11,m.monthValue-1))sales.record(SaleInput(c.id,p.id,"_",m.minusMonths(j.toLong()).toString(),true,(450L+j*379%670)*1000))
                 }
             }
             ui.setContent {MedTrackTheme(ThemeMode.LIGHT){MedTrackApp(MainState(loaded=true),{},contacts,sales,finance)}}
@@ -60,12 +59,15 @@ class VisualCheckTest {
                     val view=ui.activity.window.decorView
                     val image=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
                     view.draw(Canvas(image))
-                    File("build/preview/$name.png").apply {parentFile.mkdirs()}.outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
+                    File("build/preview/$name.png").apply {parentFile?.mkdirs()}.outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
                     image.recycle()
                 }
             }
             ui.waitUntil(12000){ui.onNodeWithText("80%").isDisplayed()}
             shot("home")
+            ui.onNodeWithText("切换产品").performClick()
+            ui.onNodeWithText("已选").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            ui.waitForIdle()
             ui.onNodeWithTag("tab_1").performClick()
             shot("sales")
             ui.onNodeWithTag("tab_2").performClick()
@@ -80,10 +82,11 @@ class VisualCheckTest {
             tap("明湖医院")
             ui.waitUntil(10000){ui.onNodeWithText("林悦").isDisplayed()}
             shot("hospital")
+            tap("林悦");shot("personal");ui.onNode(hasText("结算") and hasClickAction()).performClick();shot("payment");tap("结算方式");ui.onNodeWithText("现金").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick);ui.waitForIdle();back();back()
             back()
             ui.onNodeWithTag("add").performClick()
             ui.onNodeWithTag("entry_sales").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-            ui.waitUntil(10000){ui.onNodeWithText("每日销量").isDisplayed()}
+            ui.waitUntil(10000){ui.onNodeWithText("区间销量").isDisplayed()}
             shot("entry")
             tap("月销量")
             tap("客户")

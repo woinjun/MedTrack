@@ -1,5 +1,7 @@
 package com.medtrack.data
 
+import kotlinx.coroutines.flow.first
+
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -85,11 +87,24 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
     }
     suspend fun delete(c:Customer)=db.withTransaction {
         require(!db.finance().used(c.id)) { "已有费用或付款记录，请保留档案" }
-        require(!db.sales().hasSales(c.id)) { "客户已有销量记录，请保留归档" }
+        require(!db.sales().hasSales(c.id) && !db.sales().inBook(c.id)) { "客户已有销量记录，请保留归档" }
         require(dao.customer(c.id)?.archived==true) { "请先归档" }
         dao.remove(c)
     }
 
+    suspend fun saveNamed(person:Customer,hospital:String,department:String,title:String,values:Map<String,String>,confirm:Boolean)=db.withTransaction {
+        val items=directory.first().toMutableList()
+        suspend fun resolve(kind:Kind,text:String,parent:String=""):String? {
+            val name=text.trim().ifBlank {return null}
+            val old=items.find {it.kind==kind && it.name==name && it.parent==parent}
+            if(old!=null){require(old.active) {"该名称已停用"};return old.id}
+            val item=DirectoryItem(kind=kind,name=name,parent=parent)
+            saveItem(item)
+            return item.id
+        }
+        val h=requireNotNull(resolve(Kind.HOSPITAL,hospital)) {"请填写医院"}
+        save(person.copy(hospital=h,department=resolve(Kind.DEPARTMENT,department,h),title=resolve(Kind.TITLE,title)),values,confirm)
+    }
     suspend fun save(input:Customer,changes:Map<String,String>,confirmed:Boolean)=db.withTransaction {
         val old=dao.customer(input.id)
         val now=System.currentTimeMillis()

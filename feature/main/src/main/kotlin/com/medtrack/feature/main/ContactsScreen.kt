@@ -1,4 +1,7 @@
 package com.medtrack.feature.main
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 
 import android.app.Activity
 import android.app.KeyguardManager
@@ -114,7 +117,11 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                             if(c.archived) TextButton({action="永久删除"}) { Text("永久删除",color=MaterialTheme.colorScheme.error) }
                         }
                     }
-                    item { Segments(listOf("基础信息","销量","费用","结算"),tab){tab=it} }
+                    item {MenuRow("个人账本",androidx.compose.material.icons.Icons.Outlined.AccountBalanceWallet){go("account/"+c.id)}}
+                    if(!c.archived)item {Row {
+                        TextButton({go("sales/"+c.id)}){Text("销量录入")}
+                        TextButton({go("payment/"+c.id)}){Text("结算录入")}
+                    }}
                     if(tab==0) {
                         item { Text("备注　"+c.note.ifBlank { "—" }) }
                         items(fields.filter { it.visible }) { f->
@@ -125,12 +132,6 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                         item { Text("归属历史",style=MaterialTheme.typography.titleMedium) }
                         items(history) { Text(it.snapshot+"\n"+stamp(it.since)+" 至 "+(it.until?.let(::stamp)?:"现在")) }
                         item { Text("创建于 "+stamp(c.created)+"\n修改于 "+stamp(c.modified),style=MaterialTheme.typography.bodySmall) }
-                    } else if(tab==1) item {
-                        if(!c.archived) Button({go("sales/"+c.id)}) { Text("录入销量") }
-                        OutlinedButton({go("customerSales/"+c.id)}) { Text("查看销量与趋势") }
-                    } else item {
-                        if(!c.archived) Button({go((if(tab==2) "expense/" else "payment/")+c.id)}) { Text(if(tab==2) "录入费用" else "录入付款") }
-                        OutlinedButton({go("account/"+c.id)}) { Text("费用、付款与抵扣明细") }
                     }
                 }
                 if(action.isNotBlank()) AlertDialog({action=""},title={Text(action+"这份档案？")},
@@ -142,28 +143,21 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                 var person by remember { mutableStateOf(initial) }
                 val edits=remember { mutableStateMapOf<String,String>() }
                 var discard by remember { mutableStateOf(false) }
-                var newItem by remember { mutableStateOf<DirectoryItem?>(null) }
-                fun leave() { if(person!=initial || edits.isNotEmpty()) discard=true else back() }
-                fun save(confirmed:Boolean) { submit { repo.save(person,edits.toMap(),confirmed);back() } }
-                fun choose(k:Kind,key:String?) {
-                    person=when(k) {
-                        Kind.HOSPITAL->person.copy(hospital=key,department=if(person.hospital==key) person.department else null)
-                        Kind.DEPARTMENT->person.copy(department=key)
-                        Kind.TITLE->person.copy(title=key)
-                    }
-                }
+                val original=remember {listOf(names[initial.hospital].orEmpty(),names[initial.department].orEmpty(),names[initial.title].orEmpty())}
+                val labels=remember {original.toMutableStateList()}
+                fun leave() {if(person!=initial || edits.isNotEmpty() || labels!=original)discard=true else back()}
+                fun save(confirmed:Boolean){submit {repo.saveNamed(person,labels[0],labels[1],labels[2],edits.toMap(),confirmed);back()}}
                 BackHandler { if(!busy) leave() }
-                if(newItem==null) Page(if(c==null) "新增客户" else "编辑客户",{if(!busy) leave()}) {
+                Page(if(c==null) "新增客户" else "编辑客户",{if(!busy) leave()}) {
                     item { Input("姓名 *",person.name) { person=person.copy(name=it) } }
                     item { Input("手机号",person.phone) { person=person.copy(phone=it) } }
-                    items(Kind.entries) { k->
-                        val current=when(k) { Kind.HOSPITAL->person.hospital; Kind.DEPARTMENT->person.department; Kind.TITLE->person.title }
-                        val parent=if(k==Kind.DEPARTMENT) person.hospital else ""
-                        val choices=dict.filter { it.kind==k && it.active && it.parent==parent }
-                        Row(verticalAlignment=Alignment.CenterVertically) {
-                            Box(Modifier.weight(1f)) { Choice(k.label()+if(k==Kind.HOSPITAL) " *" else "",names[current].orEmpty(),
-                                listOf("" to "清空")+choices.map { it.id to it.name }) { choose(k,it.ifEmpty { null }) } }
-                            TextButton({newItem=DirectoryItem(kind=k,parent=parent.orEmpty(),name="")},enabled=parent!=null) { Text("新建"+k.label()) }
+                    items(listOf(Kind.HOSPITAL,Kind.DEPARTMENT,Kind.TITLE)){k->
+                        val i=when(k){Kind.HOSPITAL->0;Kind.DEPARTMENT->1;else->2}
+                        val parent=if(i==1)dict.find {it.kind==Kind.HOSPITAL && it.name==labels[0].trim()}?.id else ""
+                        val suggestions=dict.filter {it.active && it.kind==k && it.parent==parent && it.name.contains(labels[i]) && it.name!=labels[i]}
+                        Input(if(i==0)"医院名称" else k.label(),labels[i]){labels[i]=it}
+                        if(suggestions.isNotEmpty())Row(Modifier.horizontalScroll(rememberScrollState())){
+                            suggestions.take(15).forEach {a->TextButton({labels[i]=a.name}){Text(a.name)}}
                         }
                     }
                     item { Input("备注",person.note,multi=true) { person=person.copy(note=it) } }
@@ -189,7 +183,6 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                     }
                     item { Button({save(false)},Modifier.fillMaxWidth(),enabled=!busy) { Text("保存客户") } }
                 }
-                newItem?.let { item-> ItemEditor(item,{newItem=null}) { edited->submit { repo.saveItem(edited);choose(edited.kind,edited.id);newItem=null } } }
                 if(duplicate || discard) AlertDialog({duplicate=false;discard=false},title={Text(if(duplicate) "已有同名或同手机号客户，仍要保存？" else "放弃本次修改？")},
                     confirmButton={TextButton({if(duplicate) {duplicate=false;save(true)} else back()}) { Text("确认") }},
                     dismissButton={TextButton({discard=false;duplicate=false}) { Text("继续编辑") }})

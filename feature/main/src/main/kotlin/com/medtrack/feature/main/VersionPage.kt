@@ -59,7 +59,7 @@ internal fun VersionPage(defaultRepo:String,go:(String)->Unit,back:()->Unit) {
     val ctx=LocalContext.current
     val current=remember {ctx.packageManager.getPackageInfo(ctx.packageName,PackageManager.GET_SIGNING_CERTIFICATES)}
     val prefs=remember {ctx.getSharedPreferences("update-source",Context.MODE_PRIVATE)}
-    var saved by remember {mutableStateOf(prefs.getString("repository",defaultRepo).orEmpty())}
+    var saved by remember {mutableStateOf(prefs.getString("repository",defaultRepo).orEmpty().ifBlank {"woinjun/MedTrack"})}
     var raw by remember {mutableStateOf(saved)}
     val repo=githubRepository(raw)
     var result by remember {mutableStateOf("")}
@@ -77,7 +77,7 @@ internal fun VersionPage(defaultRepo:String,go:(String)->Unit,back:()->Unit) {
         }
     }
     Page("版本与关于",back) {
-        item { InfoCard("MedTrack "+current.versionName,"版本号 "+current.longVersionCode+" · Android 10 及以上\n"+current.packageName) }
+        item { InfoCard("Medtrack "+current.versionName,"版本号 "+current.longVersionCode+" · Android 10 及以上\n"+current.packageName) }
         item { Input("GitHub 仓库地址",raw) {raw=it}
             Text("填写 owner/repo 或 https://github.com/owner/repo。只使用你信任的仓库。")
             Button({
@@ -90,7 +90,7 @@ internal fun VersionPage(defaultRepo:String,go:(String)->Unit,back:()->Unit) {
             Text(if(saved.isEmpty()) "未设置仓库，暂时无法查看发布页。" else "使用浏览器登录 GitHub，对照当前版本并下载。应用不会自动安装。")
             OutlinedButton({
                 val slug=githubRepository(saved)?:return@OutlinedButton
-                try {ctx.startActivity(Intent(Intent.ACTION_VIEW,"https://github.com/$slug/releases".toUri()))}
+                try {ctx.startActivity(Intent(Intent.ACTION_VIEW,"https://github.com/$slug/releases/latest".toUri()))}
                 catch(_:android.content.ActivityNotFoundException) {result="未找到可打开 GitHub 的浏览器。"}
             },enabled=repo!=null && raw==saved) { Text("检查更新与下载 · 浏览器") }
         }
@@ -118,7 +118,7 @@ internal fun VersionDocument(path:String,back:()->Unit) {
         when(path) {
             "changes"->items(notes) {InfoCard(it.substringBefore('\n'),it.substringAfter('\n').trim())}
             "privacy"->{
-                item {InfoCard("本机保存","客户、销量、费用、付款、凭证和偏好保存在本机。敏感自定义字段加密，普通业务数据和本地凭证未整库加密。卸载会清除应用私有数据。")}
+                item {InfoCard("本机保存","客户、产品、销量、结算、转账、旧单据和偏好保存在本机。敏感自定义字段加密，普通业务数据和本地凭证未整库加密。卸载会清除应用私有数据。")}
                 item {InfoCard("文件与网络","应用不申请联网权限。更新页由外部浏览器打开。导出和备份写入你选择的文件位置，云盘目录可能由文件服务同步。表格为明文。")}
                 item {InfoCard("设备权限","敏感字段由系统锁屏验证。后台备份由你开启。关闭自动备份后不再按日写入，既有备份保留。")}
             }

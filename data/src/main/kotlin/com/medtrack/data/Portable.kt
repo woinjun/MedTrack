@@ -13,7 +13,7 @@ private const val LIMIT=32*1024*1024
 private val magic="MEDTRACK-5-01".toByteArray()
 private val tables=listOf("app_settings","dashboard_widgets","DirectoryItem","Customer","Affiliation",
     "FieldDefinition","FieldValue","Product","SalesOption","SalesConfig","Sale","SourceChoice",
-    "Voucher","Allocation","FinanceOption","Appearance","MonthlyGoal","ProductRate")
+    "Voucher","Allocation","FinanceOption","Appearance","MonthlyGoal","ProductRate","BookEntry")
 internal fun randomBytes(n:Int)=ByteArray(n).also {SecureRandom().nextBytes(it)}
 internal fun derive(password:String,salt:ByteArray):ByteArray {
     val spec=PBEKeySpec(password.toCharArray(),salt,600000,256)
@@ -75,7 +75,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         val buf=Bounded()
         try {
             val out=DataOutputStream(buf)
-            out.writeInt(6);out.writeLong(System.currentTimeMillis())
+            out.writeInt(7);out.writeLong(System.currentTimeMillis())
             val secrets=db.contacts().fields().filter {it.type==FieldType.SECRET}.map {it.id}.toSet()
             for(table in tables) {
                 val names=fields(table)
@@ -119,8 +119,8 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         } finally {buf.wipe()}
     }
     suspend fun create(password:String)=db.withTransaction {snapshot(password)}
-    private fun loadRows(src:DataInputStream,table:String,write:Boolean) :Int {
-        val names=fields(table)
+    private fun loadRows(src:DataInputStream,table:String,write:Boolean,version:Int) :Int {
+        val names=fields(table).filterNot {version<7 && (table=="Product" && it=="glyph" || table=="Sale" && it in listOf("through","lockedPrice"))}
         require(src.text()==table && src.text()==names.joinToString()) {"备份数据结构不匹配"}
         val count=src.readInt()
         require(count in 0..1000000)
@@ -145,10 +145,10 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
     private suspend fun unpack(bytes:ByteArray,files:MutableList<File>?):String {
         val src=DataInputStream(bytes.inputStream())
         val version=src.readInt()
-        require(version in 5..6) {"不支持的备份版本"}
+        require(version in 5..7) {"不支持的备份版本"}
         val time=Instant.ofEpochMilli(src.readLong()).atZone(ZoneId.systemDefault()).toLocalDateTime().withNano(0)
         if(files!=null) tables.reversed().forEach {sql.execSQL("DELETE FROM `$it`")}
-        val counts=(if(version==5) tables.dropLast(2) else tables).associateWith {loadRows(src,it,files!=null)}
+        val counts=tables.dropLast(when(version){5->3;6->1;else->0}).associateWith {loadRows(src,it,files!=null,version)}
         val n=src.readInt()
         require(n in 0..counts.getValue("Voucher"))
         val vouchers=if(files!=null) db.finance().documents().filter {it.receipt!=""}.associateBy {it.id}.toMutableMap() else null
@@ -176,10 +176,18 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         }
         require(src.available()==0 && vouchers.isNullOrEmpty()) {"备份附件不完整"}
         if(files!=null) verify()
-        return "$time\n客户 ${counts["Customer"]} · 产品 ${counts["Product"]} · 销量行 ${counts["Sale"]}\n单据 ${counts["Voucher"]} · 抵扣 ${counts["Allocation"]} · 凭证 $n"
+        return "$time\n结算及转账 ${counts["BookEntry"]?:0} 笔\n客户 ${counts["Customer"]} · 产品 ${counts["Product"]} · 销量行 ${counts["Sale"]}\n单据 ${counts["Voucher"]} · 抵扣 ${counts["Allocation"]} · 凭证 $n"
     }
     private suspend fun verify() {
         sql.query("PRAGMA foreign_key_check").use {require(!it.moveToFirst()) {"数据关联异常"}}
+        sql.query("SELECT date,cents,customer,recipient FROM BookEntry").use {c->while(c.moveToNext()){
+            LocalDate.parse(c.getString(0))
+            require(c.getLong(1)>0 && c.getString(2)!=c.getString(3))
+        }}
+        sql.query("SELECT day,through,lockedPrice FROM Sale").use {c->while(c.moveToNext()){
+            if(!c.isNull(1))require(LocalDate.parse(c.getString(0))<=LocalDate.parse(c.getString(1)) && c.getString(0).take(7)==c.getString(1).take(7))
+            require(c.isNull(2)||c.getLong(2)>=0)
+        }}
         val book=Ledger(db.finance().documents(),db.finance().links())
         for(v in book.docs) {
             require(v.cents>0 && book.left(v)>=0)
@@ -211,6 +219,16 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         }
         db.contacts().fields()
         db.settingsDao().appearance()?.let {require(it.font in listOf(90,100,115,130))}
+    }
+    suspend fun clearBusiness() {
+        db.withTransaction {
+            tables.asReversed().filterNot {it in setOf("app_settings","Appearance")}.forEach {
+                sql.execSQL("DELETE FROM `$it`")
+            }
+            sql.execSQL("UPDATE app_settings SET spaceName='我的业务空间'")
+        }
+        dir.listFiles().orEmpty().filter {it.isFile && it.name.matches(Regex("proof-[a-fA-F0-9-]+|recover-[a-fA-F0-9-]+[.]mtb"))}
+            .forEach {check(it.delete()) {"记录已清空，部分附件未清除"}}
     }
     suspend fun audit()=db.withTransaction {
         verify()

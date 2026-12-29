@@ -35,7 +35,7 @@ internal val gaps15=Arrangement.spacedBy(12.dp)
 @Composable
 internal fun Hero(content:@Composable ColumnScope.()->Unit) {
     CompositionLocalProvider(LocalContentColor provides Color.White) {
-        Column(Modifier.fillMaxWidth().clip(paperShape).background(Brush.linearGradient(listOf(Color(0xFF006468),Color(0xFF087E82)))).padding(20.dp),verticalArrangement=gaps15,content=content)
+        Column(Modifier.fillMaxWidth().clip(paperShape).background(Brush.linearGradient(listOf(Color(0xFF006468),Color(0xFF087E82)))).padding(horizontal=18.dp,vertical=15.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
     }
 }
 
