@@ -8,6 +8,7 @@ android {
     buildFeatures { compose = true }
 }
 dependencies {
+    implementation(libs.androidx.core)
     implementation(libs.activity.compose)
     implementation(project(":data"))
     implementation(project(":core:model"))

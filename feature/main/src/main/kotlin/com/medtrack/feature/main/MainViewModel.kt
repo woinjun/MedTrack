@@ -21,6 +21,7 @@ data class MainState(
 
 @HiltViewModel
 class MainViewModel @Inject constructor(private val repository: SettingsRepository,
+    val exchange: com.medtrack.data.Exchange,
     val dashboard: com.medtrack.data.DashboardRepository,
     val finance: com.medtrack.data.FinanceRepository,
     val sales: com.medtrack.data.SalesRepository,

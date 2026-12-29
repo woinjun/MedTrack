@@ -40,14 +40,9 @@ import java.time.format.DateTimeFormatter
 private val tabs = listOf("看板", "销量", "结算")
 private val tabIcons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.BarChart, Icons.Outlined.AccountBalanceWallet)
 private val entryLabels = linkedMapOf("sales" to "销量录入", "expense" to "费用录入", "payment" to "结算录入", "customer" to "新增客户", "product" to "新增产品")
-private val destinations = mapOf(
-    "data" to ("数据管理" to "第六阶段开放 Excel / CSV 导入导出、加密备份和恢复。"),
-    "security" to ("安全与隐私" to "应用锁与备份保护尚未开放。当前版本仅供基础功能验收，请勿录入敏感信息。"),
-    "notifications" to ("通知设置" to "第六阶段开放销量、统计和备份提醒。"),
-)
 
 @Composable
-fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, finance: FinanceRepository? = null, board:Board=Board(), dashboard:DashboardRepository?=null) {
+fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, finance: FinanceRepository? = null, board:Board=Board(), dashboard:DashboardRepository?=null, exchange:Exchange?=null) {
     val nav = rememberNavController()
     NavHost(navController = nav, startDestination = "main") {
         composable("main") { MainPages(state, contacts, sales, finance, board, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
@@ -74,12 +69,14 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                 MetricDetail(board,tile,contacts,sales,finance,{nav.navigate(it)},{nav.popBackStack()},entry.arguments?.getString("unit"))
         }
         composable("settings") { SettingsPage(state, onSave, { nav.popBackStack() }, { nav.navigate(it) }) }
-        destinations.forEach { (route, copy) ->
-            composable(route) { PlannedPage(copy.first, copy.second) { nav.popBackStack() } }
+        listOf("data","security","notifications","sheet","backup").forEach {path->
+            composable(path) {
+                if(exchange!=null) DataScreen(path,exchange,{nav.navigate(it)},{nav.popBackStack()})
+            }
         }
         composable("about") {
             Page("关于应用", { nav.popBackStack() }) {
-                item { InfoCard("MedTrack 医药业务助手", "0.5.0 · 个性化看板版\nAndroid 10 及以上 · 本地优先") }
+                item { InfoCard("MedTrack 医药业务助手", "0.6.0 · 数据管理版\nAndroid 10 及以上 · 本地优先") }
                 item { InfoCard("客户管理", "可维护医院、科室、职称与自定义字段，搜索和归档客户。") }
             }
         }
@@ -237,14 +234,6 @@ internal fun Page(title: String, onBack: () -> Unit, content: androidx.compose.f
         TopAppBar(title = { Text(title) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } })
     }) { padding ->
         LazyColumn(modifier = Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
-    }
-}
-
-@Composable
-private fun PlannedPage(title: String, description: String, onBack: () -> Unit) {
-    Page(title, onBack) {
-        item { InfoCard("功能尚未开放", description) }
-        item { Text("当前仅提供页面骨架，不接收或保存业务数据。", style = MaterialTheme.typography.bodyMedium) }
     }
 }
 

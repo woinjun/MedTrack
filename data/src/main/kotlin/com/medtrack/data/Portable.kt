@@ -1,0 +1,239 @@
+package com.medtrack.data
+
+import android.database.Cursor
+import androidx.room.withTransaction
+import com.medtrack.database.*
+import java.io.*
+import java.security.*
+import javax.crypto.*
+import javax.crypto.spec.*
+import java.time.*
+
+private const val LIMIT=32*1024*1024
+private val magic="MEDTRACK-5-01".toByteArray()
+private val tables=listOf("app_settings","dashboard_widgets","DirectoryItem","Customer","Affiliation",
+    "FieldDefinition","FieldValue","Product","SalesOption","SalesConfig","Sale","SourceChoice",
+    "Voucher","Allocation","FinanceOption","Appearance")
+internal fun randomBytes(n:Int)=ByteArray(n).also {SecureRandom().nextBytes(it)}
+internal fun derive(password:String,salt:ByteArray):ByteArray {
+    val spec=PBEKeySpec(password.toCharArray(),salt,600000,256)
+    return try {SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded}
+    finally {spec.clearPassword()}
+}
+fun InputStream.limited(max:Int):ByteArray {
+    val buf=ByteArray(16384)
+    val out=ByteArrayOutputStream()
+    while(true) {
+        val n=read(buf)
+        if(n<0) return out.toByteArray()
+        require(n<=max-out.size()) {"文件超过容量上限"}
+        out.write(buf,0,n)
+    }
+}
+private class Bounded:ByteArrayOutputStream() {
+    override fun write(b:ByteArray,off:Int,len:Int) {
+        require(len<=LIMIT-size()) {"备份内容超过 32 MB"}
+        super.write(b,off,len)
+    }
+    override fun write(b:Int) {require(size()<LIMIT);super.write(b)}
+    fun wipe() {buf.fill(0)}
+}
+private fun crypt(mode:Int,password:String,salt:ByteArray,iv:ByteArray):Cipher {
+    val key=derive(password,salt)
+    try {
+        return Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(mode,SecretKeySpec(key,"AES"),GCMParameterSpec(128,iv))
+            updateAAD(magic)
+        }
+    } finally {key.fill(0)}
+}
+private fun DataOutputStream.text(s:String) {
+    val b=s.toByteArray()
+    writeInt(b.size);write(b)
+}
+private fun DataInputStream.text():String {
+    val n=readInt()
+    require(n in 0..available())
+    return ByteArray(n).also {readFully(it)}.decodeToString(throwOnInvalidSequence=true)
+}
+private fun DataInputStream.header():Long {
+    require(readInt()==5) {"仅支持第六阶段备份格式"}
+    return readLong()
+}
+private fun payload(input:InputStream,password:String):ByteArray {
+    val src=DataInputStream(input)
+    require(ByteArray(magic.size).also {src.readFully(it)}.contentEquals(magic)) {"不是兼容的 MedTrack 备份"}
+    val salt=ByteArray(16).also {src.readFully(it)}
+    val iv=ByteArray(12).also {src.readFully(it)}
+    val encoded=src.limited(LIMIT+16)
+    require(encoded.size>=16) {"备份不完整"}
+    return try {crypt(Cipher.DECRYPT_MODE,password,salt,iv).doFinal(encoded)}
+    catch(_:GeneralSecurityException) {throw IllegalArgumentException("备份密码错误或文件已损坏")}
+}
+
+class Portable(private val db:MedTrackDatabase,private val dir:File) {
+    private val sql get()=db.openHelper.writableDatabase
+    private fun fields(table:String)=sql.query("SELECT * FROM `$table` LIMIT 0").use {it.columnNames.sorted()}
+    private suspend fun snapshot(password:String):ByteArray {
+        require(password.length>=8) {"备份密码至少 8 位"}
+        val buf=Bounded()
+        try {
+            val out=DataOutputStream(buf)
+            out.writeInt(5);out.writeLong(System.currentTimeMillis())
+            val secrets=db.contacts().fields().filter {it.type==FieldType.SECRET}.map {it.id}.toSet()
+            for(table in tables) {
+                val names=fields(table)
+                out.text(table);out.text(names.joinToString())
+                sql.query("SELECT * FROM `$table`").use {c->
+                    out.writeInt(c.count)
+                    while(c.moveToNext()) {
+                        for(name in names) {
+                            val i=c.getColumnIndexOrThrow(name)
+                            when(c.getType(i)) {
+                                Cursor.FIELD_TYPE_NULL->out.writeByte(0)
+                                Cursor.FIELD_TYPE_INTEGER->{out.writeByte(1);out.writeLong(c.getLong(i))}
+                                Cursor.FIELD_TYPE_STRING->{
+                                    var v=c.getString(i)
+                                    if(table=="FieldValue" && name=="value") {
+                                        val field=c.getString(c.getColumnIndexOrThrow("fieldId"))
+                                        if(field in secrets) v=Secrets.decrypt(v,c.getString(c.getColumnIndexOrThrow("customerId"))+":"+field)
+                                    }
+                                    out.writeByte(2);out.text(v)
+                                }
+                                else->error("不支持的字段类型")
+                            }
+                        }
+                    }
+                }
+            }
+            val receipts=db.finance().documents().filter {it.receipt.isNotEmpty()}
+            out.writeInt(receipts.size)
+            for(v in receipts) {
+                require(v.receipt.matches(Regex("proof-[a-fA-F0-9-]+")))
+                val f=File(dir,v.receipt)
+                v.verifyProof(f)
+                out.text(v.id);out.writeLong(v.bytes)
+                f.inputStream().use {it.copyTo(out)}
+            }
+            val salt=randomBytes(16)
+            val iv=randomBytes(12)
+            val plain=buf.toByteArray()
+            return try {magic+salt+iv+crypt(Cipher.ENCRYPT_MODE,password,salt,iv).doFinal(plain)}
+            finally {plain.fill(0)}
+        } finally {buf.wipe()}
+    }
+    suspend fun create(password:String)=db.withTransaction {snapshot(password)}
+    private fun loadRows(src:DataInputStream,table:String,write:Boolean) :Int {
+        val names=fields(table)
+        require(src.text()==table && src.text()==names.joinToString()) {"备份数据结构不匹配"}
+        val count=src.readInt()
+        require(count in 0..1000000)
+        val insert="INSERT INTO `$table` ("+names.joinToString { "`$it`" }+") VALUES ("+names.joinToString {"?"}+")"
+        val secret=if(write && table=="FieldValue") sql.query("SELECT id FROM FieldDefinition WHERE type='SECRET'").use {c->
+            buildSet {while(c.moveToNext()) add(c.getString(0))}
+        } else emptySet<String>()
+        repeat(count) {
+            val row=Array<Any?>(names.size) {
+                when(src.readUnsignedByte()) {0->null;1->src.readLong();2->src.text();else->error("数据类型无效")}
+            }
+            if(write) {
+                fun cell(name:String)=row[names.indexOf(name)] as String
+                if(table=="FieldValue" && cell("fieldId") in secret)
+                    row[names.indexOf("value")]=Secrets.encrypt(cell("value"),cell("customerId")+":"+cell("fieldId"))
+                if(table=="Voucher" && cell("receipt")!="") row[names.indexOf("receipt")]="proof-"+newId()
+                sql.execSQL(insert,row)
+            }
+        }
+        return count
+    }
+    private suspend fun unpack(bytes:ByteArray,files:MutableList<File>?):String {
+        val src=DataInputStream(bytes.inputStream())
+        val time=Instant.ofEpochMilli(src.header()).atZone(ZoneId.systemDefault()).toLocalDateTime().withNano(0)
+        if(files!=null) tables.reversed().forEach {sql.execSQL("DELETE FROM `$it`")}
+        val counts=tables.associateWith {loadRows(src,it,files!=null)}
+        val n=src.readInt()
+        require(n in 0..counts.getValue("Voucher"))
+        val vouchers=if(files!=null) db.finance().documents().filter {it.receipt!=""}.associateBy {it.id}.toMutableMap() else null
+        repeat(n) {
+            val key=src.text()
+            val length=src.readLong()
+            require(length in 1..src.available().toLong() && length<=20L*1024*1024)
+            if(files==null) require(src.skipBytes(length.toInt())==length.toInt())
+            else {
+                val v=requireNotNull(vouchers?.remove(key))
+                val f=File(dir,v.receipt)
+                require(f.createNewFile())
+                files.add(f)
+                f.outputStream().use {out->
+                    val buf=ByteArray(16384)
+                    var left=length
+                    while(left>0) {
+                        val size=minOf(left,buf.size.toLong()).toInt()
+                        src.readFully(buf,0,size);out.write(buf,0,size);left-=size
+                    }
+                    out.fd.sync()
+                }
+                v.verifyProof(f)
+            }
+        }
+        require(src.available()==0 && vouchers.isNullOrEmpty()) {"备份附件不完整"}
+        if(files!=null) verify()
+        return "$time\n客户 ${counts["Customer"]} · 产品 ${counts["Product"]} · 销量行 ${counts["Sale"]}\n单据 ${counts["Voucher"]} · 抵扣 ${counts["Allocation"]} · 凭证 $n"
+    }
+    private suspend fun verify() {
+        sql.query("PRAGMA foreign_key_check").use {require(!it.moveToFirst()) {"数据关联异常"}}
+        val book=Ledger(db.finance().documents(),db.finance().links())
+        for(v in book.docs) {
+            require(v.cents>0 && book.left(v)>=0)
+            LocalDate.parse(v.date);YearMonth.parse(v.month)
+        }
+        for(a in book.links.filter {it.cancelled==null}) {
+            val p=book.byId.getValue(a.payment)
+            val e=book.byId.getValue(a.expense)
+            require(p.payment && !e.payment && p.customer==e.customer && p.valid && e.valid && a.cents>0)
+        }
+        book.overview()
+        sql.query("SELECT month,day,quantity FROM Sale").use {c->while(c.moveToNext()) {
+            YearMonth.parse(c.getString(0));if(!c.isNull(1)) LocalDate.parse(c.getString(1));require(c.getLong(2)>=0)
+        }}
+        sql.query("SELECT id FROM Customer UNION ALL SELECT id FROM Product").use {c->while(c.moveToNext())
+            require(c.getString(0).matches(Regex("[A-Za-z0-9_-]{1,100}")))}
+        db.contacts().fields()
+        db.settingsDao().appearance()?.let {require(it.font in listOf(90,100,115,130))}
+    }
+    suspend fun audit()=db.withTransaction {
+        verify()
+        sql.query("PRAGMA quick_check").use {require(it.moveToFirst() && it.getString(0)=="ok")}
+        val receipts=db.finance().documents().filter {it.receipt!=""}
+        receipts.forEach {it.verifyProof(File(dir,it.receipt))}
+        sql.query("SELECT customerId,fieldId,value FROM FieldValue JOIN FieldDefinition ON fieldId=id WHERE type='SECRET'").use {c->
+            while(c.moveToNext()) Secrets.decrypt(c.getString(2),c.getString(0)+":"+c.getString(1))
+            "数据库、外键、金额及日期检查通过。已核验 ${receipts.size} 份凭证和 ${c.count} 个敏感值。"
+        }
+    }
+    suspend fun preview(input:InputStream,password:String):String {
+        val bytes=payload(input,password)
+        return try {db.withTransaction {
+            val info=unpack(bytes,null)
+            val now=listOf("Customer","Product","Sale","Voucher").map {table->
+                sql.query("SELECT COUNT(*) FROM `$table`").use {it.moveToFirst();it.getInt(0)}
+            }
+            info+"\n当前客户 / 产品 / 销量行 / 单据："+now.joinToString(" / ")
+        }} finally {bytes.fill(0)}
+    }
+    suspend fun restore(input:InputStream,password:String,point:File)=kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+        val bytes=payload(input,password)
+        val files=mutableListOf<File>()
+        try {
+            db.withTransaction {
+                require(point.createNewFile()) {"恢复点已存在"}
+                try {point.outputStream().use {it.write(snapshot(password));it.fd.sync()}}
+                catch(e:Exception) {point.delete();throw e}
+                unpack(bytes,files)
+            }
+        } catch(e:Exception) {
+            files.forEach {it.delete()}
+            throw e
+        } finally {bytes.fill(0)}
+    }
+}

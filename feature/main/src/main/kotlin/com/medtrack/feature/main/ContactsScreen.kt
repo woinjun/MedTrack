@@ -321,7 +321,7 @@ private fun FieldsPage(fields:List<FieldDefinition>,repo:ContactRepository,submi
                 Choice("字段类型",f.type.label,FieldType.entries.map { it.name to it.label }) { f=f.copy(type=FieldType.valueOf(it)) }
                 if(f.type==FieldType.SINGLE || f.type==FieldType.MULTIPLE)
                     Input("选项，每行一个",f.options,multi=true) { f=f.copy(options=it) }
-                if(f.type==FieldType.SECRET) Text("本机加密。卸载应用会丢失密钥，当前版本还未开放备份。")
+                if(f.type==FieldType.SECRET) Text("本机加密。卸载前请先创建加密备份并妥善保管备份密码。")
                 Toggle("必填",f.required) { f=f.copy(required=it,visible=it || f.visible) }
                 Toggle("显示",f.visible) { f=f.copy(visible=it,required=it && f.required) }
                 Input("显示顺序，数字小的在前",rank) { rank=it }

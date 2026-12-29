@@ -14,7 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private object Secrets {
+internal object Secrets {
     private const val alias = "medtrack.customer.v1"
     private fun key(create:Boolean):SecretKey {
         val store=KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -32,11 +32,14 @@ private object Secrets {
         return "v1."+Base64.encodeToString(c.iv+c.doFinal(text.toByteArray()),Base64.NO_WRAP)
     }
     fun decrypt(row:FieldValue):String {
-        check(row.value.startsWith("v1."))
-        val bytes=Base64.decode(row.value.drop(3),Base64.NO_WRAP)
+        return decrypt(row.value,row.customerId+":"+row.fieldId)
+    }
+    fun decrypt(value:String,aad:String):String {
+        check(value.startsWith("v1."))
+        val bytes=Base64.decode(value.drop(3),Base64.NO_WRAP)
         val c=Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE,key(false),GCMParameterSpec(128,bytes,0,12))
-        c.updateAAD((row.customerId+":"+row.fieldId).toByteArray())
+        c.updateAAD(aad.toByteArray())
         return c.doFinal(bytes,12,bytes.size-12).decodeToString()
     }
 }

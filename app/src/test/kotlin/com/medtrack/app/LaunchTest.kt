@@ -149,6 +149,33 @@ class LaunchTest {
         compose.waitUntil(10000) {compose.onNodeWithText("上月销量").isDisplayed()}
     }
 
+    @Test fun dataAndSecurityNavigation() {
+        compose.onNodeWithTag("settings").performClick()
+        fun visit(name:String) {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(name))
+            compose.onNodeWithText(name).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        }
+        visit("数据管理")
+        compose.onNodeWithText("数据安全检查").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithText("检查通过",substring=true).isDisplayed()}
+        compose.onNodeWithText("知道了").performClick()
+        compose.onNodeWithText("加密备份与恢复").performClick()
+        compose.onNodeWithText("创建加密备份").assertIsNotEnabled()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithContentDescription("返回").performClick()
+        visit("安全与隐私")
+        compose.onNodeWithTag("应用密码（至少 6 位）").performTextReplacement("test-password")
+        compose.onNodeWithTag("确认密码").performTextReplacement("test-password")
+        visit("启用应用锁")
+        compose.waitUntil(20000) {com.medtrack.data.Protection(compose.activity).enabled}
+        compose.activityRule.scenario.recreate()
+        compose.waitUntil(10000) {compose.onNodeWithText("应用已锁定").isDisplayed()}
+        compose.onNodeWithTag("add").assertDoesNotExist()
+        compose.onNodeWithTag("应用密码").performTextReplacement("test-password")
+        compose.onNodeWithText("解锁").performClick()
+        compose.waitUntil(20000) {!compose.onNodeWithText("应用已锁定").isDisplayed()}
+    }
+
     @Test fun saveAndReopen() {
         compose.onNodeWithTag("settings").performClick()
         val saved = "当前设置已保存到本机"

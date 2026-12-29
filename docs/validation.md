@@ -1,3 +1,15 @@
+# MedTrack 0.6.0-stage6 验收记录
+
+执行 `assembleDebug testDebugUnitTest :core:model:test lintDebug --offline --continue --max-workers=3` 成功。270 个任务中 66 个执行，204 个复用结果。Lint 无错误，数据模块 3 条 UseKtx 建议改用 String.toUri，离线环境保留 Uri.parse。
+
+57 项测试通过，失败、错误、跳过均为零。Android 自动化测试使用 Robolectric API 29、35。
+
+- TransferTest 8 项。CSV 和 XLSX 中文、引号、换行和公式文本往返，映射、预演、出错回滚、重复客户、产品及销量导入。独立数据库之间恢复客户、付款、凭证与恢复点，核对密码错误及文件截断时原库不变。测试应用密码启用、校验和关闭。
+- 启动与界面 16 项，包含数据安全检查、备份密码为空时禁止创建、应用锁启用后重建 Activity 与密码解锁。导航 6 项、看板 2 项、客户 2 项、费用结算 8 项、销量 2 项、数据库 10 项、配置模型 3 项。
+- 版本号 6，包名 com.medtrack.app.debug。签名与第五版一致，APK v2 验签及 zipalign -c 4 均通过。SHA-256 为 C230E1D55B2A90ACCCF88E85F2B534A4860C453B7204ABB2C8A2F38378D04322。
+
+未进行真机安装和跨手机验证。设备 Keystore 敏感字段换机、指纹、系统文件选择器、后台备份轮换、通知到达、磁盘满和进程中断尚未实测。XLSX 为应用内往返测试，未用桌面 Excel 验收。恢复会替换现有账本，试用请使用虚构资料。
+
 # MedTrack 0.5.0-stage5 验收记录
 
 执行 `assembleDebug testDebugUnitTest :core:model:test lintDebug --offline --continue --max-workers=3` 成功，270 个任务中 11 个执行，259 个复用结果。5 个 Android 模块 Lint 均无问题。
