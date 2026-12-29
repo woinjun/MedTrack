@@ -37,7 +37,7 @@ class MainActivity : ComponentActivity() {
             val board by viewModel.dashboard.board.collectAsStateWithLifecycle(com.medtrack.data.Board())
             MedTrackTheme(state.preferences.theme,board.look.color,board.look.font) {
                 if(locked.value) com.medtrack.feature.main.Unlock(protection) {locked.value=false}
-                else MedTrackApp(state, viewModel::updatePreferences, viewModel.contacts, viewModel.sales, viewModel.finance,board,viewModel.dashboard,viewModel.exchange)
+                else MedTrackApp(state, viewModel::updatePreferences, viewModel.contacts, viewModel.sales, viewModel.finance,board,viewModel.dashboard,viewModel.exchange,BuildConfig.REPOSITORY)
             }
         }
     }

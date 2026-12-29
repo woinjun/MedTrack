@@ -16,3 +16,11 @@ attachments/
 backups/
 signing.properties
 .env*
+*.mtb
+*.pem
+*.pfx
+*.key
+*.b64
+release-notes.md
+unsigned.apk
+SHA256SUMS

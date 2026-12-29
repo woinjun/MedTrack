@@ -42,7 +42,7 @@ private val tabIcons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.BarChart,
 private val entryLabels = linkedMapOf("sales" to "销量录入", "expense" to "费用录入", "payment" to "结算录入", "customer" to "新增客户", "product" to "新增产品")
 
 @Composable
-fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, finance: FinanceRepository? = null, board:Board=Board(), dashboard:DashboardRepository?=null, exchange:Exchange?=null) {
+fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, finance: FinanceRepository? = null, board:Board=Board(), dashboard:DashboardRepository?=null, exchange:Exchange?=null, repository:String="") {
     val nav = rememberNavController()
     NavHost(navController = nav, startDestination = "main") {
         composable("main") { MainPages(state, contacts, sales, finance, board, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
@@ -74,11 +74,9 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                 if(exchange!=null) DataScreen(path,exchange,{nav.navigate(it)},{nav.popBackStack()})
             }
         }
-        composable("about") {
-            Page("关于应用", { nav.popBackStack() }) {
-                item { InfoCard("MedTrack 医药业务助手", "0.6.0 · 数据管理版\nAndroid 10 及以上 · 本地优先") }
-                item { InfoCard("客户管理", "可维护医院、科室、职称与自定义字段，搜索和归档客户。") }
-            }
+        composable("about") { VersionPage(repository,{nav.navigate(it)},{nav.popBackStack()}) }
+        listOf("changes","licenses","privacy").forEach {path->
+            composable(path) { VersionDocument(path) {nav.popBackStack()} }
         }
     }
 }

@@ -1,9 +1,31 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.hilt)
     alias(libs.plugins.ksp)
+}
+val versions = Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
+}
+val releaseName = versions.getProperty("versionName")
+val stageName = versions.getProperty("stage")
+val releaseCode = versions.getProperty("versionCode").toInt()
+require(releaseCode > 0 && releaseName.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+")) && stageName.matches(Regex("stage[0-9]+")))
+val repoName = providers.environmentVariable("GITHUB_REPOSITORY").orNull.orEmpty()
+    .takeIf { it.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")) }.orEmpty()
+val notes = rootProject.file("CHANGELOG.md")
+val packagedNotes = tasks.register<Sync>("packageVersionNotes") {
+    from(notes)
+    into(layout.buildDirectory.dir("generated/versionNotes"))
+    inputs.property("version", "$releaseName-$stageName")
+    doFirst {
+        check(notes.readLines().first { it.startsWith("## ") } == "## $releaseName-$stageName") {
+            "Update CHANGELOG.md for version.properties"
+        }
+    }
 }
 android {
     namespace = "com.medtrack.app"
@@ -12,12 +34,14 @@ android {
         applicationId = "com.medtrack.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0"
+        versionCode = releaseCode
+        versionName = releaseName
+        buildConfigField("String", "REPOSITORY", "\"$repoName\"")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
+    sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/versionNotes"))
     buildTypes {
-        debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-stage6" }
+        debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-$stageName" }
         release { isMinifyEnabled = false }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -25,6 +49,7 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     testOptions { unitTests.isIncludeAndroidResources = true }
 }
+tasks.named("preBuild") { dependsOn(packagedNotes) }
 dependencies {
     implementation(project(":feature:main"))
     implementation(project(":core:designsystem"))

@@ -1,3 +1,15 @@
+# MedTrack 0.7.0-stage7 验收记录
+
+执行 `assembleDebug :app:assembleRelease testDebugUnitTest :core:model:test lintDebug --offline --continue --max-workers=3` 成功。462 个任务中 20 个执行，442 个复用结果。Lint 无错误，保留数据模块 3 条 UseKtx 风格提示。首次界面测试发现日志未打包，增加 preBuild 依赖后复测通过。
+
+61 项自动化测试通过，失败、错误和跳过均为零。Android 测试使用 Robolectric API 29、35。新增版本与日志页面 2 项、仓库地址校验及版本比较 2 项。两个 APK 均已检查版本、文件对齐和日志、许可文件。Debug 包 v2 签名与第六版相同。
+
+- Debug 版本 0.7.0-stage7（7），SHA-256 为 09452353B4031139C8E6DE7EED54F9A48735A6060804B29559A032C451858217。
+- Release 版本 0.7.0（7），未签名，仅本地验证打包。
+- 两份工作流已用 SnakeYAML 检查结构和 Action 引用格式。Node 版本脚本通过本地检查，正确标签能提取更新记录，错误标签被拒绝。
+
+未推送代码，未在托管运行器执行 Actions。生产签名、发布、浏览器下载、真机 APK 核对及覆盖升级未实测。仍需配置受保护环境和独立生产签名，详见 release.md。
+
 # MedTrack 0.6.0-stage6 验收记录
 
 执行 `assembleDebug testDebugUnitTest :core:model:test lintDebug --offline --continue --max-workers=3` 成功。270 个任务中 66 个执行，204 个复用结果。Lint 无错误，数据模块 3 条 UseKtx 建议改用 String.toUri，离线环境保留 Uri.parse。

@@ -4,11 +4,11 @@
 
 ## 当前版本
 
-0.6.0-stage6 已开放客户档案、产品、销量统计、费用结算、个性化看板、数据管理和应用锁。
+0.7.0-stage7 已开放客户档案、产品、销量统计、费用结算、个性化看板、数据管理、应用锁和版本管理。
 
 ## 安装体验
 
-将 MedTrack-0.6.0-stage6-debug.apk 复制到 Android 10 或更高版本的手机，点开安装。已安装上一版时可直接覆盖安装。请保留原应用，卸载会清除本地数据与密钥。
+将 MedTrack-0.7.0-stage7-debug.apk 复制到 Android 10 或更高版本的手机，点开安装。已安装上一版时可直接覆盖安装。请保留原应用，卸载会清除本地数据与密钥。
 
 从主页右下角点「＋ → 新增客户」。先填写姓名，再选医院。没有医院时点「新建医院」，保存后会自动选中。科室随医院联动。客户保存后可从看板或「设置 → 客户管理」找到。没有销量、费用和付款记录的客户归档后可永久删除。
 
@@ -67,7 +67,13 @@ Windows / Linux 均可使用 Gradle Wrapper。需要 JDK 17、Android SDK platfo
 
 Windows 使用 `gradlew.bat`。依赖版本集中在 `gradle/libs.versions.toml`，兼容组合为 AGP 8.9.2 / Gradle 8.11.1 / Kotlin 2.1.20。首次构建和运行 Robolectric 测试需下载依赖。在 Windows 上建议解压到较短路径。如果 SQLite 测试受系统临时目录路径长度影响，可将本次终端的 JAVA_TOOL_OPTIONS 设置为 `-Djava.io.tmpdir=C:\Temp`，该目录需已存在并可写。
 
-APK 位于 app/build/outputs/apk/debug/app-debug.apk。开发版包名 `com.medtrack.app.debug`，正式包名目前为开发暂定值 `com.medtrack.app`，发布前确认。Release 尚未配置签名或发布任务。
+APK 位于 app/build/outputs/apk/debug/app-debug.apk。开发版包名 `com.medtrack.app.debug`，正式包名目前为开发暂定值 `com.medtrack.app`，发布前确认。Release 默认只生成未签名 APK，签名和草稿发布需手动触发受保护工作流。
+
+## 版本与更新
+
+「设置 → 版本与关于」显示实际安装版本、包名、日志、隐私说明及开源许可。填写自己信任的 GitHub 仓库地址后，可在系统浏览器查看发布页和下载文件。私有仓库需在浏览器登录。应用不自动查询远端，不保存访问令牌，不会自动安装。
+
+可在版本页选择已下载的 APK 核对包名、版本号、签名证书和文件摘要。更新前先备份。CI 临时调试证书可能与本机不同，正式版采用独立包名，不能直接覆盖测试版。构建与签名详见 [发布说明](docs/release.md)。
 
 ## 模块
 

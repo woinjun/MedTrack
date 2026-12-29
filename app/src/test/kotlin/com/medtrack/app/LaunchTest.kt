@@ -176,6 +176,20 @@ class LaunchTest {
         compose.waitUntil(20000) {!compose.onNodeWithText("应用已锁定").isDisplayed()}
     }
 
+    @Test fun versionAndReleaseNotes() {
+        compose.onNodeWithTag("settings").performClick()
+        fun visit(name:String) {
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(name))
+            compose.onNodeWithText(name).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        }
+        visit("版本与关于")
+        compose.onNodeWithText("MedTrack "+BuildConfig.VERSION_NAME).assertIsDisplayed()
+        compose.onNodeWithTag("GitHub 仓库地址").performTextReplacement("https://invalid.example/a/b")
+        compose.onNodeWithText("保存地址").assertIsNotEnabled()
+        visit("更新日志")
+        compose.onNodeWithText(BuildConfig.VERSION_NAME).assertIsDisplayed()
+    }
+
     @Test fun saveAndReopen() {
         compose.onNodeWithTag("settings").performClick()
         val saved = "当前设置已保存到本机"

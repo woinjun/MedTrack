@@ -49,3 +49,9 @@
 - CSV/XLSX 按字段映射整批试写并回滚，确认时重新校验。工作表仅支持标准 sheet1 文本及普通数值，日期要求 ISO 文本。遇公式、冲突、同名或重复先退出，用户修正后重试。普通导出不包含敏感字段，手机号需主动勾选。
 - 应用锁是界面访问控制。启用后默认离开 60 秒重新锁定，可选立即、5 分钟或 15 分钟。辅助指纹或人脸验证取决于系统可用能力。后台计划由 JobScheduler 尽力执行，通知与自动备份均需用户主动开启。
 - 参考 [Android 加密指南](https://developer.android.com/privacy-and-security/cryptography)、[Android 生物识别接口](https://developer.android.com/reference/android/hardware/biometrics/BiometricPrompt.Builder) 和 [OWASP 密码存储建议](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html)。
+
+## 第七阶段实施记录
+
+- version.properties 统一版本配置。构建时核对更新日志首条版本，复制日志至 APK。仓库未绑定时使用手动配置的 GitHub 地址，限制为 github.com 上的单个仓库。更新页面由系统浏览器打开。
+- 对用户选择的 APK 仅读取元数据、证书和摘要，不请求安装权限。应用不存放 GitHub 凭据。证书比较只辅助判断是否具备覆盖条件，系统安装器负责最终校验。
+- 普通 CI 与签名作业分开。签名作业仅在手动触发且来自 main 时依赖 production 环境。正式发布仍需额外授权。未创建远端仓库。
