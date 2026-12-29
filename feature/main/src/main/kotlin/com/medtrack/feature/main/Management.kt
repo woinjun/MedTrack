@@ -68,7 +68,7 @@ internal fun ProductPricing(repo:SalesRepository,p:Product,submit:SalesSubmit) {
 }
 
 @Composable
-internal fun BatchContacts(exchange:Exchange,contacts:ContactRepository,sheet:()->Unit,back:()->Unit) {
+internal fun BatchContacts(exchange:Exchange,contacts:ContactRepository,back:()->Unit) {
     val scope=rememberCoroutineScope()
     var raw by remember {mutableStateOf("")}
     var preview by remember {mutableStateOf<List<List<String>>>(emptyList())}
@@ -100,10 +100,9 @@ internal fun BatchContacts(exchange:Exchange,contacts:ContactRepository,sheet:()
         }
     }
     Page("批量新增客户",back) {
-        item {OutlinedButton(sheet){Text("Excel / CSV 导入")}}
-        item {Text("一行一人，逗号或制表符分隔。姓名、医院必填，其余可省略。")}
+        item {InfoCard("粘贴名单","一行一人，姓名和医院必填。用逗号或制表符分隔各列。")}
         item {OutlinedTextField(raw,{raw=it;preview=emptyList();message=""},Modifier.fillMaxWidth(),enabled=!busy,minLines=4,maxLines=8,label={Text(header.joinToString("、"))})}
-        item {Text(message);Button({run(preview.isNotEmpty())},enabled=!busy && raw.isNotBlank()){
+        item {Text(message);Button({run(preview.isNotEmpty())},Modifier.fillMaxWidth(),shape=paperShape,enabled=!busy && raw.isNotBlank()){
             Text(if(preview.isEmpty())"检查并预览" else "确认新增 "+preview.size+" 人")
         }}
         items(preview){Text(it.take(4).joinToString(" · "))}

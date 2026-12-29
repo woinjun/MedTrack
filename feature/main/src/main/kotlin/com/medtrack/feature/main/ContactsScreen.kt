@@ -35,14 +35,14 @@ private typealias Submit = (suspend ()->Unit)->Unit
 @Composable
 internal fun Input(label:String,v:String,secret:Boolean=false,multi:Boolean=false,change:(String)->Unit) {
     OutlinedTextField(v,change,Modifier.fillMaxWidth().testTag(label),label={Text(label)},singleLine=!multi,
-        minLines=if(multi) 3 else 1, visualTransformation=if(secret) PasswordVisualTransformation() else VisualTransformation.None)
+        shape=paperShape,colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surface,focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant),minLines=if(multi) 3 else 1, visualTransformation=if(secret) PasswordVisualTransformation() else VisualTransformation.None)
 }
 
 @Composable
 internal fun Choice(title:String,selected:String,options:List<Pair<String,String>>,pick:(String)->Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        OutlinedButton({open=true},Modifier.fillMaxWidth()) {
+        OutlinedButton({open=true},Modifier.fillMaxWidth().heightIn(min=50.dp),shape=paperShape,colors=ButtonDefaults.outlinedButtonColors(containerColor=MaterialTheme.colorScheme.surface),border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)) {
             Text(title,Modifier.weight(1f))
             Text(selected.ifEmpty { "请选择" }+"  ▾",Modifier.weight(1.4f))
         }
@@ -93,43 +93,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
     val c=rows.find { it.id==id }
     if(id!=null && c==null) { Page("客户档案",back) { item { Text("此档案已不存在") } }; return }
     when(path) {
-        "customers" -> {
-            var query by rememberSaveable { mutableStateOf("") }
-            var archived by rememberSaveable { mutableStateOf(false) }
-            var mode by rememberSaveable { mutableStateOf("医院") }
-            var filter by rememberSaveable { mutableStateOf("") }
-            fun group(p:Customer)=when(mode) {
-                "医院"->label(p.hospital)
-                "科室"->label(p.department)
-                "职称"->label(p.title)
-                else->"全部"
-            }
-            val visible=rows.filter { it.archived==archived && listOf(it.name,it.phone,label(it.hospital),label(it.department),label(it.title)).any { text->text.contains(query.trim(),true) } }
-            val groups=visible.groupBy(::group).toSortedMap()
-            Page("客户档案",back) {
-                item { Input("搜索姓名、手机或医院",query) { query=it;filter="" } }
-                item { Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                    listOf("医院","科室","职称","全部").forEach { name-> FilterChip(mode==name,{mode=name;filter=""},{Text(name)}) }
-                } }
-                item { Toggle("查看已归档客户",archived) { archived=it;filter="" } }
-                if(mode!="全部" && groups.isNotEmpty()) item {
-                    Choice("筛选"+mode,filter.ifEmpty { "全部" },listOf("" to "全部")+groups.keys.map { it to it }) { filter=it }
-                }
-                if(groups.isEmpty()) item { Text(if(query.isBlank()&&!archived) "暂无客户。请从主页右下角＋建立档案。" else "没有符合条件的客户") }
-                groups.filterKeys { filter.isBlank() || it==filter }.forEach { (key,group)->
-                    item { Text("$key · ${group.size} 人",style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary) }
-                    items(group.sortedBy { label(it.department) },key={it.id}) { p->
-                        Card({go("detail/"+p.id)},Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                                Text(p.name+"　"+label(p.title),style=MaterialTheme.typography.titleMedium)
-                                Text(label(p.hospital)+" · "+label(p.department))
-                                if(p.phone.isNotBlank()) Text(p.phone.mask())
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        "customers" -> CustomerDirectory(rows,dict,false,back){go("detail/"+it)}
         "directory" -> DirectoryPage(dict,repo,submit,back)
         "fields" -> FieldsPage(fields,repo,submit,back)
         else -> {
@@ -150,9 +114,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                             if(c.archived) TextButton({action="永久删除"}) { Text("永久删除",color=MaterialTheme.colorScheme.error) }
                         }
                     }
-                    item { Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                        listOf("基础信息","销量","费用","结算").forEachIndexed { i,name->FilterChip(tab==i,{tab=i},{Text(name)}) }
-                    } }
+                    item { Segments(listOf("基础信息","销量","费用","结算"),tab){tab=it} }
                     if(tab==0) {
                         item { Text("备注　"+c.note.ifBlank { "—" }) }
                         items(fields.filter { it.visible }) { f->

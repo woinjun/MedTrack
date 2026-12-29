@@ -66,14 +66,23 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
         }
         composable("manage") {
             Page("客户管理",{nav.popBackStack()}) {
-                item { Button({nav.navigate("customer")},Modifier.fillMaxWidth()) {Text("新增客户")} }
-                item { MenuRow("批量新增客户",Icons.Outlined.GroupAdd) {nav.navigate("batch")} }
-                item { MenuRow("客户档案",Icons.Outlined.People) {nav.navigate("customers")} }
-                item { MenuRow("医院、科室与职称",Icons.Outlined.LocalHospital) {nav.navigate("directory")} }
-                item { MenuRow("客户自定义字段",Icons.Outlined.Tune) {nav.navigate("fields")} }
+                item {Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    ActionTile("新增客户",Icons.Outlined.PersonAdd,true){nav.navigate("customer")}
+                    ActionTile("批量新增客户",Icons.Outlined.GroupAdd,false){nav.navigate("batch")}
+                }}
+                item {MenuGroup {
+                    MenuRow("客户档案",Icons.Outlined.People){nav.navigate("customers")}
+                    HorizontalDivider(Modifier.padding(horizontal=16.dp))
+                    MenuRow("医院、科室与职称",Icons.Outlined.LocalHospital){nav.navigate("directory")}
+                    HorizontalDivider(Modifier.padding(horizontal=16.dp))
+                    MenuRow("客户自定义字段",Icons.Outlined.Tune){nav.navigate("fields")}
+                }}
             }
         }
-        composable("batch") { if(exchange!=null && contacts!=null) BatchContacts(exchange,contacts,{nav.navigate("sheet")},{nav.popBackStack()}) }
+        composable("batch") { if(exchange!=null && contacts!=null) BatchContacts(exchange,contacts,{nav.popBackStack()}) }
+        composable("hospitalBalance/{hospital}") {entry->
+            if(finance!=null && contacts!=null) HospitalBalance(finance,contacts,entry.arguments?.getString("hospital").orEmpty(),{nav.navigate(it)},{nav.popBackStack()})
+        }
         composable("summary/{type}") { entry ->
             if(finance!=null && contacts!=null) AccountSummary(finance,contacts,entry.arguments?.getString("type").orEmpty(),{nav.navigate(it)},{nav.popBackStack()})
         }
@@ -138,7 +147,7 @@ private fun MainPages(contacts: com.medtrack.data.ContactRepository?, sales: Sal
             when(index) {
                 0 -> Home15(current,month,products,sales,balance,onEntry)
                 1 -> Sales15(rows,customers.associate {it.id to it.name},products)
-                else -> Balance15(balance,remember(book){book.docs.filter {it.valid && !it.payment && book.left(it)>0}.distinctBy {it.customer}.size},onEntry)
+                else -> Balance15(balance,book,contacts,onEntry)
             }
         }
     }

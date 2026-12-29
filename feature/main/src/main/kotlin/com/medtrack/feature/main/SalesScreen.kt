@@ -1,6 +1,11 @@
 package com.medtrack.feature.main
 
 import androidx.compose.foundation.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -152,20 +157,59 @@ private fun SaleForm(repo:SalesRepository,contacts:ContactRepository,products:Li
             catch(e:ReviewSale) {review=input to e}
         }
     }
+    var selecting by rememberSaveable {mutableStateOf(false)}
+    var selectingMonth by rememberSaveable {mutableStateOf(false)}
+    var dayOfMonth by rememberSaveable {mutableIntStateOf(LocalDate.now().dayOfMonth)}
+    val context=LocalContext.current
+    if(selecting){
+        BackHandler {selecting=false}
+        CustomerDirectory(people,directory,true,{selecting=false}){customer=it;selecting=false}
+        return
+    }
+    if(selectingMonth){
+        var year by rememberSaveable {mutableIntStateOf(YearMonth.parse(date).year)}
+        AlertDialog({selectingMonth=false},title={Text("选择月份")},text={Column{
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
+                TextButton({year--},enabled=year>1900){Text("上一年")}
+                Text(year.toString()+" 年")
+                TextButton({year++},enabled=year<9999){Text("下一年")}
+            }
+            repeat(4){i->Row {repeat(3){j->
+                val m=i*3+j+1
+                TextButton({date=YearMonth.of(year,m).toString();selectingMonth=false},Modifier.weight(1f)){Text(m.toString()+" 月")}
+            }}}
+        }},confirmButton={TextButton({selectingMonth=false}){Text("取消")}})
+    }
     Page("销量录入",back) {
         item { Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-            listOf(false,true).forEach { m-> FilterChip(monthly==m,{
-                if(m!=monthly) { date=if(m) date.take(7) else date+"-01";monthly=m }
-            },{Text(if(m) "月总量" else "每日销量")}) }
+            ActionTile("每日销量",Icons.Outlined.Today,!monthly){
+                if(monthly){val m=YearMonth.parse(date);date=m.atDay(minOf(dayOfMonth,m.lengthOfMonth())).toString();monthly=false}
+            }
+            ActionTile("月销量",Icons.Outlined.CalendarMonth,monthly){
+                if(!monthly){dayOfMonth=LocalDate.parse(date).dayOfMonth;date=date.take(7);monthly=true}
+            }
         } }
-        item { Input(if(monthly) "月份 YYYY-MM" else "日期 YYYY-MM-DD",date) {date=it} }
-        item { Choice("客户",customers.find {it.first==customer}?.second.orEmpty(),customers) {customer=it}
-            if(customers.isEmpty()) TextButton({go("customer")}) {Text("请先新增客户")} }
-        item { Choice("产品",p?.label().orEmpty(),products.map {it.id to it.label()}) {product=it}
-            if(products.isEmpty()) TextButton({go("product")}) {Text("请先新增产品")} }
-        if(cfg.channels) item {
-            Choice("销售渠道",channels.find {it.id==channel}?.name.orEmpty(),channels.map {it.id to it.name}) {channel=it}
-            if(channels.isEmpty()) TextButton({go("business")}) {Text("启用渠道")} }
+        item { Card(Modifier.fillMaxWidth()){
+            Selector(if(monthly)"月份" else "日期",date,Icons.Outlined.Event){
+                if(monthly)selectingMonth=true else {
+                    val d=LocalDate.parse(date)
+                    android.app.DatePickerDialog(context,{_,y,m,day->date=LocalDate.of(y,m+1,day).toString()},d.year,d.monthValue-1,d.dayOfMonth).show()
+                }
+            }
+            HorizontalDivider(Modifier.padding(horizontal=14.dp))
+            Selector("客户",customers.find {it.first==customer}?.second.orEmpty(),Icons.Outlined.Person){
+                selecting=true
+            }
+            if(customers.isEmpty()) TextButton({go("customer")}){Text("请先新增客户")}
+            HorizontalDivider(Modifier.padding(horizontal=14.dp))
+            PickOption("产品",p?.label().orEmpty(),Icons.Outlined.Inventory2,products.map {it.id to it.label()}){product=it}
+            if(products.isEmpty())TextButton({go("product")}){Text("请先新增产品")}
+            if(cfg.channels){
+                HorizontalDivider(Modifier.padding(horizontal=14.dp))
+                PickOption("销售渠道",channels.find {it.id==channel}?.name.orEmpty(),Icons.Outlined.Storefront,channels.map {it.id to it.name}){channel=it}
+                if(channels.isEmpty())TextButton({go("business")}){Text("启用渠道")}
+            }
+        }}
         item { Input("销量 "+p?.unit.orEmpty(),qty) {qty=it} }
         if(matches.size==1) item { Text("归属 · "+matches.first().snapshot) }
         if(matches.size>1) {
@@ -177,7 +221,7 @@ private fun SaleForm(repo:SalesRepository,contacts:ContactRepository,products:Li
             val input=runCatching { SaleInput(customer,product,channel,date,monthly,parseAmount(qty),note,
                 split=matches.filter {matches.size>1}.associate {it.id to parseAmount(split[it.id].orEmpty())}) }
             input.fold({save(it)},{submit {throw it}})
-        }) {Text("保存销量")} }
+        },Modifier.fillMaxWidth().heightIn(min=52.dp),shape=paperShape) {Text("保存销量")} }
     }
     review?.let { (input,r)->
         AlertDialog({review=null},title={Text(if(r.conflict) "请选择统计来源" else "确认重复记录")},

@@ -30,6 +30,22 @@ class FinanceTest {
         } finally {db.close()}
     }
 
+    @Test fun hospitalBalancesUseRecordedHospitalAndIgnoreDrafts(){
+        val before=expense(12000).copy(hospital="old")
+        val after=expense(7000).copy(hospital="new")
+        val other=expense(3000).copy(hospital="old",customer=second.id)
+        val payment=payment(20000).copy(hospital="new")
+        val book=Ledger(listOf(before,after,other,payment,expense(1000).copy(hospital="old",draft=true),
+            expense(3000).copy(hospital="old",cancelled=1L)),
+            listOf(Allocation(payment=payment.id,expense=before.id,date="2025-02-02",cents=9000)))
+        val hospitals=book.byHospital()
+        assertEquals(listOf("new","old"),hospitals.map {it.key})
+        assertEquals(listOf(7000L,6000L),hospitals.map {it.value.pending})
+        assertEquals(listOf(3000L,3000L),book.byHospitalDoctors("old").map {it.value.pending})
+        assertEquals(book.overview().pending,hospitals.sumOf {it.value.pending})
+        assertEquals(11000L,book.overview().advance)
+    }
+
     @Test fun partialRateAndOverflow()=runLedger {
         assertEquals(">99.99%",Overview(1000000,999999,999999).rate)
         assertEquals("<0.01%",Overview(1000000,1,1).rate)

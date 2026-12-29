@@ -37,14 +37,19 @@ class VisualCheckTest {
                 val p=Product(name="产品 A")
                 sales.product(p)
                 sales.target(m,"盒",1600000)
-                listOf("明湖医院","南山医院","青禾医院","江湾医院").forEachIndexed {i,name->
-                    val h=DirectoryItem(kind=Kind.HOSPITAL,name=name)
-                    val c=Customer(name=listOf("林悦","王晓","李晴","孙晓")[i],hospital=h.id)
-                    contacts.saveItem(h);contacts.save(c,emptyMap(),false)
-                    sales.record(SaleInput(c.id,p.id,"default-4",m.toString(),true,listOf(500L,400L,260L,120L)[i]*1000))
+                val mainHospital=DirectoryItem(kind=Kind.HOSPITAL,name="明湖医院")
+                contacts.saveItem(mainHospital)
+                listOf("明湖医院","南山医院","青禾医院","江湾医院","明湖医院","明湖医院").forEachIndexed {i,name->
+                    val h=if(name==mainHospital.name) mainHospital else DirectoryItem(kind=Kind.HOSPITAL,name=name)
+                    if(h!=mainHospital)contacts.saveItem(h)
+                    val dept=DirectoryItem(kind=Kind.DEPARTMENT,parent=h.id,name=listOf("心内科","内科","外科","内科","呼吸科","门诊部")[i])
+                    contacts.saveItem(dept)
+                    val c=Customer(name=listOf("林悦","王晓","李晴","孙晓","周宁","吴辰")[i],hospital=h.id,department=dept.id)
+                    contacts.save(c,emptyMap(),false)
+                    sales.record(SaleInput(c.id,p.id,"default-4",m.toString(),true,listOf(250L,400L,260L,120L,150L,100L)[i]*1000))
                     val fee=Voucher(payment=false,customer=c.id,cents=320000,date=m.atDay(1).toString(),month=m.toString(),category="讲课费",basis="示例合同",description="示例会议")
                     finance.save(fee)
-                    val pay=Voucher(payment=true,customer=c.id,cents=240000,date=m.atDay(1).toString(),month=m.toString(),category="现金",basis="示例合同")
+                    val pay=Voucher(payment=true,customer=c.id,cents=listOf(230000L,250000L,270000L,280000L,275000L,295000L)[i],date=m.atDay(1).toString(),month=m.toString(),category="现金",basis="示例合同")
                     finance.save(pay,fee.id,pay.cents)
                 }
             }
@@ -64,9 +69,39 @@ class VisualCheckTest {
             ui.onNodeWithTag("tab_1").performClick()
             shot("sales")
             ui.onNodeWithTag("tab_2").performClick()
+            fun tap(t:String){
+                ui.waitUntil(10000){ui.onNodeWithText(t).isDisplayed()}
+                ui.onNodeWithText(t).performClick()
+                ui.waitForIdle()
+            }
+            fun back(){ui.onNodeWithContentDescription("返回").performClick();ui.waitForIdle()}
+            ui.waitUntil(10000){ui.onNodeWithText("明湖医院").isDisplayed()}
             shot("balance")
+            tap("明湖医院")
+            ui.waitUntil(10000){ui.onNodeWithText("林悦").isDisplayed()}
+            shot("hospital")
+            back()
+            ui.onNodeWithTag("add").performClick()
+            ui.onNodeWithTag("entry_sales").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            ui.waitUntil(10000){ui.onNodeWithText("每日销量").isDisplayed()}
+            shot("entry")
+            tap("月销量")
+            tap("客户")
+            shot("picker")
+            tap("林悦")
+            shot("monthly")
+            back()
             ui.onNodeWithTag("settings").performClick()
             shot("settings")
+            tap("客户管理")
+            shot("manage")
+            tap("客户档案")
+            ui.waitUntil(10000){ui.onNodeWithText("吴辰").isDisplayed()}
+            shot("customers")
+            tap("全部医院");tap("明湖医院")
+            ui.onNodeWithText("共 3 位客户").assertIsDisplayed()
+            tap("全部科室");tap("心内科")
+            ui.onNodeWithText("共 1 位客户").assertIsDisplayed()
         } finally {db.close()}
     }
 }

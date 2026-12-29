@@ -62,12 +62,12 @@ class LaunchTest {
         compose.onNodeWithTag("entry_sales").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitUntil(10000) { compose.onNodeWithText("每日销量").isDisplayed() }
         fun pick(field:String,choice:String) {
-            compose.onNodeWithText(field).performClick()
+            compose.onNodeWithText(field).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             compose.waitUntil(6000) { compose.onNodeWithText(choice).isDisplayed() }
             compose.onNodeWithText(choice).performClick()
             compose.waitForIdle()
         }
-        pick("客户","林示例 · 星河医院")
+        pick("客户","林示例")
         pick("产品","示例产品 · 盒")
         pick("销售渠道","院内渠道")
         compose.onNodeWithTag("销量 盒").performTextReplacement("30")
@@ -83,8 +83,9 @@ class LaunchTest {
     }
 
     private fun openAccount(){
-        click("结算明细")
-        click("林示例 · 星河医院")
+        compose.onNodeWithText("结算明细").assertDoesNotExist()
+        click("星河医院")
+        click("林示例")
     }
 
     private fun recordAdvance() {
@@ -163,6 +164,7 @@ class LaunchTest {
     @Test fun batchImport(){
         settings();click("客户管理");click("批量新增客户")
         compose.onNode(hasSetTextAction()).performTextReplacement("林一，星河医院，内科\n林一，星河医院，内科\n王二，蓝天医院，外科")
+        compose.onNodeWithText("Excel / CSV 导入").assertDoesNotExist()
         click("检查并预览");click("确认新增 2 人")
         compose.waitUntil(10000){compose.onNodeWithText("已新增 2 位客户").isDisplayed()}
     }

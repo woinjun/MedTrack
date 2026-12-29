@@ -33,7 +33,7 @@ internal val inset15=PaddingValues(16.dp,4.dp,16.dp,110.dp)
 internal val gaps15=Arrangement.spacedBy(12.dp)
 
 @Composable
-private fun Hero(content:@Composable ColumnScope.()->Unit) {
+internal fun Hero(content:@Composable ColumnScope.()->Unit) {
     CompositionLocalProvider(LocalContentColor provides Color.White) {
         Column(Modifier.fillMaxWidth().clip(paperShape).background(Brush.linearGradient(listOf(Color(0xFF006468),Color(0xFF087E82)))).padding(20.dp),verticalArrangement=gaps15,content=content)
     }
@@ -106,8 +106,14 @@ internal fun Home15(current:YearMonth,month:List<Sale>,products:List<Product>,re
 }
 
 @Composable
-internal fun Balance15(sum:Overview,count:Int,go:(String)->Unit) {
-    LazyColumn(Modifier.fillMaxSize(),contentPadding=inset15,verticalArrangement=gaps15) {
+internal fun Balance15(sum:Overview,book:Ledger,contacts:ContactRepository?,go:(String)->Unit) {
+    val directory=contacts?.directory?.collectAsState(emptyList())?.value.orEmpty()
+    val labels=remember(directory){directory.associate {it.id to it.name}}
+    val hospitals=remember(book){book.byHospital()}
+    val count=remember(book){book.docs.filter {it.valid && !it.payment && book.left(it)>0}.distinctBy {it.customer}.size}
+    val counts=remember(book){book.docs.filter {it.valid && !it.payment && book.left(it)>0}.groupBy {it.hospital}.mapValues {(_,v)->v.distinctBy {it.customer}.size}}
+    val max=hospitals.firstOrNull()?.value?.pending?.coerceAtLeast(1)?:1L
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=inset15,verticalArrangement=Arrangement.spacedBy(9.dp)) {
         item {
             Hero {
                 Column(Modifier.fillMaxWidth().clickable {go("summary/2")}) {
@@ -129,7 +135,16 @@ internal fun Balance15(sum:Overview,count:Int,go:(String)->Unit) {
                 }
             }
         }
-        item {MenuRow("结算明细",Icons.Outlined.AccountBalanceWallet){go("summary/3")}}
+        item {Row(Modifier.fillMaxWidth().padding(top=6.dp),horizontalArrangement=Arrangement.SpaceBetween) {
+            Text("各医院未结算",fontWeight=FontWeight.Bold)
+            Caption("共 "+hospitals.size+" 家")
+        }}
+        if(hospitals.isEmpty()) item {InfoCard("暂无结算记录","有业务单据后，将按医院显示余额。")}
+        items(hospitals,key={it.key}) {(id,account)->
+            DebtRow(labels[id]?:"历史医院",if(account.pending==0L)"无未结余额" else counts.getValue(id).toString()+" 位医生",account.pending,max,true){
+                go("hospitalBalance/"+android.net.Uri.encode(id))
+            }
+        }
     }
 }
 
@@ -143,18 +158,18 @@ internal fun AccountSummary(finance:FinanceRepository,contacts:ContactRepository
     fun key(o:Overview)=when(type){"0"->o.due;"1"->o.settled;else->o.pending}
     val accounts=remember(book,type){
         book.docs.filter {it.valid}.groupBy {it.customer}.mapValues {book.overview(it.value)}
-            .filterValues {type=="3" || key(it)>0}.entries.sortedByDescending {key(it.value)}
+            .filterValues {key(it)>0}.entries.sortedByDescending {key(it.value)}
     }
-    Page(listOf("应结算","已结算","未结算","结算明细")[type.toInt()],back) {
-        item {Text("共 "+accounts.size+" 人 · "+(if(type=="3") "未结算 " else "")+money(key(book.overview())))}
+    Page(listOf("应结算","已结算","未结算")[type.toInt()],back) {
+        item {Text("共 "+accounts.size+" 人 · "+money(key(book.overview())))}
         if(accounts.isEmpty()) item {Text("暂无记录")}
         items(accounts,key={it.key}) {(id,o)->
             val c=names[id]
             Card({go("account/"+id)},Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Caption((c?.name?:"已归档")+" · "+hospitals[c?.hospital].orEmpty())
-                    Text((if(type=="3") "未结算 " else "")+displayMoney(key(o)),color=MaterialTheme.colorScheme.primary,fontSize=20.sp,fontWeight=FontWeight.Bold)
-                    if(type=="3") Text("应结 "+money(o.due)+"　已结 "+money(o.settled))
+                    Text(displayMoney(key(o)),color=MaterialTheme.colorScheme.primary,fontSize=20.sp,fontWeight=FontWeight.Bold)
+
                 }
             }
         }

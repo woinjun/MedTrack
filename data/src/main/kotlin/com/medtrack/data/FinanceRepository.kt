@@ -119,3 +119,10 @@ class FinanceRepository @Inject constructor(private val db:MedTrackDatabase) {
             cancelled=if(reopen) null else System.currentTimeMillis()))
     }
 }
+
+// Group by the hospital captured on the voucher, even after a customer transfers.
+fun Ledger.byHospital()=docs.filter {it.valid}.groupBy {it.hospital}
+    .mapValues {overview(it.value)}.entries.sortedByDescending {it.value.pending}
+
+fun Ledger.byHospitalDoctors(hospital:String)=docs.filter {it.valid && it.hospital==hospital}
+    .groupBy {it.customer}.mapValues {overview(it.value)}.entries.sortedByDescending {it.value.pending}
