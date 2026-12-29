@@ -4,13 +4,17 @@
 
 ## 当前版本
 
-0.8.0-stage8 已开放客户档案、产品、销量统计、费用结算、个性化看板、数据管理、应用锁和版本管理。
+1.0.0 已开放客户档案、产品、销量统计、费用结算、个性化看板、数据管理、应用锁和版本管理。
 
-本版为第八阶段验收测试包。已完成的自动化检查见 [验收报告](docs/validation.md)，另有 [真机验收清单](docs/device-acceptance.md)。正式签名与发布尚未执行。
+本版为本地签名自用版。已完成的自动化检查见 [验收报告](docs/validation.md)，另有 [真机验收清单](docs/device-acceptance.md)。尚未正式发布。
 
 ## 安装体验
 
-将 MedTrack-0.8.0-stage8-debug.apk 复制到 Android 10 或更高版本的手机，点开安装。已安装上一版时可直接覆盖安装。请保留原应用，卸载会清除本地数据与密钥。
+在 Android 10 或以上设备安装 MedTrack-1.0.0.apk。测试版和正式版可以并存，数据独立。请保留测试版，按以下顺序迁移。
+
+1. 在测试版「设置 → 数据管理 → 加密备份与恢复」中创建 .mtb，使用至少 8 位密码，保存到应用外。
+2. 在空白正式版中选择该文件，输入密码并核对预览。确认恢复会替换整个正式版账本，请勿先在正式版录入新业务。
+3. 核对客户、产品、月销量、未结费用和预付款余额。重新设置应用锁和自动备份，确认无误后再考虑卸载旧版。
 
 从主页右下角点「＋ → 新增客户」。先填写姓名，再选医院。没有医院时点「新建医院」，保存后会自动选中。科室随医院联动。客户保存后可从看板或「设置 → 客户管理」找到。没有销量、费用和付款记录的客户归档后可永久删除。
 
@@ -69,7 +73,7 @@ Windows / Linux 均可使用 Gradle Wrapper。需要 JDK 17、Android SDK platfo
 
 Windows 使用 `gradlew.bat`。依赖版本集中在 `gradle/libs.versions.toml`，兼容组合为 AGP 8.9.2 / Gradle 8.11.1 / Kotlin 2.1.20。首次构建和运行 Robolectric 测试需下载依赖。在 Windows 上建议解压到较短路径。如果 SQLite 测试受系统临时目录路径长度影响，可将本次终端的 JAVA_TOOL_OPTIONS 设置为 `-Djava.io.tmpdir=C:\Temp`，该目录需已存在并可写。
 
-APK 位于 app/build/outputs/apk/debug/app-debug.apk。开发版包名 `com.medtrack.app.debug`，正式包名目前为开发暂定值 `com.medtrack.app`，发布前确认。Release 默认只生成未签名 APK，签名和草稿发布需手动触发受保护工作流。
+APK 位于 app/build/outputs/apk/debug/app-debug.apk。开发版包名 `com.medtrack.app.debug`，正式包名为 `com.medtrack.app`。Release 默认生成未签名 APK，自用版在本地签名。
 
 ## 版本与更新
 
@@ -96,4 +100,4 @@ APK 位于 app/build/outputs/apk/debug/app-debug.apk。开发版包名 `com.medt
 
 应用未申请网络、通讯录或外部存储权限；系统云备份与设备迁移排除本地数据，便携备份由用户选择保存位置。禁止提交数据库、附件、真实客户数据、签名密钥。测试只用虚构数据。
 
-源码仓库仅在本地初始化，尚未创建 GitHub 仓库或发布 Release。每阶段实际检查结果见 docs/validation.md。
+交付范围限于私有仓库 woinjun/MedTrack 和未发布草稿。各阶段检查结果见 docs/validation.md。

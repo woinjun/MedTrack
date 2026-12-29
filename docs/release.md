@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-本地仓库没有配置远端。工作流仅随源码提供，尚未在 GitHub 执行。提交、推送、配置生产签名和发布均需用户另行授权。正式包名暂定为 com.medtrack.app，首次发布前须确认。
+1.0.0 使用 com.medtrack.app 和本地独立签名，versionCode 为 9。授权范围为私有仓库 woinjun/MedTrack 的源码与签名 APK 草稿。密钥留在本地，本次不使用云端签名。后续升级必须沿用相同密钥并递增版本号。
 
 ## 版本与检查
 
@@ -16,7 +16,7 @@ node scripts/version.mjs
 
 3. CI 接收 push、pull_request 和手动触发，校验版本、编译、运行测试和 Lint，上传 Debug APK 与摘要，保留 14 天。全新运行器生成的调试证书可能与本地不同。请勿用 CI 临时包替换存有数据的本地测试版。
 
-## 签名环境
+## 可选的云端签名环境（当前未启用）
 
 在 GitHub 的 production 环境中设置仅允许 main、必需审批人、禁止自行审批等保护，限制工作流和主分支修改权限。若仓库方案不支持所需审批保护，先不要装入生产密钥。对照 [GitHub 环境配置文档](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) 核实可用能力。
 

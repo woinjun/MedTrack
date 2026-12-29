@@ -1,3 +1,12 @@
+# MedTrack 1.0.0 自用签名版
+
+- 正式包 com.medtrack.app，versionCode 9，最低 API 29。数据库沿用 v5。
+- 版本检查、Debug 和 Release 构建通过。75 项测试通过，无失败、错误或跳过。Lint 为 0 错误、3 条 UseKtx 提示。
+- apksigner 验证 v3 签名通过，zipalign 4 字节检查通过，aapt 未显示 debuggable。
+- 证书 SHA-256 为 `69531df282ff5cde9a6fd94a7146246b95c168a2a98346ace16a601adbe5e453`。
+- APK SHA-256 为 `60307020295e71fdb71dddb1b7a18796cce4c45ef554a005f40063af087df42a`。
+- 用户反馈测试版在手机上无明显问题。正式版真机安装和跨包迁移尚未验证，操作见 README。
+
 # MedTrack 0.8.0-stage8 本地验收
 
 执行 `assembleDebug :app:assembleRelease testDebugUnitTest :core:model:test lintDebug --offline --continue --max-workers=3` 成功。462 个任务中 59 个执行，403 个复用结果。Lint 无错误，数据模块有 3 条 UseKtx 风格提示。版本脚本通过。
