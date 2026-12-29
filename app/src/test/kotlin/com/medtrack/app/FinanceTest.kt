@@ -30,6 +30,31 @@ class FinanceTest {
         } finally {db.close()}
     }
 
+    @Test fun partialRateAndOverflow()=runLedger {
+        assertEquals(">99.99%",Overview(1000000,999999,999999).rate)
+        assertEquals("<0.01%",Overview(1000000,1,1).rate)
+        save(payment(Long.MAX_VALUE))
+        assertTrue(runCatching {save(payment(1))}.isFailure)
+        assertEquals(Long.MAX_VALUE,ledger.first().overview().advance)
+    }
+
+    @Test fun multipleExpensesAndReversal()=runLedger {
+        val p=payment(200000)
+        val first=expense(60000)
+        val second=expense(150000)
+        listOf(p,first,second).forEach {save(it)}
+        val a=Allocation(payment=p.id,expense=first.id,cents=60000,date="2025-02-05")
+        val b=a.copy(id=newId(),expense=second.id,cents=140000)
+        allocate(a);allocate(b)
+        assertEquals(Overview(210000,200000,200000),ledger.first().overview())
+        reverse(a.id,"错单")
+        assertEquals(60000L,ledger.first().overview().advance)
+        allocate(a.copy(id=newId(),expense=second.id,cents=10000))
+        assertEquals(Overview(210000,150000,200000),ledger.first().overview())
+        assertTrue(runCatching {allocate(a.copy(id=newId(),cents=50001))}.isFailure)
+        assertEquals(50000L,ledger.first().overview().advance)
+    }
+
     @Test fun receiptIntegrityAndExport() {
         val file=java.io.File.createTempFile("test-proof",".bin")
         try {

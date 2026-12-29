@@ -87,12 +87,15 @@ private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepos
     val customers = contacts?.people?.collectAsState(emptyList())?.value.orEmpty()
     val current=YearMonth.now()
     val book=finance?.ledger?.collectAsState(Ledger())?.value?:Ledger()
-    val balance=book.overview()
-    val latest=book.overview(book.docs.filter {it.month==current.toString()})
+    val balance=remember(book) {book.overview()}
+    val latest=remember(book,current) {book.overview(book.docs.filter {it.month==current.toString()})}
+    val accounts=remember(book) {book.docs.groupBy {it.customer}.mapValues {book.overview(it.value)}}
+    val names=remember(customers) {customers.associate {it.id to it.name}}
     val cfg=sales?.config?.collectAsState(SalesConfig())?.value?:SalesConfig()
     val products=sales?.products?.collectAsState(emptyList())?.value.orEmpty()
-    val rows=sales?.lines?.collectAsState(emptyList())?.value.orEmpty().filter { it.counted }.map { it.sale }
-    val month=rows.filter { it.month==current.toString() }
+    val lines=sales?.lines?.collectAsState(emptyList())?.value.orEmpty()
+    val rows=remember(lines) {lines.filter { it.counted }.map { it.sale }}
+    val month=remember(rows,current) {rows.filter { it.month==current.toString() }}
     val dashboardData=remember(customers,products,rows,book,current,cfg) {
         DashboardData(customers,products,rows,book,current,cfg.yearStart)
     }
@@ -142,9 +145,8 @@ private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepos
                         item { MenuRow("全部单据与预付款抵扣",Icons.AutoMirrored.Outlined.ReceiptLong) {onEntry("ledger")} }
                         item { MetricCard("客户预付款余额",money(balance.advance),"累计实际付款 "+money(balance.cash)) }
                         item { InfoCard("累计结算完成率　"+balance.rate,"本月发生费用 "+money(latest.due)+" · 本月付款 "+money(latest.cash)) }
-                        book.docs.groupBy { it.customer }.forEach { (id,rowsForCustomer)->
-                            val sum=book.overview(rowsForCustomer)
-                            item { MenuRow((customers.find {it.id==id}?.name?:"已归档客户")+"\n未结 "+money(sum.pending)+" · 预付 "+money(sum.advance),Icons.Outlined.Person) { onEntry("account/"+id) } }
+                        accounts.forEach { (id,sum)->
+                            item { MenuRow((names[id]?:"已归档客户")+"\n未结 "+money(sum.pending)+" · 预付 "+money(sum.advance),Icons.Outlined.Person) { onEntry("account/"+id) } }
                         }
                     }
                 }

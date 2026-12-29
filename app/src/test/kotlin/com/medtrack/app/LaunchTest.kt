@@ -81,7 +81,7 @@ class LaunchTest {
         compose.onAllNodesWithText("30 盒").onFirst().assertIsDisplayed()
     }
 
-    @Test fun paymentWithoutExpense() {
+    private fun recordAdvance() {
         addCustomer()
         compose.onNodeWithTag("add").performClick()
         compose.onNodeWithTag("entry_payment").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
@@ -101,6 +101,42 @@ class LaunchTest {
         compose.waitUntil(10000) {compose.onNodeWithText("¥2000.00").isDisplayed()}
         compose.onNodeWithText("全部单据与预付款抵扣").performClick()
         compose.waitUntil(10000) {compose.onNodeWithText("实际付款 ¥2000.00",substring=true).isDisplayed()}
+    }
+
+    @Test fun paymentWithoutExpense() {recordAdvance()}
+
+    @Test fun settleFromAdvance() {
+        recordAdvance()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("entry_expense").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000) {compose.onNodeWithTag("费用金额（元）").isDisplayed()}
+        compose.onNodeWithText("客户").performClick()
+        compose.waitUntil(6000) {compose.onNodeWithText("林示例 · 星河医院").isDisplayed()}
+        compose.onNodeWithText("林示例 · 星河医院").performClick()
+        compose.onNodeWithTag("费用金额（元）").performTextReplacement("600")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("费用类型"))
+        compose.onNodeWithText("费用类型").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.onNodeWithText("讲课费").performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("确认费用"))
+        compose.onNodeWithTag("服务或活动说明").performTextReplacement("示例活动")
+        compose.onNodeWithTag("合同、审批或业务依据").performTextReplacement("测试合同")
+        compose.onNodeWithText("确认费用").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000) {compose.onNodeWithText("全部单据与预付款抵扣").isDisplayed()}
+        compose.onNodeWithText("全部单据与预付款抵扣").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithText("应结算 ¥600.00",substring=true).isDisplayed()}
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("使用预付款"))
+        compose.onNodeWithText("使用预付款").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.onNodeWithText("付款").performClick()
+        compose.onNodeWithText("现金 · 余 ¥2000.00",substring=true).performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("确认抵扣"))
+        compose.onNodeWithText("确认抵扣").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000) {!compose.onNodeWithText("确认抵扣").isDisplayed()}
+        compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+        compose.waitUntil(10000) {compose.onNodeWithText("预付款 ¥1400.00",substring=true).isDisplayed()}
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithText("¥1400.00").isDisplayed()}
+        compose.onNodeWithText("累计实际付款 ¥2000.00").assertIsDisplayed()
     }
 
     @Test fun dragWidgetAndChangeFont() {

@@ -16,6 +16,29 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[29,35],application=Application::class)
 class SalesTest {
+    @Test fun rejectStaleSourceReview()=runBlocking {
+        val db=Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),MedTrackDatabase::class.java).build()
+        try {
+            val contacts=ContactRepository(db)
+            val h=DirectoryItem(kind=Kind.HOSPITAL,name="医院")
+            val c=Customer(name="示例",hospital=h.id)
+            contacts.saveItem(h);contacts.save(c,emptyMap(),false)
+            val sales=SalesRepository(db)
+            val p=Product(name="产品")
+            sales.product(p)
+            val day=SaleInput(c.id,p.id,"default-4","2024-12-01",false,1000)
+            val month=SaleInput(c.id,p.id,"default-4","2024-12",true,3000)
+            sales.record(day)
+            val previous=runCatching {sales.record(month)}.exceptionOrNull() as ReviewSale
+            sales.record(day.copy(date="2024-12-02",batch=newId()))
+            val current=runCatching {sales.record(month,previous.signature,true)}.exceptionOrNull() as ReviewSale
+            assertNotEquals(previous.signature,current.signature)
+            assertEquals(2,sales.lines.first().count {it.counted})
+            sales.record(month,current.signature,true)
+            sales.record(day.copy(channel="default-5",batch=newId()))
+            assertEquals("4 盒",sales.lines.first().filter {it.counted}.map {it.sale}.totals())
+        } finally {db.close()}
+    }
     @Test fun salesLifecycle() = runBlocking {
         val db=Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),MedTrackDatabase::class.java).build()
         try {

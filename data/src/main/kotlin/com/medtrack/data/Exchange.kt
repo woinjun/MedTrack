@@ -65,6 +65,7 @@ class Exchange @Inject constructor(val db:MedTrackDatabase) {
     suspend fun importRows(kind:String,grid:Grid,mapping:Map<String,String>,commit:Boolean) {
         require(grid.size in 2..5001 && kind!="抵扣") {"仅支持 1 至 5000 行新增记录"}
         val header=grid.first()
+        require(header.distinct().size==header.size) {"列名不能重复"}
         val indexes=mapping.mapValues {header.indexOf(it.value)}
         require(indexes.values.filter {it>=0}.let {it.distinct().size==it.size}) {"一列只能映射到一个字段"}
         try {
@@ -119,7 +120,7 @@ class Exchange @Inject constructor(val db:MedTrackDatabase) {
                                         month=if(pay) date.take(7) else cell("月份").ifEmpty {date.take(7)},
                                         category=required(if(pay) "支付方式" else "类型"),basis=required("依据"),
                                         description=if(pay) "" else required("服务说明"),note=note,draft=!pay)
-                                    require(db.finance().documents().none {it.customer==v.customer && it.payment==pay && it.date==date && it.cents==v.cents && it.cancelled==null}) {"已有同客户同日同金额单据，请手工核对"}
+                                    require(!db.finance().duplicate(v.customer,pay,date,v.cents)) {"已有同客户同日同金额单据，请手工核对"}
                                     finance.save(v)
                                 }
                             }

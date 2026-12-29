@@ -24,6 +24,14 @@ data class Allocation(@PrimaryKey val id:String=newId(),val payment:String,val e
 
 @Dao
 interface FinanceDao {
+    @Query("SELECT * FROM Voucher WHERE id=:id") suspend fun document(id:String):Voucher?
+    @Query("SELECT * FROM Allocation WHERE id=:id") suspend fun link(id:String):Allocation?
+    @Query("SELECT EXISTS(SELECT 1 FROM Voucher WHERE customer=:customer AND payment=:payment AND date=:date AND cents=:cents AND cancelled IS NULL)")
+    suspend fun duplicate(customer:String,payment:Boolean,date:String,cents:Long):Boolean
+    @Query("SELECT COALESCE(SUM(cents),0) FROM Allocation WHERE (expense=:id OR payment=:id) AND cancelled IS NULL")
+    suspend fun applied(id:String):Long
+    @Query("SELECT COALESCE(SUM(cents),0) FROM Voucher WHERE payment=:payment AND cancelled IS NULL AND draft=0")
+    suspend fun total(payment:Boolean):Long
     @Query("SELECT EXISTS(SELECT 1 FROM Voucher WHERE customer=:customer)") suspend fun used(customer:String):Boolean
     @Query("SELECT * FROM Voucher ORDER BY date DESC,created DESC") suspend fun documents():List<Voucher>
     @Query("SELECT * FROM Allocation ORDER BY date DESC,created DESC") suspend fun links():List<Allocation>

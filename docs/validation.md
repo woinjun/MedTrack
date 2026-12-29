@@ -1,3 +1,22 @@
+# MedTrack 0.8.0-stage8 本地验收
+
+执行 `assembleDebug :app:assembleRelease testDebugUnitTest :core:model:test lintDebug --offline --continue --max-workers=3` 成功。462 个任务中 59 个执行，403 个复用结果。Lint 无错误，数据模块有 3 条 UseKtx 风格提示。版本脚本通过。
+
+75 项测试通过，无失败、错误、跳过。Android 测试使用 Robolectric API 29、35。数据库沿用 v5。
+
+| 类别 | 项数 | 主要结果 |
+|---|---:|---|
+| 界面、导航、看板 | 28 | 预付 2,000 元、确认 600 元费用、抵扣后余额 1,400 元，实际付款保持 2,000 元。原弹窗在打开选择器时测试进程内存耗尽，改为独立页面后单独复测和全量回归均通过 |
+| 费用、客户、销量 | 18 | 一款多单、撤销、跨客户拦截、并发抵扣、金额溢出、完成率舍入、销量来源确认过期和渠道隔离 |
+| 导入与恢复 | 12 | 5,000 行 CSV 和 XLSX 往返、错行、重复与草稿、月份筛选。恢复包含客户、销量来源、凭证、抵扣和看板配置。模拟凭证写入目录不存在，确认原库回滚 |
+| Room | 10 | 文件重开与 v1 至 v4 升级至 v5 |
+| 配置、版本 | 5 | 名称校验、仓库地址和版本比对 |
+| 大样本内存计算 | 2 | 1 万客户、10 万费用、10 万付款和 20 万条抵扣汇总 61 ms。100 万行销量分单位汇总 135 ms。均为最终一次本地 JVM 测量，不含样本生成、数据库读取或界面渲染，不能推断手机性能 |
+
+Debug 包名 com.medtrack.app.debug，版本号 8，与第七版证书相同，APK v2 验签通过。SHA-256 为 5C789D284E560610542F9F1CFD786EE8816D7CB5F46F9CA1F6E03247F19769A3。两个包均通过 zipalign 检查且包含当前更新日志。Release 未签名，未发布。
+
+ADB 未检测到设备，未找到 Android 模拟器。真机安装、指纹、跨设备敏感字段恢复、后台任务、手机性能、生产签名及发布仍待验收。详见 [真机验收清单](device-acceptance.md)。
+
 # MedTrack 0.7.0-stage7 验收记录
 
 执行 `assembleDebug :app:assembleRelease testDebugUnitTest :core:model:test lintDebug --offline --continue --max-workers=3` 成功。462 个任务中 20 个执行，442 个复用结果。Lint 无错误，保留数据模块 3 条 UseKtx 风格提示。首次界面测试发现日志未打包，增加 preBuild 依赖后复测通过。

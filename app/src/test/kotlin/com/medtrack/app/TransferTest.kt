@@ -29,6 +29,39 @@ class TransferTest {
         }
         assertTrue(runCatching {Sheet.read("姓名,姓名\n甲,乙".byteInputStream())}.isFailure)
     }
+    @Test fun invalidInputAndLimits() {
+        val invalid=listOf("列一,列二\n\"未闭合,甲","甲,乙\n1,2,3","甲,,乙\n1,2,3","甲\n"+"a".repeat(32768))
+        invalid.forEach {assertTrue(runCatching {Sheet.read(it.byteInputStream())}.isFailure)}
+        val table=listOf(listOf("姓名"))+List(5000) {listOf("示例$it")}
+        for(excel in listOf(false,true)) {
+            val out=java.io.ByteArrayOutputStream()
+            Sheet.write(table,excel,out)
+            assertEquals(table,Sheet.read(out.toByteArray().inputStream()))
+            assertTrue(runCatching {Sheet.write(table+listOf(listOf("多余")),excel,out)}.isFailure)
+        }
+    }
+
+    @Test fun paymentAndExpenseImports()=runBlocking {
+        val db=open()
+        try {
+            val ex=Exchange(db)
+            suspend fun load(kind:String,row:List<String>) {
+                val header=columns.getValue(kind)
+                ex.importRows(kind,listOf(header,row),header.associateWith {it},true)
+            }
+            load("客户",listOf("林","医院","","","",""))
+            val pay=listOf("林","医院","2026-01-02","现金","2000","测试合同","")
+            load("付款",pay)
+            load("费用",listOf("林","医院","2026-02-01","2026-02","讲课费","600","示例","测试合同",""))
+            assertTrue(runCatching {load("付款",pay)}.isFailure)
+            val book=FinanceRepository(db).ledger.first()
+            assertEquals(Overview(0,0,200000),book.overview())
+            assertTrue(book.docs.single {!it.payment}.draft)
+            assertEquals(1,ex.export("付款",listOf("金额"),"2026-02","2026-02").size)
+            assertEquals("2000",ex.export("付款",listOf("金额"),"2026-01","2026-01").last().first())
+        } finally {db.close()}
+    }
+
     @Test fun importRollback()=runBlocking {
         val db=open()
         try {
@@ -64,6 +97,17 @@ class TransferTest {
             val p=Voucher(payment=true,customer=c.id,cents=200000,date="2025-01-01",category="现金",basis="合同",
                 receipt=proof.name,bytes=proof.length(),digest=digest)
             FinanceRepository(a).save(p)
+            val fee=Voucher(payment=false,customer=c.id,cents=60000,date="2025-02-01",category="讲课费",basis="合同",description="示例")
+            FinanceRepository(a).save(fee)
+            FinanceRepository(a).allocate(Allocation(payment=p.id,expense=fee.id,cents=60000,date="2025-02-02"))
+            val product=Product(name="产品甲")
+            val sales=SalesRepository(a)
+            sales.product(product)
+            sales.record(SaleInput(c.id,product.id,"default-4","2025-01-11",false,30000))
+            val total=SaleInput(c.id,product.id,"default-4","2025-01",true,35000)
+            val review=runCatching {sales.record(total)}.exceptionOrNull() as ReviewSale
+            sales.record(total,review.signature,true)
+            DashboardRepository(a).save(Board(look=Appearance(font=115),tiles=listOf(defaultTile("SALES"))))
             val bytes=Portable(a,dir).create("test-pass")
             val target=Portable(b,dir)
             b.settingsDao().save(AppSettingsEntity(spaceName="原账本"))
@@ -72,10 +116,20 @@ class TransferTest {
             assertTrue(runCatching {target.preview(bytes.copyOf(bytes.size-1).inputStream(),"test-pass")}.isFailure)
             assertEquals("原账本",b.settingsDao().observe().first()?.spaceName)
             assertTrue(target.preview(bytes.inputStream(),"test-pass").contains("客户 1"))
+            val unavailable=java.io.File(dir,"missing-directory")
+            assertTrue(runCatching {Portable(b,unavailable).restore(bytes.inputStream(),"test-pass",java.io.File(dir,"failure-point"))}.isFailure)
+            assertEquals("原账本",b.settingsDao().observe().first()?.spaceName)
+            assertTrue(b.contacts().customers().first().isEmpty())
             target.restore(bytes.inputStream(),"test-pass",point)
             assertEquals("示例甲",b.contacts().customers().first().single().name)
-            assertEquals(200000L,FinanceRepository(b).ledger.first().overview().advance)
-            assertNotEquals(proof.name,b.finance().documents().single().receipt)
+            assertEquals(Overview(60000,60000,200000),FinanceRepository(b).ledger.first().overview())
+            val restored=SalesRepository(b)
+            val line=restored.lines.first().single {it.counted}
+            assertEquals(35000L,line.sale.quantity)
+            restored.switchSource(line.sale.bucket,false)
+            assertEquals(30000L,restored.lines.first().single {it.counted}.sale.quantity)
+            assertEquals(115,DashboardRepository(b).board.first().look.font)
+            assertNotEquals(proof.name,b.finance().documents().single {it.payment}.receipt)
             target.audit()
             point.inputStream().use {target.restore(it,"test-pass",java.io.File(dir,"next"))}
             assertEquals("原账本",b.settingsDao().observe().first()?.spaceName)

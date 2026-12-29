@@ -59,6 +59,31 @@ internal fun LedgerPage(repo:FinanceRepository,book:Ledger,id:String?,names:Map<
     }
     val all=listOf("" to "全部")
     fun choices(list:List<String>)=all+list.distinct().map {it to it}
+    allocate?.let {v->
+        androidx.activity.compose.BackHandler {allocate=null}
+        val current=book.byId[v.id]?:v
+        val others=account.filter {it.customer==v.customer && it.payment!=v.payment && it.valid && book.left(it)>0}
+        var selected by remember {mutableStateOf("")}
+        val other=others.find {it.id==selected}
+        var value by remember {mutableStateOf("")}
+        var date by remember {mutableStateOf(LocalDate.now().toString())}
+        val request=remember {newId()}
+        Page("抵扣费用",{allocate=null}) {
+            item {InfoCard(names[v.customer].orEmpty(),book.short(current))}
+            item {Choice(if(v.payment) "费用" else "付款",other?.let {book.short(it)}.orEmpty(),others.map {it.id to book.short(it)}) {key->
+                selected=key
+                value=amount(minOf(book.left(current),book.left(others.first {it.id==key})),2)
+            }}
+            item {Input("抵扣金额（元）",value) {value=it}}
+            item {Input("抵扣日期 YYYY-MM-DD",date) {date=it}}
+            item {Text("本次抵扣不会增加现金付款。")}
+            item {Button({submit {
+                repo.allocate(Allocation(request,if(v.payment) v.id else selected,if(v.payment) selected else v.id,parseAmount(value,2),date))
+                allocate=null
+            }},enabled=other!=null && current.valid && book.left(current)>0) {Text("确认抵扣")}}
+        }
+        return
+    }
     Page(if(id==null) "全部单据与抵扣" else "客户结算",back) {
         item {
             if(id==null) Choice("客户",names[customer]?:"全部",all+names.toList()) {customer=it}
@@ -129,25 +154,4 @@ internal fun LedgerPage(repo:FinanceRepository,book:Ledger,id:String?,names:Map<
         if(link!=null) repo.reverse(link.id,reason) else repo.change(requireNotNull(change),reason,action=="退回草稿")
         clear()
     }}) {Text("确认")}},dismissButton={TextButton({clear()}) {Text("取消")}})
-    allocate?.let {v->
-        val others=account.filter {it.customer==v.customer && it.payment!=v.payment && it.valid && book.left(it)>0}
-        var selected by remember {mutableStateOf("")}
-        val other=others.find {it.id==selected}
-        var value by remember {mutableStateOf("")}
-        var date by remember {mutableStateOf(LocalDate.now().toString())}
-        val request=remember {newId()}
-        AlertDialog({allocate=null},title={Text("抵扣费用")},text={Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(book.short(v))
-            Choice(if(v.payment) "费用" else "付款",other?.let {book.short(it)}.orEmpty(),others.map {it.id to book.short(it)}) {key->
-                selected=key
-                value=amount(minOf(book.left(v),book.left(others.first {it.id==key})),2)
-            }
-            Input("抵扣金额（元）",value) {value=it}
-            Input("抵扣日期 YYYY-MM-DD",date) {date=it}
-            Text("本次抵扣不会增加现金付款。")
-        }},confirmButton={Button({submit {
-            repo.allocate(Allocation(request,if(v.payment) v.id else selected,if(v.payment) selected else v.id,parseAmount(value,2),date))
-            allocate=null
-        }},enabled=other!=null) {Text("确认抵扣")}},dismissButton={TextButton({allocate=null}) {Text("取消")}})
-    }
 }

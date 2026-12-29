@@ -7,7 +7,6 @@ import java.math.RoundingMode
 import java.time.*
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 fun parseAmount(raw:String,scale:Int=3):Long {
@@ -16,10 +15,13 @@ fun parseAmount(raw:String,scale:Int=3):Long {
     catch(_:ArithmeticException) { throw IllegalArgumentException("数值过大") }
 }
 fun amount(value:Long,scale:Int=3)=BigDecimal.valueOf(value,scale).stripTrailingZeros().toPlainString()
-fun List<Sale>.totals(divisor:Int=1)=groupBy { it.unit }.map { (unit,items)->
-    items.sumOf { BigDecimal.valueOf(it.quantity,3) }.divide(divisor.toBigDecimal(),3,RoundingMode.HALF_UP)
-        .stripTrailingZeros().toPlainString()+" "+unit
-}.joinToString("\n").ifEmpty { "—" }
+fun List<Sale>.totals(divisor:Int=1):String {
+    val sums=linkedMapOf<String,BigDecimal>()
+    for(row in this) sums[row.unit]=(sums[row.unit]?:BigDecimal.ZERO)+BigDecimal.valueOf(row.quantity,3)
+    return sums.entries.joinToString("\n") { (unit,total)->
+        total.divide(divisor.toBigDecimal(),3,RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()+" "+unit
+    }.ifEmpty { "—" }
+}
 
 fun Sale.inside(start:LocalDate,end:LocalDate):Boolean {
     if(day!=null) return LocalDate.parse(day) in start..end
@@ -70,7 +72,7 @@ class SalesRepository @Inject constructor(private val db:MedTrackDatabase) {
     }
     suspend fun product(p:Product)=db.withTransaction {
         require(p.name.isNotBlank()) { "请填写产品名称" }
-        require(dao.products().first().none { it.id!=p.id && it.name==p.name.trim() && it.spec==p.spec.trim() && it.unit==p.unit }) {
+        require(!dao.duplicate(p.name.trim(),p.spec.trim(),p.unit,p.id)) {
             "已存在同名、同规格、同单位的产品"
         }
         val old=dao.product(p.id)

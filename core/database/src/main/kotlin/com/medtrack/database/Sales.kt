@@ -31,6 +31,8 @@ data class SalesLine(@Embedded val sale:Sale,val counted:Boolean)
 
 @Dao
 interface SalesDao {
+    @Query("SELECT EXISTS(SELECT 1 FROM Product WHERE name=:name AND spec=:spec AND unit=:unit AND id!=:id)")
+    suspend fun duplicate(name:String,spec:String,unit:String,id:String):Boolean
     @Query("SELECT * FROM Product ORDER BY name,spec") fun products():Flow<List<Product>>
     @Query("SELECT * FROM Product WHERE id=:id") suspend fun product(id:String):Product?
     @Query("SELECT * FROM SalesOption ORDER BY name") fun options():Flow<List<SalesOption>>
