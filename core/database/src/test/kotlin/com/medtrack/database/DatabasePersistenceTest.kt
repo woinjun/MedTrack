@@ -18,6 +18,7 @@ class DatabasePersistenceTest {
     @Test fun upgradeFromStageTwoPreservesCustomer() = upgrade(2)
     @Test fun upgradeFromStageThreePreservesSales() = upgrade(3)
     @Test fun upgradeFromStageFourPreservesAdvanceAndAllocation() = upgrade(4)
+    @Test fun upgradeFromReleasePreservesLedger() = upgrade(5)
     private fun upgrade(version:Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val directory = java.io.File("build/tmp/room-test").apply { mkdirs() }
@@ -43,7 +44,7 @@ class DatabasePersistenceTest {
                 old.execSQL("INSERT INTO Sale VALUES('s','b','k','c','p','_','2025-01',NULL,'h',NULL,'示例医院','',30000,'盒','示例产品','',0,1)")
                 old.execSQL("INSERT INTO SourceChoice VALUES(1,'k',1,1)")
             }
-            if(version==4) {
+            if(version>=4) {
                 old.execSQL("INSERT INTO Voucher VALUES('pay',1,'c',200000,'2025-01-10','2025-01','现金','依据','','','h','','a','','',0,'',0,'',1,1,NULL,1)")
                 old.execSQL("INSERT INTO Voucher VALUES('cost',0,'c',60000,'2025-02-01','2025-02','讲课费','依据','活动','','h','','a','','',0,'',0,'',1,1,NULL,1)")
                 old.execSQL("INSERT INTO Allocation VALUES('link','pay','cost',60000,'2025-02-01','',1,NULL)")
@@ -56,7 +57,7 @@ class DatabasePersistenceTest {
         try {
             assertEquals(AppSettingsEntity(1,"旧空间","DARK"), db.settingsDao().observe().first())
             assertEquals("YEAR", db.settingsDao().observeWidgets().first().single().periodRule)
-            if(version==4) {
+            if(version>=4) {
                 val paid=db.finance().documents().single {it.payment}.cents
                 assertEquals(140000L,paid-db.finance().links().single().cents)
             } else assertEquals(0, db.finance().documents().size)

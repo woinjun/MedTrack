@@ -106,7 +106,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
             }
             val visible=rows.filter { it.archived==archived && listOf(it.name,it.phone,label(it.hospital),label(it.department),label(it.title)).any { text->text.contains(query.trim(),true) } }
             val groups=visible.groupBy(::group).toSortedMap()
-            Page("客户管理",back) {
+            Page("客户档案",back) {
                 item { Input("搜索姓名、手机或医院",query) { query=it;filter="" } }
                 item { Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                     listOf("医院","科室","职称","全部").forEach { name-> FilterChip(mode==name,{mode=name;filter=""},{Text(name)}) }

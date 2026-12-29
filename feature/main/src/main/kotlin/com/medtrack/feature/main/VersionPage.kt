@@ -120,7 +120,7 @@ internal fun VersionDocument(path:String,back:()->Unit) {
             "privacy"->{
                 item {InfoCard("本机保存","客户、销量、费用、付款、凭证和偏好保存在本机。敏感自定义字段加密，普通业务数据和本地凭证未整库加密。卸载会清除应用私有数据。")}
                 item {InfoCard("文件与网络","应用不申请联网权限。更新页由外部浏览器打开。导出和备份写入你选择的文件位置，云盘目录可能由文件服务同步。表格为明文。")}
-                item {InfoCard("设备权限","生物识别由系统完成。通知及后台备份由你开启。关闭自动备份后不再按日写入，既有备份保留。")}
+                item {InfoCard("设备权限","敏感字段由系统锁屏验证。后台备份由你开启。关闭自动备份后不再按日写入，既有备份保留。")}
             }
             else->{
                 item {InfoCard("Apache License 2.0","本应用使用 Kotlin、AndroidX、Jetpack Compose、Material 3、Room、Dagger Hilt 和 kotlinx.coroutines 等开源组件。")}

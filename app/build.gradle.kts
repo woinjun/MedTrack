@@ -70,3 +70,9 @@ dependencies {
     testImplementation(libs.compose.test)
     debugImplementation(libs.compose.test.manifest)
 }
+
+// Keep the two Robolectric Android runtimes and Compose test activities within a bounded worker.
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "1536m"
+    forkEvery = 4
+}

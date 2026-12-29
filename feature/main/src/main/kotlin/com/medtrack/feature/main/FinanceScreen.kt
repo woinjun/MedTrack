@@ -50,7 +50,8 @@ internal fun FinanceScreen(repo:FinanceRepository,contacts:ContactRepository,pat
     when(path) {
         "financeOptions" -> {
             var editing by remember {mutableStateOf<FinanceOption?>(null)}
-            Page("费用类型与支付方式",back) {
+            Page("费用管理",back) {
+                item { Button({go("expense")}) { Text("登记业务费用") } }
                 for(pay in listOf(false,true)) {
                     item { Button({editing=FinanceOption(payment=pay,name="")}) {Text(if(pay) "新增支付方式" else "新增费用类型")} }
                     items(book.options.filter {it.payment==pay}) { o->

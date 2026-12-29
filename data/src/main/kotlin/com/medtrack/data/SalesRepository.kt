@@ -58,6 +58,30 @@ class SalesRepository @Inject constructor(private val db:MedTrackDatabase) {
     val options=dao.options().map(::merge)
     val config=dao.config().map { it?:SalesConfig() }
     val lines=dao.lines()
+    val goals=dao.goals()
+    val rates=dao.rates()
+    suspend fun target(month:YearMonth,unit:String,quantity:Long) {
+        require(quantity>0 && unit.isNotBlank()) {"目标必须大于零"}
+        dao.save(MonthlyGoal(month.toString(),unit,quantity))
+    }
+    suspend fun price(rate:ProductRate)=db.withTransaction {
+        require(rate.cents>=0 && LocalDate.parse(rate.start)<=LocalDate.parse(rate.end)) {"请检查单价与日期"}
+        val previous=dao.prices(rate.product)
+        val old=previous.find {it.id==rate.id}
+        val adjusted=previous.filterNot {it.id==rate.id}.map { other ->
+            when {
+                old!=null && LocalDate.parse(other.end).plusDays(1).toString()==old.start ->
+                    other.copy(end=LocalDate.parse(rate.start).minusDays(1).toString())
+                old!=null && LocalDate.parse(other.start).minusDays(1).toString()==old.end ->
+                    other.copy(start=LocalDate.parse(rate.end).plusDays(1).toString())
+                else->other
+            }
+        }
+        require(adjusted.all {it.start<=it.end && (it.end<rate.start || it.start>rate.end)}) {"日期重叠或相邻时段过短"}
+        adjusted.filterNot {it in previous}.forEach {dao.save(it)}
+        dao.save(rate)
+    }
+    suspend fun removePrice(rate:ProductRate)=dao.remove(rate)
     suspend fun configure(cfg:SalesConfig) {
         require(cfg.yearStart in 1..12)
         dao.save(cfg)
@@ -77,7 +101,7 @@ class SalesRepository @Inject constructor(private val db:MedTrackDatabase) {
         }
         val old=dao.product(p.id)
         require(old?.unit==p.unit || merge(dao.optionRows()).any { !it.channel && it.active && it.name==p.unit }) { "请选择有效单位" }
-        if(old!=null && dao.used(p.id)) require(old.unit==p.unit && old.spec==p.spec) { "已有历史销量，变更规格或单位请新建产品" }
+        if(old!=null && (dao.used(p.id)||dao.prices(p.id).isNotEmpty())) require(old.unit==p.unit && old.spec==p.spec) { "已有历史销量，变更规格或单位请新建产品" }
         dao.save(p.copy(name=p.name.trim(),spec=p.spec.trim()))
     }
     suspend fun delete(p:Product)=db.withTransaction {
@@ -131,4 +155,12 @@ class SalesRepository @Inject constructor(private val db:MedTrackDatabase) {
         }
         dao.decide(SourceChoice(bucket=key,monthly=if(conflict) requireNotNull(useMonth) else input.monthly))
     }
+}
+
+fun Sale.productCents(rates:List<ProductRate>):BigDecimal? {
+    val period=YearMonth.parse(month)
+    val start=day?:period.atDay(1).toString()
+    val end=day?:period.atEndOfMonth().toString()
+    val price=rates.singleOrNull {it.product==product && it.start<=start && it.end>=end}?:return null
+    return BigDecimal.valueOf(quantity,3).multiply(price.cents.toBigDecimal())
 }

@@ -103,6 +103,8 @@ class TransferTest {
             val product=Product(name="产品甲")
             val sales=SalesRepository(a)
             sales.product(product)
+            sales.target(java.time.YearMonth.of(2025,1),"盒",40000)
+            sales.price(ProductRate(product=product.id,start="2025-01-01",end="2025-12-31",cents=8000))
             sales.record(SaleInput(c.id,product.id,"default-4","2025-01-11",false,30000))
             val total=SaleInput(c.id,product.id,"default-4","2025-01",true,35000)
             val review=runCatching {sales.record(total)}.exceptionOrNull() as ReviewSale
@@ -128,6 +130,8 @@ class TransferTest {
             assertEquals(35000L,line.sale.quantity)
             restored.switchSource(line.sale.bucket,false)
             assertEquals(30000L,restored.lines.first().single {it.counted}.sale.quantity)
+            assertEquals(40000L,b.sales().goals().first().single().quantity)
+            assertEquals(8000L,b.sales().rates().first().single().cents)
             assertEquals(115,DashboardRepository(b).board.first().look.font)
             assertNotEquals(proof.name,b.finance().documents().single {it.payment}.receipt)
             target.audit()
@@ -136,13 +140,12 @@ class TransferTest {
             assertTrue(b.contacts().customers().first().isEmpty())
         } finally {a.close();b.close();dir.listFiles()?.forEach {it.delete()};dir.delete()}
     }
-    @Test fun appPassword() {
+    @Test fun removeLegacyLockWithoutRemovingBackup() {
         val lock=Protection(ctx)
-        lock.change("","test-code",false,60)
-        assertTrue(lock.verify("test-code"))
-        assertFalse(lock.verify("other-code"))
-        assertTrue(runCatching {lock.change("wrong","",false,0,true)}.isFailure)
-        lock.change("test-code","",false,0,true)
-        assertFalse(lock.enabled)
+        lock.prefs.edit().putString("hash","legacy").putString("tree","test").apply()
+        lock.retireLegacyOptions()
+        assertFalse(lock.prefs.contains("hash"))
+        assertTrue(lock.auto)
+        lock.prefs.edit().remove("tree").apply()
     }
 }

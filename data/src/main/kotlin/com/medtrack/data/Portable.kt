@@ -13,7 +13,7 @@ private const val LIMIT=32*1024*1024
 private val magic="MEDTRACK-5-01".toByteArray()
 private val tables=listOf("app_settings","dashboard_widgets","DirectoryItem","Customer","Affiliation",
     "FieldDefinition","FieldValue","Product","SalesOption","SalesConfig","Sale","SourceChoice",
-    "Voucher","Allocation","FinanceOption","Appearance")
+    "Voucher","Allocation","FinanceOption","Appearance","MonthlyGoal","ProductRate")
 internal fun randomBytes(n:Int)=ByteArray(n).also {SecureRandom().nextBytes(it)}
 internal fun derive(password:String,salt:ByteArray):ByteArray {
     val spec=PBEKeySpec(password.toCharArray(),salt,600000,256)
@@ -56,10 +56,6 @@ private fun DataInputStream.text():String {
     require(n in 0..available())
     return ByteArray(n).also {readFully(it)}.decodeToString(throwOnInvalidSequence=true)
 }
-private fun DataInputStream.header():Long {
-    require(readInt()==5) {"仅支持第六阶段备份格式"}
-    return readLong()
-}
 private fun payload(input:InputStream,password:String):ByteArray {
     val src=DataInputStream(input)
     require(ByteArray(magic.size).also {src.readFully(it)}.contentEquals(magic)) {"不是兼容的 MedTrack 备份"}
@@ -79,7 +75,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         val buf=Bounded()
         try {
             val out=DataOutputStream(buf)
-            out.writeInt(5);out.writeLong(System.currentTimeMillis())
+            out.writeInt(6);out.writeLong(System.currentTimeMillis())
             val secrets=db.contacts().fields().filter {it.type==FieldType.SECRET}.map {it.id}.toSet()
             for(table in tables) {
                 val names=fields(table)
@@ -148,9 +144,11 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
     }
     private suspend fun unpack(bytes:ByteArray,files:MutableList<File>?):String {
         val src=DataInputStream(bytes.inputStream())
-        val time=Instant.ofEpochMilli(src.header()).atZone(ZoneId.systemDefault()).toLocalDateTime().withNano(0)
+        val version=src.readInt()
+        require(version in 5..6) {"不支持的备份版本"}
+        val time=Instant.ofEpochMilli(src.readLong()).atZone(ZoneId.systemDefault()).toLocalDateTime().withNano(0)
         if(files!=null) tables.reversed().forEach {sql.execSQL("DELETE FROM `$it`")}
-        val counts=tables.associateWith {loadRows(src,it,files!=null)}
+        val counts=(if(version==5) tables.dropLast(2) else tables).associateWith {loadRows(src,it,files!=null)}
         val n=src.readInt()
         require(n in 0..counts.getValue("Voucher"))
         val vouchers=if(files!=null) db.finance().documents().filter {it.receipt!=""}.associateBy {it.id}.toMutableMap() else null
@@ -198,6 +196,19 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         }}
         sql.query("SELECT id FROM Customer UNION ALL SELECT id FROM Product").use {c->while(c.moveToNext())
             require(c.getString(0).matches(Regex("[A-Za-z0-9_-]{1,100}")))}
+        sql.query("SELECT month,unit,quantity FROM MonthlyGoal").use {c->while(c.moveToNext()){
+            YearMonth.parse(c.getString(0));require(c.getString(1).isNotBlank() && c.getLong(2)>0)
+        }}
+        sql.query("SELECT product,start,end,cents FROM ProductRate ORDER BY product,start").use {c->
+            var previous:String?=null
+            var last=LocalDate.MIN
+            while(c.moveToNext()){
+                val start=LocalDate.parse(c.getString(1))
+                val end=LocalDate.parse(c.getString(2))
+                require(start<=end && c.getLong(3)>=0 && (previous!=c.getString(0) || start>last))
+                previous=c.getString(0);last=end
+            }
+        }
         db.contacts().fields()
         db.settingsDao().appearance()?.let {require(it.font in listOf(90,100,115,130))}
     }

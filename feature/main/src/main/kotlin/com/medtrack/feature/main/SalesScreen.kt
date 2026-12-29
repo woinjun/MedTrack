@@ -60,6 +60,7 @@ internal fun SalesScreen(repo:SalesRepository,contacts:ContactRepository,path:St
                 item { InfoCard(p.label(),listOf("成本价 ¥"+(p.cost?.let { amount(it,2) }?:"—"),
                     "销售价 ¥"+(p.price?.let { amount(it,2) }?:"—"),"参考库存 "+(p.stock?.let { amount(it) }?:"—"),
                     "创建于 "+Instant.ofEpochMilli(p.created).atZone(ZoneId.systemDefault()).toLocalDate(),p.note).joinToString("\n")) }
+                item { ProductPricing(repo,p,submit) }
                 item { Button({go("productSales/"+p.id)}) { Text("历史销量、趋势与医院分布") } }
                 item { Row {
                     TextButton({go("productEdit/"+p.id)}) { Text("编辑") }

@@ -39,7 +39,7 @@ import java.time.format.DateTimeFormatter
 
 private val tabs = listOf("看板", "销量", "结算")
 private val tabIcons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.BarChart, Icons.Outlined.AccountBalanceWallet)
-private val entryLabels = linkedMapOf("sales" to "销量录入", "expense" to "费用录入", "payment" to "结算录入", "customer" to "新增客户", "product" to "新增产品")
+private val entryLabels = linkedMapOf("sales" to "销量录入", "payment" to "结算录入")
 
 @Composable
 fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, finance: FinanceRepository? = null, board:Board=Board(), dashboard:DashboardRepository?=null, exchange:Exchange?=null, repository:String="") {
@@ -62,14 +62,21 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                 if(finance!=null && contacts!=null) FinanceScreen(finance,contacts,path,entry.arguments?.getString("id"),{nav.navigate(it)},{nav.popBackStack()})
             }
         }
-        composable("widgets") { if(dashboard!=null) BoardEditor(board,dashboard) {nav.popBackStack()} }
-        composable("metric/{type}?unit={unit}") { entry ->
-            val tile=board.tiles.find { it.type==entry.arguments?.getString("type") }
-            if(tile!=null && contacts!=null && sales!=null && finance!=null)
-                MetricDetail(board,tile,contacts,sales,finance,{nav.navigate(it)},{nav.popBackStack()},entry.arguments?.getString("unit"))
+        composable("manage") {
+            Page("客户管理",{nav.popBackStack()}) {
+                item { Button({nav.navigate("customer")},Modifier.fillMaxWidth()) {Text("新增客户")} }
+                item { MenuRow("批量新增客户",Icons.Outlined.GroupAdd) {nav.navigate("batch")} }
+                item { MenuRow("客户档案",Icons.Outlined.People) {nav.navigate("customers")} }
+                item { MenuRow("医院、科室与职称",Icons.Outlined.LocalHospital) {nav.navigate("directory")} }
+                item { MenuRow("客户自定义字段",Icons.Outlined.Tune) {nav.navigate("fields")} }
+            }
+        }
+        composable("batch") { if(exchange!=null && contacts!=null) BatchContacts(exchange,contacts,{nav.navigate("sheet")},{nav.popBackStack()}) }
+        composable("summary/{type}") { entry ->
+            if(finance!=null && contacts!=null) AccountSummary(finance,contacts,entry.arguments?.getString("type").orEmpty(),{nav.navigate(it)},{nav.popBackStack()})
         }
         composable("settings") { SettingsPage(state, onSave, { nav.popBackStack() }, { nav.navigate(it) }) }
-        listOf("data","security","notifications","sheet","backup").forEach {path->
+        listOf("data","sheet","backup").forEach {path->
             composable(path) {
                 if(exchange!=null) DataScreen(path,exchange,{nav.navigate(it)},{nav.popBackStack()})
             }
@@ -88,17 +95,10 @@ private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepos
     val current=YearMonth.now()
     val book=finance?.ledger?.collectAsState(Ledger())?.value?:Ledger()
     val balance=remember(book) {book.overview()}
-    val latest=remember(book,current) {book.overview(book.docs.filter {it.month==current.toString()})}
-    val accounts=remember(book) {book.docs.groupBy {it.customer}.mapValues {book.overview(it.value)}}
-    val names=remember(customers) {customers.associate {it.id to it.name}}
-    val cfg=sales?.config?.collectAsState(SalesConfig())?.value?:SalesConfig()
     val products=sales?.products?.collectAsState(emptyList())?.value.orEmpty()
     val lines=sales?.lines?.collectAsState(emptyList())?.value.orEmpty()
     val rows=remember(lines) {lines.filter { it.counted }.map { it.sale }}
     val month=remember(rows,current) {rows.filter { it.month==current.toString() }}
-    val dashboardData=remember(customers,products,rows,book,current,cfg) {
-        DashboardData(customers,products,rows,book,current,cfg.yearStart)
-    }
     val pager = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
     var showEntries by rememberSaveable { mutableStateOf(false) }
@@ -124,33 +124,10 @@ private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepos
         },
     ) { padding ->
         HorizontalPager(state = pager, modifier = Modifier.padding(padding).fillMaxSize().testTag("main_pager")) { index ->
-            LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 100.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxSize()) {
-                item { Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(if (index == 0) state.preferences.spaceName else if(index==2) "累计结算概览" else "本月销量情况", modifier = Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.labelLarge)
-                    Text(LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy 年 M 月")), style = MaterialTheme.typography.labelMedium)
-                } }
-                when (index) {
-                    0 -> dashboardItems(board,dashboardData,onEntry)
-                    1 -> {
-                        item { MetricCard("本月销量", month.totals(), "按单位汇总数量，不代表效价或营收", prominent = true) }
-                        item { MenuRow("销量统计与明细",Icons.Outlined.BarChart) { onEntry("report") } }
-                        item { Trend(rows,current.minusMonths(2),current) }
-                        month.groupBy { it.product }.forEach { (id,list) ->
-                            item { MenuRow(list.first().description+" · "+list.totals(),Icons.Outlined.Inventory2) { onEntry("productSales/"+id) } }
-                        }
-                    }
-                    2 -> {
-                        item { MetricCard("累计未结算费用",money(balance.pending),"应结算 "+money(balance.due)+" · 已结算 "+money(balance.settled),prominent=true) }
-                        item { MenuRow("全部单据与预付款抵扣",Icons.AutoMirrored.Outlined.ReceiptLong) {onEntry("ledger")} }
-                        item { MetricCard("客户预付款余额",money(balance.advance),"累计实际付款 "+money(balance.cash)) }
-                        item { InfoCard("累计结算完成率　"+balance.rate,"本月发生费用 "+money(latest.due)+" · 本月付款 "+money(latest.cash)) }
-                        accounts.forEach { (id,sum)->
-                            item { MenuRow((names[id]?:"已归档客户")+"\n未结 "+money(sum.pending)+" · 预付 "+money(sum.advance),Icons.Outlined.Person) { onEntry("account/"+id) } }
-                        }
-                    }
-                }
-                state.error?.let { error -> item { Text(error, color = MaterialTheme.colorScheme.error) } }
+            when(index) {
+                0 -> Home15(current,month,products,sales,balance,onEntry)
+                1 -> Sales15(rows,customers.associate {it.id to it.name},products)
+                else -> Balance15(balance,onEntry)
             }
         }
     }
@@ -159,16 +136,16 @@ private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepos
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("新增录入", style = MaterialTheme.typography.headlineSmall)
-                Text("选择需要录入的业务", style = MaterialTheme.typography.bodyMedium)
-                entryLabels.forEach { (route, label) ->
-                    val icon = when (route) {
-                        "sales" -> Icons.Outlined.BarChart
-                        "expense" -> Icons.AutoMirrored.Outlined.ReceiptLong
-                        "payment" -> Icons.Outlined.AccountBalanceWallet
-                        "customer" -> Icons.Outlined.PersonAdd
-                        else -> Icons.Outlined.Inventory2
+                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    entryLabels.forEach { (route,label) ->
+                        Card({showEntries=false;onEntry(route)},Modifier.weight(1f).testTag("entry_"+route)) {
+                            Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                                Icon(if(route=="sales") Icons.Outlined.BarChart else Icons.Outlined.AccountBalanceWallet,null,Modifier.size(32.dp),tint=MaterialTheme.colorScheme.primary)
+                                Spacer(Modifier.height(8.dp))
+                                Text(label)
+                            }
+                        }
                     }
-                    MenuRow(label, icon, Modifier.testTag("entry_$route")) { showEntries = false; onEntry(route) }
                 }
             }
         }
@@ -177,53 +154,26 @@ private fun MainPages(state: MainState, contacts: com.medtrack.data.ContactRepos
 
 @Composable
 private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onBack: () -> Unit, onNavigate: (String) -> Unit) {
-    var name by rememberSaveable(state.preferences.spaceName) { mutableStateOf(state.preferences.spaceName) }
-    var theme by rememberSaveable(state.preferences.theme) { mutableStateOf(state.preferences.theme) }
-    val changed = name.trim() != state.preferences.spaceName || theme != state.preferences.theme
-    val valid = name.trim().isNotEmpty() && name.trim().length <= 40
-    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
-    val requestBack = { if (changed) confirmDiscard = true else onBack() }
-    BackHandler(enabled = changed) { confirmDiscard = true }
-    if (confirmDiscard) {
-        AlertDialog(onDismissRequest = { confirmDiscard = false }, title = { Text("放弃未保存的设置？") },
-            text = { Text("返回后仍使用上次保存的名称与外观。") },
-            confirmButton = { TextButton(onClick = { confirmDiscard = false; onBack() }) { Text("放弃修改") } },
-            dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text("继续编辑") } })
-    }
-    Page("设置", requestBack) {
-        item { Text("业务空间", style = MaterialTheme.typography.titleMedium) }
-        item { OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("空间名称") },
-            singleLine = true, isError = !valid, supportingText = { Text("1–40 个字符") }, modifier = Modifier.fillMaxWidth()) }
+    Page("设置",onBack) {
         item {
-            Text("外观", style = MaterialTheme.typography.titleMedium)
-            Column(Modifier.selectableGroup()) {
+            Text("外观")
+            Row(Modifier.fillMaxWidth().selectableGroup(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 ThemeMode.entries.forEach { mode ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(
-                        selected = theme == mode, role = Role.RadioButton, onClick = { theme = mode }
-                    ), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = theme == mode, onClick = null, modifier = Modifier.padding(12.dp))
-                        Text(when (mode) { ThemeMode.SYSTEM -> "跟随系统"; ThemeMode.LIGHT -> "浅色"; ThemeMode.DARK -> "深色" })
-                    }
+                    FilterChip(selected=state.preferences.theme==mode,onClick={onSave(state.preferences.copy(theme=mode))},
+                        enabled=state.loaded && !state.saving,label={Text(when(mode){ThemeMode.SYSTEM->"跟随系统";ThemeMode.LIGHT->"浅色";ThemeMode.DARK->"深色"})})
                 }
             }
-            Button(onClick = { onSave(AppPreferences(name.trim(), theme)) }, enabled = valid && changed && state.loaded && !state.saving) {
-                Text(if (state.saving) "保存中…" else "保存设置")
-            }
-            Text(if (!changed && state.loaded) "当前设置已保存到本机" else "保存后生效", style = MaterialTheme.typography.bodySmall)
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            state.error?.let {Text(it)}
         }
-        item { MenuRow("看板组件与个性化",Icons.Outlined.Dashboard) {onNavigate("widgets")} }
-        item { Text("档案管理", style = MaterialTheme.typography.titleMedium) }
-        item { MenuRow("客户管理", Icons.Outlined.People) { onNavigate("customers") } }
-        item { MenuRow("医院、科室与职称", Icons.Outlined.LocalHospital) { onNavigate("directory") } }
-        item { MenuRow("客户自定义字段", Icons.Outlined.Tune) { onNavigate("fields") } }
-        item { MenuRow("产品管理", Icons.Outlined.Inventory2) { onNavigate("products") } }
-        item { MenuRow("费用类型与支付方式",Icons.Outlined.AccountBalanceWallet) {onNavigate("financeOptions")} }
-        item { Text("应用设置", style = MaterialTheme.typography.titleMedium) }
-        listOf("data" to "数据管理", "security" to "安全与隐私", "business" to "业务设置",
-            "statistics" to "统计设置", "notifications" to "通知设置", "about" to "版本与关于").forEach { (route, label) ->
-            item { MenuRow(label, Icons.Outlined.Tune) { onNavigate(route) } }
-        }
+        item { MenuRow("客户管理",Icons.Outlined.People){onNavigate("manage")} }
+        item { MenuRow("产品管理",Icons.Outlined.Inventory2){onNavigate("products")} }
+        item { MenuRow("费用管理",Icons.Outlined.AccountBalanceWallet){onNavigate("financeOptions")} }
+        item { MenuRow("数据管理",Icons.Outlined.Storage){onNavigate("data")} }
+        item { HorizontalDivider() }
+        item { MenuRow("业务设置",Icons.Outlined.Tune){onNavigate("business")} }
+        item { MenuRow("统计设置",Icons.Outlined.BarChart){onNavigate("statistics")} }
+        item { HorizontalDivider() }
+        item { MenuRow("版本与关于",Icons.Outlined.Info){onNavigate("about")} }
     }
 }
 
@@ -238,7 +188,7 @@ internal fun Page(title: String, onBack: () -> Unit, content: androidx.compose.f
 }
 
 @Composable
-private fun MenuRow(title: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun MenuRow(title: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Card(onClick = onClick, modifier = modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Icon(icon, null); Text(title, modifier = Modifier.weight(1f)); Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null)

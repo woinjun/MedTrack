@@ -1,3 +1,11 @@
+# MedTrack 1.5.0 本地验收
+
+- 版本脚本、Release 构建、testDebugUnitTest、core:model:test、lintDebug 通过。79 项测试，无失败、错误或跳过。Lint 为 0 错误、3 条 UseKtx 提示。
+- Robolectric API 29 和 35 覆盖旧库升级、月目标重复修改、分段单价、名单预演、医院下钻、颜色切换、提前付款、预付款抵扣及新备份恢复。
+- 1.0.0 与 1.5.0 正式 APK 的包名 com.medtrack.app 和证书 SHA-256 一致，版本号 9 升至 10。v3 验签、zipalign 4 字节检查通过。
+- APK SHA-256 为 `abe7fc1118f66573602661c7e807b4b25d40bdaa29964d675e6e185eb8957a0f`。
+- 未在真机覆盖安装，也未使用实际旧版 .mtb 文件验证恢复。请先保留 1.0.0 加密备份，详见 device-acceptance.md。
+
 # MedTrack 1.0.0 自用签名版
 
 - 正式包 com.medtrack.app，versionCode 9，最低 API 29。数据库沿用 v5。

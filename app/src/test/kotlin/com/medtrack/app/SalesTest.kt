@@ -16,6 +16,29 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[29,35],application=Application::class)
 class SalesTest {
+    @Test fun datedPriceAndGoal()=runBlocking {
+        val db=Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),MedTrackDatabase::class.java).build()
+        try {
+            val repo=SalesRepository(db)
+            val p=Product(name="示例")
+            repo.product(p)
+            val a=ProductRate(product=p.id,start="2027-01-01",end="2027-05-31",cents=10000)
+            val b=ProductRate(product=p.id,start="2027-06-01",end="2027-12-31",cents=8000)
+            repo.price(a);repo.price(b)
+            assertTrue(runCatching {repo.price(b.copy(id=newId()))}.isFailure)
+            val s=Sale(batch="",bucket="",customer="",product=p.id,channel="",month="2027-06",day=null,
+                hospital="",department=null,hospitalName="",departmentName="",quantity=1000000,unit="盒",description="",note="")
+            assertEquals(8000000L,s.productCents(repo.rates.first())!!.longValueExact())
+            repo.price(b.copy(start="2027-06-15"))
+            val rates=repo.rates.first()
+            assertNull(s.productCents(rates))
+            assertEquals(10000000L,s.copy(day="2027-06-14").productCents(rates)!!.longValueExact())
+            assertEquals(8000000L,s.copy(day="2027-06-15").productCents(rates)!!.longValueExact())
+            val month=java.time.YearMonth.of(2027,6)
+            repo.target(month,"盒",5000);repo.target(month,"盒",6000)
+            assertEquals(6000L,repo.goals.first().single().quantity)
+        } finally {db.close()}
+    }
     @Test fun rejectStaleSourceReview()=runBlocking {
         val db=Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),MedTrackDatabase::class.java).build()
         try {

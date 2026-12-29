@@ -13,9 +13,18 @@ import org.robolectric.annotation.Config
 class LaunchTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    private fun click(text:String) {
+        compose.waitUntil(10000){compose.onNodeWithText(text).isDisplayed()}
+        compose.onNodeWithText(text).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitForIdle()
+    }
+    private fun back() {
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.waitForIdle()
+    }
+    private fun settings() {compose.onNodeWithTag("settings").performClick()}
     private fun addCustomer() {
-        compose.onNodeWithTag("add").performClick()
-        compose.onNodeWithTag("entry_customer").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settings();click("客户管理");click("新增客户")
         compose.waitUntil(10000) { compose.onNodeWithTag("姓名 *").isDisplayed() }
         compose.onNodeWithTag("姓名 *").performTextReplacement("林示例")
         compose.onNodeWithText("新建医院").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
@@ -24,26 +33,26 @@ class LaunchTest {
         compose.waitUntil(10000) { compose.onNodeWithTag("姓名 *").isDisplayed() && compose.onNodeWithText("星河医院", substring = true).isDisplayed() }
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存客户"))
         compose.onNodeWithText("保存客户").assertIsDisplayed().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        try { compose.waitUntil(4000) { compose.onNodeWithText("本月新增 1",substring=true).isDisplayed() } }
-        catch (failure: Throwable) { println(compose.onAllNodes(hasText("",substring=true)).printToString()); throw failure }
+        compose.waitUntil(10000){compose.onNodeWithText("客户档案").isDisplayed()}
+        back();back()
     }
 
-    @Test fun addCustomerFromDashboard() {
+    @Test fun addCustomerFromSettings() {
         addCustomer()
-        compose.onNodeWithText("本月新增 1",substring=true).performClick()
+        settings();click("客户管理");click("客户档案")
         compose.waitUntil(10000) { compose.onNodeWithText("林示例",substring=true).isDisplayed() }
         compose.onNodeWithText("林示例",substring=true).performClick()
         compose.waitUntil(10000) { compose.onNodeWithText("客户详情").isDisplayed() }
     }
 
     @Test fun createProduct() {
-        compose.onNodeWithTag("add").performClick()
-        compose.onNodeWithTag("entry_product").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        settings();click("产品管理");click("新增产品")
         compose.waitUntil(10000) { compose.onNodeWithTag("产品名称").isDisplayed() }
         compose.onNodeWithTag("产品名称").performTextReplacement("示例产品")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存产品"))
         compose.onNodeWithText("保存产品").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        compose.waitUntil(10000) { compose.onNodeWithText("启用产品 1",substring=true).isDisplayed() }
+        compose.waitUntil(10000) {compose.onNodeWithText("示例产品 · 盒").isDisplayed()}
+        back();back()
     }
 
     @Test fun recordSalesFromDashboard() {
@@ -65,20 +74,17 @@ class LaunchTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存销量"))
         compose.onNodeWithText("保存销量").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitUntil(10000) { compose.onAllNodesWithText("30 盒").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("tile_SALES").performClick()
-        compose.waitUntil(10000) {compose.onNodeWithText("本月销量明细").isDisplayed()}
-        compose.onNodeWithText("30 盒").assertIsDisplayed()
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(hasTestTag("main_pager"))).performScrollToNode(hasTestTag("tile_TREND"))
-        compose.onNodeWithTag("tile_TREND").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        compose.waitUntil(10000) {compose.onNodeWithText("图表单位 · 盒").isDisplayed()}
-        compose.onNodeWithText("30 盒").assertIsDisplayed()
-        compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("tab_1").performClick()
-        compose.waitUntil(10000) { compose.onNodeWithText("销量统计与明细").isDisplayed() }
-        compose.onNodeWithText("销量统计与明细").performClick()
-        compose.waitUntil(10000) { compose.onNodeWithText("计入销量").isDisplayed() }
-        compose.onAllNodesWithText("30 盒").onFirst().assertIsDisplayed()
+        compose.waitUntil(10000){compose.onNodeWithText("1　星河医院").isDisplayed()}
+        click("1　星河医院")
+        compose.onNodeWithText("1　林示例").assertIsDisplayed()
+        compose.onNodeWithContentDescription("上个月").performClick()
+        compose.onNodeWithText("暂无销量").assertIsDisplayed()
+    }
+
+    private fun openAccount(){
+        click("结算明细")
+        click("林示例 · 星河医院")
     }
 
     private fun recordAdvance() {
@@ -98,8 +104,7 @@ class LaunchTest {
         compose.onNodeWithText("记录付款").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitUntil(10000) {compose.onNodeWithTag("tab_2").isDisplayed()}
         compose.onNodeWithTag("tab_2").performClick()
-        compose.waitUntil(10000) {compose.onNodeWithText("¥2000.00").isDisplayed()}
-        compose.onNodeWithText("全部单据与预付款抵扣").performClick()
+        openAccount()
         compose.waitUntil(10000) {compose.onNodeWithText("实际付款 ¥2000.00",substring=true).isDisplayed()}
     }
 
@@ -107,9 +112,8 @@ class LaunchTest {
 
     @Test fun settleFromAdvance() {
         recordAdvance()
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithTag("add").performClick()
-        compose.onNodeWithTag("entry_expense").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        back();back()
+        settings();click("费用管理");click("登记业务费用")
         compose.waitUntil(10000) {compose.onNodeWithTag("费用金额（元）").isDisplayed()}
         compose.onNodeWithText("客户").performClick()
         compose.waitUntil(6000) {compose.onNodeWithText("林示例 · 星河医院").isDisplayed()}
@@ -122,8 +126,8 @@ class LaunchTest {
         compose.onNodeWithTag("服务或活动说明").performTextReplacement("示例活动")
         compose.onNodeWithTag("合同、审批或业务依据").performTextReplacement("测试合同")
         compose.onNodeWithText("确认费用").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        compose.waitUntil(10000) {compose.onNodeWithText("全部单据与预付款抵扣").isDisplayed()}
-        compose.onNodeWithText("全部单据与预付款抵扣").performClick()
+        compose.waitUntil(10000){compose.onNodeWithText("登记业务费用").isDisplayed()}
+        back();back();openAccount()
         compose.waitUntil(10000) {compose.onNodeWithText("应结算 ¥600.00",substring=true).isDisplayed()}
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("使用预付款"))
         compose.onNodeWithText("使用预付款").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
@@ -134,82 +138,33 @@ class LaunchTest {
         compose.waitUntil(10000) {!compose.onNodeWithText("确认抵扣").isDisplayed()}
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
         compose.waitUntil(10000) {compose.onNodeWithText("预付款 ¥1400.00",substring=true).isDisplayed()}
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.waitUntil(10000) {compose.onNodeWithText("¥1400.00").isDisplayed()}
-        compose.onNodeWithText("累计实际付款 ¥2000.00").assertIsDisplayed()
+        back()
+        compose.onNodeWithText("应结 ¥600.00　已结 ¥600.00").assertIsDisplayed()
     }
 
-    @Test fun dragWidgetAndChangeFont() {
-        compose.onNodeWithTag("settings").performClick()
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("看板组件与个性化"))
-        compose.onNodeWithText("看板组件与个性化").performClick()
-        compose.waitUntil(10000) {compose.onNodeWithContentDescription("拖动年度销量").isDisplayed()}
-        fun centerY(name:String)=compose.onNodeWithContentDescription("拖动"+name).fetchSemanticsNode().boundsInRoot.center.y
-        val distance=centerY("年度销量")-centerY("本月销量")
-        compose.onNodeWithContentDescription("拖动本月销量").performTouchInput {
-            down(center)
-            advanceEventTime(800)
-            moveBy(androidx.compose.ui.geometry.Offset(0f,distance))
-            up()
-        }
-        compose.waitUntil(10000) {centerY("年度销量")<centerY("本月销量")}
-        compose.onNodeWithText("字体大小").performClick()
-        compose.onNodeWithText("特大 130%").performClick()
-        compose.waitUntil(10000) {compose.onNodeWithText("特大 130%  ▾").isDisplayed()}
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.waitUntil(10000) {compose.onNodeWithTag("tile_YEAR").isDisplayed()}
-        compose.onNodeWithTag("tile_SALES").assertIsDisplayed()
+    @Test fun compactEntries(){
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("entry_sales").assertIsDisplayed()
+        compose.onNodeWithTag("entry_payment").assertIsDisplayed()
+        compose.onNodeWithTag("entry_customer").assertDoesNotExist()
+        compose.onNodeWithTag("entry_product").assertDoesNotExist()
+        compose.onNodeWithTag("entry_expense").assertDoesNotExist()
     }
-
-    @Test fun customizeDashboard() {
-        compose.onNodeWithTag("tile_SALES").performClick()
-        compose.waitUntil(10000) {compose.onNodeWithText("本月销量明细").isDisplayed()}
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithTag("settings").performClick()
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("看板组件与个性化"))
-        compose.onNodeWithText("看板组件与个性化").performClick()
-        compose.waitUntil(10000) {compose.onNodeWithContentDescription("隐藏本月销量").isDisplayed()}
-        compose.onNodeWithContentDescription("隐藏本月销量").performClick()
-        compose.waitUntil(10000) {compose.onNodeWithContentDescription("显示本月销量").isDisplayed()}
-        compose.activityRule.scenario.recreate()
-        compose.waitUntil(10000) {compose.onNodeWithContentDescription("显示本月销量").isDisplayed()}
-        compose.onNodeWithText("恢复默认").performClick()
-        compose.onNodeWithText("恢复").performClick()
-        compose.waitUntil(10000) {compose.onNodeWithContentDescription("隐藏本月销量").isDisplayed()}
-        compose.onNodeWithText("默认周期").performClick()
-        compose.onNodeWithText("上月").performClick()
-        compose.waitUntil(10000) {compose.onNodeWithText("上月  ▾").isDisplayed()}
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.waitUntil(10000) {compose.onNodeWithText("上月销量").isDisplayed()}
+    @Test fun changeGoal(){
+        compose.onNodeWithTag("editGoal").performClick()
+        compose.onNodeWithTag("目标（盒）").performTextReplacement("123")
+        click("保存")
+        compose.waitUntil(10000){compose.onNodeWithText("123 盒").isDisplayed()}
+        compose.onNodeWithTag("editGoal").performClick()
+        compose.onNodeWithTag("目标（盒）").performTextReplacement("456")
+        click("保存")
+        compose.waitUntil(10000){compose.onNodeWithText("456 盒").isDisplayed()}
     }
-
-    @Test fun dataAndSecurityNavigation() {
-        compose.onNodeWithTag("settings").performClick()
-        fun visit(name:String) {
-            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(name))
-            compose.onNodeWithText(name).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        }
-        visit("数据管理")
-        compose.onNodeWithText("数据安全检查").performClick()
-        compose.waitUntil(10000) {compose.onNodeWithText("检查通过",substring=true).isDisplayed()}
-        compose.onNodeWithText("知道了").performClick()
-        compose.onNodeWithText("加密备份与恢复").performClick()
-        compose.onNodeWithText("创建加密备份").assertIsNotEnabled()
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithContentDescription("返回").performClick()
-        visit("安全与隐私")
-        compose.onNodeWithTag("应用密码（至少 6 位）").performTextReplacement("test-password")
-        compose.onNodeWithTag("确认密码").performTextReplacement("test-password")
-        visit("启用应用锁")
-        compose.waitUntil(20000) {com.medtrack.data.Protection(compose.activity).enabled}
-        compose.activityRule.scenario.recreate()
-        compose.waitUntil(10000) {compose.onNodeWithText("应用已锁定").isDisplayed()}
-        compose.onNodeWithTag("add").assertDoesNotExist()
-        compose.onNodeWithTag("应用密码").performTextReplacement("test-password")
-        compose.onNodeWithText("解锁").performClick()
-        compose.waitUntil(20000) {!compose.onNodeWithText("应用已锁定").isDisplayed()}
+    @Test fun batchImport(){
+        settings();click("客户管理");click("批量新增客户")
+        compose.onNode(hasSetTextAction()).performTextReplacement("林一，星河医院，内科\n林一，星河医院，内科\n王二，蓝天医院，外科")
+        click("检查并预览");click("确认新增 2 人")
+        compose.waitUntil(10000){compose.onNodeWithText("已新增 2 位客户").isDisplayed()}
     }
 
     @Test fun versionAndReleaseNotes() {
@@ -228,17 +183,13 @@ class LaunchTest {
 
     @Test fun saveAndReopen() {
         compose.onNodeWithTag("settings").performClick()
-        val saved = "当前设置已保存到本机"
-        compose.waitUntil(10000) { compose.onNodeWithText(saved).isDisplayed() }
-        compose.onNode(hasSetTextAction()).performTextReplacement("  星河示例  ")
-        compose.onNodeWithText("深色").performClick()
-        compose.onNodeWithText("保存设置").assertIsEnabled().performClick()
-        compose.waitUntil(10000) { compose.onNodeWithText(saved).isDisplayed() }
-        compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithText("星河示例").assertIsDisplayed()
+        compose.onNodeWithText("业务空间").assertDoesNotExist()
+        compose.waitUntil(10000){compose.onNode(hasText("深色") and isEnabled()).isDisplayed()}
+        click("深色")
+        compose.waitUntil(10000){compose.onNode(hasText("深色") and isSelected()).isDisplayed()}
+        back()
         compose.activityRule.scenario.recreate()
-        compose.waitUntil(10000) { compose.onNodeWithText("星河示例").isDisplayed() }
-        compose.onNodeWithTag("settings").performClick()
-        compose.onNodeWithText("深色").assertIsSelected()
+        settings()
+        compose.waitUntil(10000){compose.onNode(hasText("深色") and isSelected()).isDisplayed()}
     }
 }

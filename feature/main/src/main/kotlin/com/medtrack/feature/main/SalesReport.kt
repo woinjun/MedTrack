@@ -118,7 +118,7 @@ internal fun Report(repo:SalesRepository,contacts:ContactRepository,options:List
     val counted=selected.filter {it.counted}.map {it.sale}
     var pending by remember { mutableStateOf<SalesLine?>(null) }
     var cancel by remember { mutableStateOf(false) }
-    Page("销量统计与明细",back) {
+    Page("历史销量",back) {
         if(id!=null) item { Text(names[id]?:customers[id].orEmpty(),style=MaterialTheme.typography.titleLarge) }
         item { Choice("周期",period,periods.map {it to it}) {period=it} }
         if(period!="全部") {

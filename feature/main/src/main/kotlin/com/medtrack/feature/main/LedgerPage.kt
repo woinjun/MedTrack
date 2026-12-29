@@ -89,7 +89,7 @@ internal fun LedgerPage(repo:FinanceRepository,book:Ledger,id:String?,names:Map<
             if(id==null) Choice("客户",names[customer]?:"全部",all+names.toList()) {customer=it}
             else Text(names[id].orEmpty(),style=MaterialTheme.typography.titleLarge)
         }
-        item { InfoCard("累计 · "+totals.rate,"应结算 "+money(totals.due)+"　已结算 "+money(totals.settled)+
+        item { InfoCard("结算进度 · "+totals.rate,"应结算 "+money(totals.due)+"　已结算 "+money(totals.settled)+
             "\n未结算 "+money(totals.pending)+"　预付款 "+money(totals.advance)+"\n实际付款 "+money(totals.cash)) }
         item {Row {
             TextButton({filters=!filters}) {Text(if(filters) "收起筛选" else "筛选单据")}
@@ -105,7 +105,7 @@ internal fun LedgerPage(repo:FinanceRepository,book:Ledger,id:String?,names:Map<
         }
         item { InfoCard(listOf(month,kind,labels[hospital].orEmpty(),category,status).filter {it!=""}.joinToString(" · ").ifBlank {"全部月份"},
             "按费用月 · 应结 "+money(cut.due)+"，已抵扣 "+money(cut.settled)+"，未结 "+money(cut.pending)+
-            "\n按支付月 · 付款 "+money(cut.cash)+"\n抵扣截至当前，累计余额仅随客户切换。") }
+            "\n按支付月 · 付款 "+money(cut.cash)+"\n抵扣截至当前，余额仅随客户切换。") }
         item { OutlinedButton({export.launch("MedTrack-结算-"+LocalDate.now()+".csv")},enabled=rows.isNotEmpty()) {Text("导出所选单据及关联抵扣 CSV")} }
         if(rows.isEmpty()) item {Text("暂无符合条件的单据")}
         items(rows,key={it.id}) {v->

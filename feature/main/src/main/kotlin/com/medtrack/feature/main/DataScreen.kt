@@ -48,8 +48,6 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
     if(busy) AlertDialog({},text={Column {Text("正在处理，请稍候");LinearProgressIndicator()}},confirmButton={})
     if(message!="") AlertDialog({message=""},text={Text(message)},confirmButton={TextButton({message=""}) {Text("知道了")}})
     when(path) {
-        "security"->LockSettings(lock,submit,back)
-        "notifications"->ReminderSettings(lock,submit,back)
         "sheet"->SheetPage(exchange,submit,back) {message=it}
         "backup"->BackupPage(vault,exchange,lock,submit,back) {message=it}
         else->{
@@ -120,7 +118,7 @@ private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:P
         }
     }
     Page("加密备份与恢复",back) {
-        item {InfoCard("完整账本","包含敏感字段、看板配置和凭证，不含应用锁。未加密前总大小上限 32 MB。密码遗忘无法恢复。")}
+        item {InfoCard("完整账本","包含敏感字段、月目标、分段单价和凭证。未加密前总大小上限 32 MB。密码遗忘无法恢复。")}
         item {Input("备份密码（至少 8 位）",key,secret=true) {key=it}}
         item {Input("再次输入（恢复时不用）",confirm,secret=true) {confirm=it}}
         item {Button({point=null;write.launch("MedTrack-"+LocalDate.now()+".mtb")},enabled=createPassword()) {Text("创建加密备份")}}
