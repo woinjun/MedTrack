@@ -25,21 +25,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.ui.semantics.Role
-
-@Composable
-internal fun RowScope.ActionTile(title:String,icon:ImageVector,selected:Boolean,action:()->Unit){
-    val colors=MaterialTheme.colorScheme
-    val ink=if(selected)colors.primary else colors.onSurfaceVariant
-    Column(Modifier.weight(1f).clip(paperShape).background(if(selected)colors.primaryContainer else colors.surface)
-        .border(1.5.dp,if(selected)colors.primary else Color.Transparent,paperShape)
-        .selectable(selected=selected,role=Role.RadioButton,onClick=action).padding(vertical=15.dp),
-        horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(6.dp)){
-        Icon(icon,null,Modifier.size(34.dp),tint=ink)
-        Text(title,fontSize=16.sp,fontWeight=FontWeight.Bold,color=ink)
-    }
-}
 
 @Composable
 internal fun BadgeIcon(icon:ImageVector){

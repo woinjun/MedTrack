@@ -22,13 +22,31 @@ import java.time.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 
+internal fun periodLabel(period:String):String {
+    val current=YearMonth.now().year
+    fun month(m:YearMonth)=(if(m.year==current)"" else "${m.year}年")+"${m.monthValue}月"
+    if(period.length==7)return month(YearMonth.parse(period))
+    val a=LocalDate.parse(period.take(10))
+    val b=LocalDate.parse(period.takeLast(10))
+    val left=month(YearMonth.from(a))+"${a.dayOfMonth}日"
+    if(a==b)return left
+    val right=when {
+        a.year!=b.year->"${b.year}年${b.monthValue}月"
+        a.month!=b.month->"${b.monthValue}月"
+        else->""
+    }
+    return left+" – "+right+"${b.dayOfMonth}日"
+}
+
+internal val Purchase.period get()=if(monthly)month else date+through?.let {"/"+it}.orEmpty()
+
 @Composable
-internal fun Months(period:String,range:Boolean=false,sale:Boolean=false,close:()->Unit,choose:(String)->Unit){
+internal fun Months(period:String,range:Boolean=false,entry:Boolean=false,close:()->Unit,choose:(String)->Unit){
     val m=YearMonth.parse(period.take(7))
     var year by remember {mutableIntStateOf(m.year)}
     var start by remember {mutableStateOf(if(period.length==7)m.atDay(1).toString() else period.take(10))}
     var end by remember {mutableStateOf(if(period.length==7)m.atEndOfMonth().toString() else period.takeLast(10))}
-    AlertDialog(close,title={Strip(if(sale)"选择整月" else "选择月份"){TextButton({choose(YearMonth.now().toString())}){Text("本月")}}},
+    AlertDialog(close,title={Strip(if(range)"选择日期" else "选择月份"){TextButton({choose(YearMonth.now().toString())}){Text("本月")}}},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
                 IconButton({year--},enabled=year>1900){Icon(Icons.Outlined.Remove,"上一年")}
@@ -46,7 +64,7 @@ internal fun Months(period:String,range:Boolean=false,sale:Boolean=false,close:(
                 }
             }}
             if(range){
-                Spacer(Modifier.height(6.dp));Strip("自定义区间"){if(sale)TextButton({val today=java.time.LocalDate.now().toString();choose(today+"/"+today)}){Text("今天")}}
+                Spacer(Modifier.height(6.dp));Strip("自定义区间"){if(entry)TextButton({val today=java.time.LocalDate.now().toString();choose(today+"/"+today)}){Text("今天")}}
                 DateButton("开始日期",start){start=it}
                 DateButton("结束日期",end){end=it}
                 if(start>end)Text("结束日期不能早于开始日期")
@@ -81,36 +99,53 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
     val stores=d.pharmacies
     val split=view!=Report.Purchases && d.mode.channels && d.modes.mode(a.toString()).channels &&
         d.modes.none {it.start in a.toString().take(7)..b.toString().take(7) && !it.channels}
+    var shop by rememberSaveable(p?.id){mutableStateOf<String?>(null)}
+    fun shopKey(row:ActivityRow)=row.sale?.pharmacyId?:"legacy:"+row.shop.orEmpty()
+    fun shopName(key:String)=d.names[key]?:key.removePrefix("legacy:").ifBlank {"未指定药店"}
+    val detail=hospital!=null || view==Report.Sales && split && side!=0
+    fun setSide(next:Int){
+        side=if(next==side && dept==null && shop==null)0 else next
+        mode=if(side==2)2 else 0
+        dept=null
+        shop=null
+    }
     val scopeRows=(if(view==Report.Performance)d.performance else d.activity).filter {it.start>=a.toString() && it.end<=b.toString() && (hospital==null || hospital==it.hospital)}
     val rows=scopeRows.filter {
         (when(view){Report.Performance->true;Report.Sales->it.sale!=null;Report.Purchases->it.order!=null}) &&
         (dept==null || it.sale?.department.orEmpty()==dept) &&
+        (!split || shop==null || shopKey(it)==shop) &&
         (!split || side==0 || (side==1)==(it.shop==null))
     }
     fun up(){
         when {
             archive->archive=false
             dept!=null->dept=null
+            shop!=null->{shop=null;mode=2}
+            side!=0->setSide(side)
             view!=report->{view=report;mode=0;side=0}
             hospital!=null->{hospital=null;mode=0;side=0}
             else->back?.invoke()
         }
     }
-    BackHandler(active && (hospital!=null || archive || back!=null)){up()}
+    BackHandler(active && (detail || archive || back!=null)){up()}
     val content:@Composable (Modifier)->Unit={modifier->
-      key(hospital,dept,view,archive){
+      key(hospital,dept,view,archive,side,mode,shop){
         LazyColumn(modifier.fillMaxSize().testTag(if(view==Report.Purchases)"purchaseList" else "volumeList"),contentPadding=if(back==null)mainInsets else PaddingValues(16.dp,4.dp,16.dp,24.dp),verticalArrangement=sectionSpacing){
             if(p==null){item {EmptyProducts(go)};return@LazyColumn}
-            if(hospital!=null || archive)item {TextButton({up()}){Text("返回  /  "+(d.names[hospital]?:"全部终端")+(dept?.let {" · "+(d.names[it]?:"未设科室")}?:""))}}
+            if(detail || archive)item {TextButton({up()}){
+                val crumb=listOfNotNull(d.names[hospital],if(side==1)"医院" else if(side==2)"药店" else null,shop?.let {shopName(it)},dept?.let {d.names[it]?:"未设科室"})
+                Text("返回  /  "+crumb.joinToString(" · ").ifBlank {"全部终端"})
+            }}
             item {Hero(purchase=view==Report.Purchases,summary=true,performance=view==Report.Performance) {
                 Strip("期间"+label){
-                    Text(if(period.length==7)month.cn() else "$a 至 $b",Modifier.clip(paperShape).background(Color.White.copy(if(MaterialTheme.colorScheme.surface==Color.White).65f else .12f))
+                    Text(periodLabel(period),Modifier.clip(paperShape).background(Color.White.copy(if(MaterialTheme.colorScheme.surface==Color.White).65f else .12f))
                         .clickable {choosing=true}.padding(12.dp,7.dp),fontSize=14.sp)
                 }
                 BigNumber(d.qty(rows.sumOf {it.quantity}))
                 Text(p.full,color=hint,fontSize=14.sp)
                 val rule=if(view==Report.Performance && YearMonth.from(a)==YearMonth.from(b))d.modes.mode(month.toString()).resolve(d.rules.policy(p.id,month.toString())) else null
-                if(split && (view!=Report.Performance || rule!=null))Sources(rule,rows)
+                if(split && view==Report.Sales)Sources(null,scopeRows,selected=side,open=::setSide)
+                else if(split && rule!=null)Sources(rule,rows)
                 if(view==Report.Performance && rule==null)Text("跨月业绩按各月生效规则计算",color=hint,fontSize=13.sp)
             }}
             if(period.length!=7)item {Caption("仅统计完整落在所选日期内的区间和整月记录。")}
@@ -122,7 +157,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                 if(orders.isEmpty())item {Caption("暂无进货记录")}
                 items(orders){o->Paper {
                     Strip((if(o.hospital in stores)"药店 · " else "医院 · ")+d.names[o.hospital].orEmpty()){Text(d.qty(o.quantity),fontWeight=FontWeight.Bold)}
-                    Caption((if(o.monthly)o.month+" 整月" else o.date+" 逐笔")+" · "+if(o.counted)"已计入" else "留档")
+                    Caption(periodLabel(o.period)+" · "+if(o.counted)"已计入" else "留档")
                     if(o.note.isNotEmpty())Text(o.note)
                 }}
             } else {
@@ -142,29 +177,58 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                     Strip("终端进货业绩"){Text(d.qty(rows.filter {it.order!=null}.sumOf {it.quantity}))}
                     Caption("已计入终端合计，不分摊给医生。")
                 }}
-                if(hospital!=null && dept==null && view!=Report.Performance){
-                    if(split)item {Segments(listOf("全部","院内","院外"),side){side=it}}
-                    item {Segments(if(split)listOf("按医生","按科室","按药店") else listOf("按医生","按科室"),if(split)mode else mode.coerceAtMost(1)){mode=it}}
+                if(view==Report.Sales && detail && dept==null){
+                    val options=if(split && shop==null)listOf("按客户","按科室","按药店") else listOf("按客户","按科室")
+                    item {Segments(options,mode.coerceAtMost(options.lastIndex)){
+                        mode=it
+                        if(it==2)side=2
+                    }}
                 }
-                val byDept=hospital!=null && mode==1 && dept==null
-                val shops=split && hospital!=null && mode==2
-                val grouped=rows.filter {hospital==null || it.sale!=null}.groupBy {when {
-                    hospital==null->it.hospital
+                val byDept=detail && mode==1 && dept==null
+                val shops=split && detail && mode==2 && shop==null
+                val grouped=rows.filter {!detail || it.sale!=null}.groupBy {when {
+                    !detail->it.hospital
                     byDept->it.sale?.department.orEmpty()
-                    shops->it.sale?.pharmacyId?.let {key->d.names[key]}?:it.shop?.ifBlank {"院外未细分"}?:"院内"
+                    shops->shopKey(it)
                     else->it.sale!!.customer
                 }}
-                item {Text(when {hospital==null->(if(view==Report.Purchases || rows.any {it.hospital in stores})"各终端" else "各医院")+label;byDept->"科室"+label;shops->"渠道"+label;else->"医生"+label},style=MaterialTheme.typography.titleMedium)}
+                item {Text(when {
+                    !detail->(if(view==Report.Purchases || rows.any {it.hospital in stores})"各终端" else "各医院")+label
+                    byDept->"科室"+label
+                    shops->"各药店"+label
+                    else->"客户"+label
+                },style=MaterialTheme.typography.titleMedium)}
                 if(grouped.isEmpty())item {Caption(if(view==Report.Performance && hospital!=null)"本期没有直接计入医生的业绩" else "暂无记录")}
                 items(grouped.toList().sortedByDescending {it.second.sumOf {r->r.quantity}}){(id,list)->
                     val s=list.first().sale
                     val value=d.qty(list.sumOf {it.quantity})
-                    if(shops)Paper {Strip(id){Text(value,fontWeight=FontWeight.Bold)}}
-                    else {
-                        val title=when {hospital==null->d.names[id]?:s?.hospitalName?:"历史医院";byDept->s?.departmentName.orEmpty().ifBlank {"未设科室"};else->d.name(id)}
-                        val sub=when {hospital==null && view!=Report.Sales && id in stores->"药店";hospital==null && (view==Report.Purchases || view==Report.Performance && rows.any {it.hospital in stores})->"医院";hospital==null->"";byDept->"${list.size} 笔";else->s?.departmentName.orEmpty()}
-                        Line(title,sub,value,when {hospital==null && id in stores->Icons.Outlined.LocalPharmacy;hospital==null->Icons.Outlined.Domain;byDept->Icons.Outlined.Groups;else->Icons.Outlined.Person}){
-                            when {hospital==null->hospital=id;byDept->dept=id;else->go("account/"+id)}
+                    val title=when {
+                        !detail->d.names[id]?:s?.hospitalName?:"历史医院"
+                        shops->shopName(id)
+                        byDept->s?.departmentName.orEmpty().ifBlank {"未设科室"}
+                        else->d.name(id)
+                    }
+                    val sub=when {
+                        !detail && view!=Report.Sales && id in stores->"药店"
+                        !detail && (view==Report.Purchases || view==Report.Performance && rows.any {it.hospital in stores})->"医院"
+                        !detail->""
+                        shops->list.mapNotNull {it.sale?.customer}.distinct().size.toString()+" 位客户"
+                        byDept->if(hospital==null && id!="")s?.hospitalName.orEmpty() else "${list.size} 笔"
+                        hospital==null->list.mapNotNull {it.sale?.hospitalName}.distinct().joinToString("、")
+                        else->s?.departmentName.orEmpty()
+                    }
+                    val icon=when {
+                        shops || !detail && id in stores->Icons.Outlined.LocalPharmacy
+                        !detail->Icons.Outlined.Domain
+                        byDept->Icons.Outlined.Groups
+                        else->Icons.Outlined.Person
+                    }
+                    Line(title,sub,value,icon){
+                        when {
+                            !detail->hospital=id
+                            byDept->dept=id
+                            shops->{shop=id;mode=0}
+                            else->go("account/"+id)
                         }
                     }
                 }
@@ -178,7 +242,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
             colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),
             navigationIcon={IconButton({up()}){Icon(Icons.AutoMirrored.Outlined.ArrowBack,"返回")}})}
     ){padding->content(Modifier.padding(padding))}
-    if(choosing)Months(period,true,close={choosing=false}){period=it;choosing=false;side=0;mode=0;dept=null}
+    if(choosing)Months(period,true,close={choosing=false}){period=it;choosing=false;side=0;mode=0;dept=null;shop=null}
 }
 
 private data class Event(val date:String,val time:Long,val kind:Int,val label:String,val change:Long?,val detail:String,val note:String)

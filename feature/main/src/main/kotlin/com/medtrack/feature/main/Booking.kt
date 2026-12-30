@@ -93,13 +93,13 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
     val last=if(monthly)first else YearMonth.parse(end.take(7))
     val months=generateSequence(first){it.plusMonths(1)}.takeWhile {it<=last}.take(121).toList()
     val splitChannels=d.mode.channels && months.all {d.modes.mode(it.toString()).channels}
-    val store=outlet?.takeIf {splitChannels && it.isNotEmpty()}
+    val store=outlet?.takeIf {splitChannels && it.isNotBlank()}
     val parts=if(!sale)emptyList() else months.map {m->
         val from=maxOf(start,m.atDay(1).toString())
         val until=minOf(end,m.atEndOfMonth().toString())
         val count=if(months.size==1)q else runCatching {parseAmount(split[m.toString()].orEmpty())}.getOrNull()?:-1L
         SaleInput(customer,p.id,"_",if(monthly)month else from,monthly,count,note,batch+"-"+m,
-            through=if(monthly || from==until)null else until,requirePrice=true,outlet=if(splitChannels && outlet!=null)d.names[store].orEmpty() else null,pharmacyId=store)
+            through=if(monthly || from==until)null else until,requirePrice=true,outlet=store?.let {d.names[it]},pharmacyId=store)
     }
     fun price(part:SaleInput):Long? {
         val a=if(part.monthly)first.atDay(1).toString() else part.date
@@ -147,7 +147,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
     if(pick){
         BackHandler {pick=false}
         CustomerDirectory(d.people.filter {!move || it.id!=customer},d.directory,true,{pick=false}){
-            if(move)recipient=it else {customer=it;if(outlet!=null)outlet=""}
+            if(move)recipient=it else {customer=it;outlet=null}
             pick=false
         }
         return
@@ -172,17 +172,12 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
             Selector(if(move)"接收医生" else "客户",if(who=="")"" else if(sale)d.name(who) else d.name(who)+" · "+d.info(who),Icons.Outlined.Person){pick=true}
             if(d.people.none {!it.archived})TextButton({go("customer")}){Text("新增客户")}
             if(sale){
-                val period=when {
-                    monthly->first.cn()+" · 整月"
-                    start==end->start
-                    else->start+" 至 "+end
-                }
-                Selector("销售日期",period,Icons.Outlined.DateRange){calendar=true}
+                if(splitChannels)Channel(store,d.doctors[customer]?.hospital,go){outlet=it}
+                Selector("销售日期",periodLabel(if(monthly)month else start+"/"+end),Icons.Outlined.DateRange){calendar=true}
             }else DateButton(if(move)"转账日期" else "结算日期",start){start=it}
         }}
         if(sale){
             item {Paper {
-                if(splitChannels)Channel(outlet,go){outlet=it}
                 Input("销量 "+p.unit,value){value=it}
                 if(months.size>120 || !monthly && end<start)Caption("请检查日期范围")
             }}
@@ -216,7 +211,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
             Text(if(sale)"保存销量" else if(move)"确认转账" else "保存结算")
         }}
     }
-    if(calendar)Months(if(monthly)month else start+"/"+end,range=true,sale=true,close={calendar=false}){period->
+    if(calendar)Months(if(monthly)month else start+"/"+end,range=true,entry=true,close={calendar=false}){period->
         monthly=period.length==7
         if(monthly)month=period else {
             start=period.take(10)

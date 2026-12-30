@@ -46,14 +46,14 @@ fun activityRows(product:String,sales:List<Sale>,orders:List<Purchase>,pharmacie
     for(s in sales)if(s.product==product && !s.voided)add(ActivityRow(s.hospital,s.month,s.shop,s.quantity,
         s.day?:s.month+"-01",s.through?:s.day?:YearMonth.parse(s.month).atEndOfMonth().toString(),sale=s,pharmacy=s.shop!=null))
     for(o in orders)if(o.product==product && o.counted)add(ActivityRow(o.hospital,o.month,o.outlet,o.quantity,
-        o.date,if(o.monthly)YearMonth.parse(o.month).atEndOfMonth().toString() else o.date,order=o,pharmacy=o.hospital in pharmacies))
+        o.date,if(o.monthly)YearMonth.parse(o.month).atEndOfMonth().toString() else o.through?:o.date,order=o,pharmacy=o.hospital in pharmacies))
 }
 fun List<ActivityRow>.performance(product:String,rules:List<PerformanceRule>,modes:List<BusinessMode> = emptyList()):List<ActivityRow> {
     val policies=mutableMapOf<String,PerformanceRule>()
     return filter {it.matches(policies.getOrPut(it.month){modes.mode(it.month).resolve(rules.policy(product,it.month))})}
 }
 
-class ReviewPurchase(val signature:String,val overlap:List<Purchase>,val restore:List<Purchase>):Exception()
+class ReviewPurchase(val row:Purchase,val signature:String,val overlap:List<Purchase>,val restore:List<Purchase>):Exception()
 
 suspend fun SalesRepository.buy(row:Purchase,review:String?=null,useNew:Boolean=true)=db.withTransaction {
     val dao=db.sales()
@@ -62,6 +62,9 @@ suspend fun SalesRepository.buy(row:Purchase,review:String?=null,useNew:Boolean=
     require(terminal!=null && terminal.active && terminal.kind in setOf(Kind.HOSPITAL,Kind.PHARMACY)) {"请选择启用的归属终端"}
     val date=java.time.LocalDate.parse(row.date)
     require(!row.monthly || date.dayOfMonth==1)
+    row.through?.let {end->
+        require(!row.monthly && java.time.LocalDate.parse(end)>=date && end.take(7)==row.month) {"请按月分配进货量"}
+    }
     require(row.quantity in 1000L..1000000000000L && row.quantity%1000L==0L) {"请输入有效的正整数进货量"}
     val modes=modes.first()
     val current=modes.mode()
@@ -78,13 +81,21 @@ suspend fun SalesRepository.buy(row:Purchase,review:String?=null,useNew:Boolean=
         old.restorable && !old.counted && !old.monthly && overlap.any {total->
             total.unified || total.outlet==old.outlet || total.outlet=="" && old.outlet!=null
         }}
-    val duplicate=!row.monthly && (active+restore).any {!it.monthly && it.date==row.date &&
+    val duplicate=!row.monthly && (active+restore).any {!it.monthly && it.date==row.date && it.through==row.through &&
         it.quantity==row.quantity}
-    val signature=all.sortedBy {it.id}.joinToString {it.id+it.counted}
-    if((overlap.isNotEmpty() || duplicate) && review!=signature)throw ReviewPurchase(signature,overlap,restore)
+    val signature=row.id+"|"+row.date+"|"+row.through+"|"+row.quantity+"|"+row.monthly+"|"+all.sortedBy {it.id}.joinToString {it.id+it.counted}
+    if((overlap.isNotEmpty() || duplicate) && review!=signature)throw ReviewPurchase(row,signature,overlap,restore)
     if(useNew){
         overlap.forEach {dao.save(it.copy(counted=false))}
         restore.forEach {dao.save(it.copy(counted=true))}
     }
     dao.save(row.copy(unified=true,counted=useNew,restorable=useNew))
+}
+
+suspend fun SalesRepository.buyRange(rows:List<Purchase>,decisions:Map<String,Pair<String,Boolean>>)=db.withTransaction {
+    require(rows.isNotEmpty() && rows.distinctBy {it.month}.size==rows.size) {"请按月分配进货量"}
+    for(row in rows){
+        val decision=decisions[row.id]
+        buy(row,decision?.first,decision?.second?:true)
+    }
 }

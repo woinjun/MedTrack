@@ -35,8 +35,8 @@ internal fun PerformanceRule.label(channels:Boolean=true):String {
     ).joinToString(" ＋ ")
     return listOfNotNull(
         "进货".takeIf {inside==0 || outside==0},
-        "院内纯销".takeIf {inside==1},
-        "院外纯销".takeIf {outside==1}
+        "医院纯销".takeIf {inside==1},
+        "药店纯销".takeIf {outside==1}
     ).joinToString(" ＋ ")+"（旧规则）"
 }
 
@@ -64,7 +64,7 @@ private fun SourceRow(pharmacy:Boolean,selected:Int,choose:(Int)->Unit){
 }
 
 @Composable
-internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>,compact:Boolean=false){
+internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>,compact:Boolean=false,selected:Int=0,open:((Int)->Unit)?=null){
     val d=LocalDesk.current
     if(!d.mode.channels)return
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
@@ -74,18 +74,25 @@ internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>,compact:Boolea
                 if(rule.outside!=2)add(sourceLabel(true,rule.outside) to rows.filter {it.pharmacy})
             }else{
             if(rule?.inside==0 || rule?.outside==0)add("进货" to rows.filter {it.order!=null})
-            if(rule==null || rule.inside==1)add("院内纯销" to rows.filter {it.sale!=null && it.shop==null})
-            if(rule==null || rule.outside==1)add("院外纯销" to rows.filter {it.sale!=null && it.shop!=null})
+            if(rule==null || rule.inside==1)add("医院纯销" to rows.filter {it.sale!=null && it.shop==null})
+            if(rule==null || rule.outside==1)add("药店纯销" to rows.filter {it.sale!=null && it.shop!=null})
         }
         }
-        parts.forEach { (label,items)->
+        parts.forEachIndexed { index,(label,items)->
             val qty=d.qty(items.sumOf {it.quantity})
-            val cell=Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(LocalContentColor.current.copy(.045f)).padding(8.dp,5.dp)
+            val chosen=selected==index+1
+            val cell=Modifier.weight(1f).clip(MaterialTheme.shapes.small)
+                .background(if(chosen)MaterialTheme.colorScheme.primary.copy(.13f) else LocalContentColor.current.copy(.045f))
+                .then(if(open!=null)Modifier.clickable {open(index+1)} else Modifier)
+                .padding(8.dp,5.dp)
             if(compact)Row(cell,verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                 Text(label,Modifier.weight(1f),color=hint,fontSize=12.sp)
                 Text(qty,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
             }else Column(cell){
-                Text(label,color=hint,fontSize=13.sp)
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text(label,color=if(chosen)MaterialTheme.colorScheme.primary else hint,fontSize=13.sp,modifier=Modifier.weight(1f))
+                    if(open!=null)Icon(if(chosen)Icons.Outlined.Check else Icons.Outlined.ChevronRight,null,Modifier.size(16.dp),tint=hint)
+                }
                 Text(qty,fontWeight=FontWeight.SemiBold)
             }
         }
@@ -159,10 +166,8 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
         Page("进货录入",back){item {if(p==null)EmptyProducts(go) else Caption("请在看板选择启用的产品")}}
         return
     }
-    var monthly by rememberSaveable {mutableStateOf(false)}
+    var period by rememberSaveable {mutableStateOf(LocalDate.now().toString())}
     var hospital by rememberSaveable {mutableStateOf("")}
-    var date by rememberSaveable {mutableStateOf(LocalDate.now().toString())}
-    var month by rememberSaveable {mutableStateOf(date.take(7))}
     var calendar by remember {mutableStateOf(false)}
     var pick by remember {mutableStateOf(false)}
     var quantity by rememberSaveable {mutableStateOf("")}
@@ -172,56 +177,75 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
     var review by remember {mutableStateOf<ReviewPurchase?>(null)}
     val scope=rememberCoroutineScope()
     val id=rememberSaveable {newId()}
-    val allowPharmacy=d.mode.channels && d.modes.mode(if(monthly)month else date.take(7)).channels
+    val monthly=period.length==7
+    val start=if(monthly)period+"-01" else period.take(10)
+    val end=if(monthly)YearMonth.parse(period).atEndOfMonth().toString() else period.takeLast(10)
+    val months=remember(period){
+        generateSequence(YearMonth.parse(start.take(7))){it.plusMonths(1)}
+            .takeWhile {it.toString()<=end.take(7)}.take(121).toList()
+    }
+    val amounts=remember(period){mutableStateMapOf<String,String>()}
+    val decisions=remember {mutableMapOf<String,Pair<String,Boolean>>()}
+    val allowPharmacy=d.mode.channels && months.all {d.modes.mode(it.toString()).channels}
     val terminal=d.directory.find {it.id==hospital && it.active && (it.kind==Kind.HOSPITAL || allowPharmacy && it.kind==Kind.PHARMACY)}
+    val ctx=androidx.compose.ui.platform.LocalContext.current
     fun submit(check:ReviewPurchase?=null,use:Boolean=true){
         if(busy)return
+        if(check==null)decisions.clear() else decisions[check.row.id]=check.signature to use
         busy=true
         review=null
         scope.launch(Dispatchers.Main.immediate){
             try {
                 require(terminal!=null) {"请选择归属终端"}
-                repo.buy(Purchase(id,p.id,hospital,if(monthly)month+"-01" else date,monthly,parseAmount(quantity),note=note),check?.signature,use)
+                require(months.size in 1..120) {"单次最多 120 个月"}
+                val total=parseAmount(quantity)
+                require(total>0 && total%1000==0L) {"请输入有效的正整数进货量"}
+                val parts=months.map {m->
+                    val from=maxOf(start,m.atDay(1).toString())
+                    val until=minOf(end,m.atEndOfMonth().toString())
+                    val qty=if(months.size==1)total else parseAmount(amounts[m.toString()].orEmpty())
+                    Purchase(id+"-"+m,p.id,hospital,from,monthly,qty,note=note,through=until.takeIf {!monthly && it>from})
+                }
+                require(parts.sumOf {it.quantity.toBigDecimal()}==total.toBigDecimal()) {"各月分配之和必须等于总进货量"}
+                repo.buyRange(parts.filter {it.quantity>0},decisions)
+                Diagnostics.record(ctx,"purchase.saved parts="+parts.size)
                 back()
             } catch(e:ReviewPurchase){review=e}
             catch(e:CancellationException){throw e}
-            catch(e:IllegalArgumentException){error=e.message.orEmpty()}
-            catch(_:Exception){error="未保存，请检查录入内容"}
+            catch(e:IllegalArgumentException){Diagnostics.record(ctx,"purchase.validation",e);error=e.message.orEmpty()}
+            catch(e:Exception){Diagnostics.record(ctx,"purchase.failed",e);error="未保存，请检查录入内容"}
             finally {busy=false}
         }
     }
     Page("进货录入",back){
-        item {Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            ActionTile("逐笔进货",Icons.Outlined.Inventory2,!monthly){monthly=false}
-            ActionTile("整月进货",Icons.Outlined.CalendarMonth,monthly){monthly=true}
-        }}
         item {Paper {
-            Text(p.full,style=MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                BadgeIcon(p.symbol);Text(p.full,fontWeight=FontWeight.Bold)
+            }
+            HorizontalDivider()
             Selector("归属终端",terminal?.name.orEmpty(),terminal?.kind?.terminalIcon?:Icons.Outlined.Storefront){pick=true}
+            Selector("进货日期",periodLabel(period),Icons.Outlined.DateRange){calendar=true}
         }}
-        item {Paper {
-            if(monthly)Selector("进货月份",YearMonth.parse(month).cn(),Icons.Outlined.DateRange){calendar=true}
-            else DateButton("进货日期",date){date=it}
-            Input("进货量 "+p.unit,quantity){quantity=it}
-            Input("备注",note){note=it}
-        }}
+        item {Paper {Input("进货量 "+p.unit,quantity){quantity=it}}}
+        if(months.size in 2..120)items(months){m->Input(m.cn()+"进货量",amounts[m.toString()].orEmpty()){amounts[m.toString()]=it}}
+        item {Input("备注",note){note=it}}
         item {Button({submit()},Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=!busy){Text("保存进货")}}
     }
-    if(calendar)Months(month,close={calendar=false}){month=it;calendar=false}
+    if(calendar)Months(period,range=true,entry=true,close={calendar=false}){period=it;calendar=false}
     if(pick)TerminalPicker(false,allowPharmacy,hospital,{pick=false},{kind->
         pick=false
         go(if(kind==Kind.PHARMACY)"pharmacies" else "terminals")
     }){hospital=it;pick=false}
     review?.let {check->
         Sheet("核对进货",{review=null}){
-            Caption((if(monthly)month else date)+" · 本次 "+quantity+" "+p.unit)
-            if(check.overlap.isEmpty())Text("同日已有相同数量，请确认这是一笔新的进货。")
+            Caption(periodLabel(check.row.period)+" · 本次 "+amount(check.row.quantity)+" "+p.unit)
+            if(check.overlap.isEmpty())Text("同一时段已有相同数量，请确认这是一笔新的进货。")
             else {
                 Text("已有重叠记录 · "+d.qty(check.overlap.sumOf {it.quantity}),fontWeight=FontWeight.Bold)
                 LazyColumn(Modifier.heightIn(max=190.dp)){
-                    items(check.overlap){o->Caption((if(o.monthly)o.month else o.date)+"  "+d.qty(o.quantity))}
+                    items(check.overlap){o->Caption(periodLabel(o.period)+"  "+d.qty(o.quantity))}
                 }
-                if(check.restore.isNotEmpty())Caption("改用逐笔后将恢复 "+check.restore.size+" 笔明细，合计 "+d.qty(check.restore.sumOf {it.quantity}))
+                if(check.restore.isNotEmpty())Caption("采用本次后将恢复 "+check.restore.size+" 笔明细，合计 "+d.qty(check.restore.sumOf {it.quantity}))
                 OutlinedButton({submit(check,false)},Modifier.fillMaxWidth()){Text("沿用原记录，本次仅留档")}
             }
             Button({submit(check)},Modifier.fillMaxWidth()){Text(if(check.overlap.isEmpty())"确认追加本笔" else "采用本次，重叠记录留档")}

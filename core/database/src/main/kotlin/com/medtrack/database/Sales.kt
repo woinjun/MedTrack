@@ -57,7 +57,7 @@ data class Purchase(@PrimaryKey val id:String=newId(),val product:String,val hos
     val date:String,val monthly:Boolean,val quantity:Long,val outlet:String?=null,val note:String="",
     val counted:Boolean=true,val created:Long=System.currentTimeMillis(),
     @ColumnInfo(defaultValue="1") val restorable:Boolean=true,
-    @ColumnInfo(defaultValue="0") val unified:Boolean=false)
+    @ColumnInfo(defaultValue="0") val unified:Boolean=false,val through:String?=null)
 
 @Entity
 data class BusinessMode(@PrimaryKey val start:String,val channels:Boolean=true,val purchases:Boolean=true)

@@ -49,7 +49,7 @@ interface ContactDao {
     @Query("SELECT * FROM FieldValue WHERE customerId=:id") suspend fun storedValues(id:String):List<FieldValue>
     @Query("SELECT * FROM Affiliation WHERE customerId=:id ORDER BY since DESC") fun history(id:String):Flow<List<Affiliation>>
     @Query("SELECT * FROM DirectoryItem WHERE id=:id") suspend fun item(id:String):DirectoryItem?
-    @Query("SELECT * FROM DirectoryItem WHERE kind=:kind AND parent='' AND name=:name LIMIT 1") suspend fun byName(kind:Kind,name:String):DirectoryItem?
+    @Query("SELECT * FROM DirectoryItem WHERE kind=:kind AND name=:name LIMIT 1") suspend fun byName(kind:Kind,name:String):DirectoryItem?
     @Query("SELECT * FROM FieldDefinition ORDER BY position,name") suspend fun fields():List<FieldDefinition>
     @Query("SELECT COUNT(*) FROM FieldValue WHERE fieldId=:id") suspend fun uses(id:String):Int
     @Query("SELECT COUNT(*) FROM Customer WHERE id!=:id AND (name=:name OR (:phone!='' AND phone=:phone))")

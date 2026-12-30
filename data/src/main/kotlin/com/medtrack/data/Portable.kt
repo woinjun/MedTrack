@@ -76,7 +76,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         val buf=Bounded()
         try {
             val out=DataOutputStream(buf)
-            out.writeInt(12);out.writeLong(System.currentTimeMillis())
+            out.writeInt(13);out.writeLong(System.currentTimeMillis())
             val secrets=db.contacts().fields().filter {it.type==FieldType.SECRET}.map {it.id}.toSet()
             for(table in tables) {
                 val names=fields(table)
@@ -121,7 +121,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
     }
     suspend fun create(password:String)=db.withTransaction {snapshot(password)}
     private fun loadRows(src:DataInputStream,table:String,write:Boolean,version:Int) :Int {
-        val names=fields(table).filterNot {version<12 && table=="PerformanceRule" && it=="paired" || version<11 && table=="Sale" && it=="pharmacyId" || version<10 && table=="Purchase" && it=="unified" || version<9 && table=="Purchase" && it=="restorable" || version<8 && table=="Sale" && it=="outlet" || version<7 && (table=="Product" && it=="glyph" || table=="Sale" && it in listOf("through","lockedPrice"))}
+        val names=fields(table).filterNot {version<13 && table=="Purchase" && it=="through" || version<12 && table=="PerformanceRule" && it=="paired" || version<11 && table=="Sale" && it=="pharmacyId" || version<10 && table=="Purchase" && it=="unified" || version<9 && table=="Purchase" && it=="restorable" || version<8 && table=="Sale" && it=="outlet" || version<7 && (table=="Product" && it=="glyph" || table=="Sale" && it in listOf("through","lockedPrice"))}
         require(src.text()==table && src.text()==names.joinToString()) {"备份数据结构不匹配"}
         val count=src.readInt()
         require(count in 0..1000000)
@@ -146,7 +146,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
     private suspend fun unpack(bytes:ByteArray,files:MutableList<File>?):String {
         val src=DataInputStream(bytes.inputStream())
         val version=src.readInt()
-        require(version in 5..12) {"不支持的备份版本"}
+        require(version in 5..13) {"不支持的备份版本"}
         val time=Instant.ofEpochMilli(src.readLong()).atZone(ZoneId.systemDefault()).toLocalDateTime().withNano(0)
         if(files!=null) tables.reversed().forEach {sql.execSQL("DELETE FROM `$it`")}
         val counts=tables.dropLast(when(version){5->6;6->4;7->3;8->1;else->0}).associateWith {loadRows(src,it,files!=null,version)}
@@ -182,6 +182,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         return "$time\n进货 ${counts["Purchase"]?:0} 笔 · 考核规则 ${counts["PerformanceRule"]?:0} 条\n结算及转账 ${counts["BookEntry"]?:0} 笔\n客户 ${counts["Customer"]} · 产品 ${counts["Product"]} · 销量行 ${counts["Sale"]}\n单据 ${counts["Voucher"]} · 抵扣 ${counts["Allocation"]} · 凭证 $n"
     }
     private suspend fun verify() {
+        sql.query("SELECT 1 FROM DirectoryItem d LEFT JOIN DirectoryItem h ON h.id=d.parent WHERE d.kind='PHARMACY' AND d.parent!='' AND (h.id IS NULL OR h.kind!='HOSPITAL') LIMIT 1").use {require(!it.moveToFirst()) {"药店关联医院不存在"}}
         sql.query("SELECT 1 FROM Purchase p JOIN DirectoryItem d ON d.id=p.hospital WHERE d.kind NOT IN ('HOSPITAL','PHARMACY') LIMIT 1").use {require(!it.moveToFirst()) {"进货终端类型错误"}}
         sql.query("SELECT 1 FROM Sale s LEFT JOIN DirectoryItem d ON d.id=s.pharmacyId WHERE s.pharmacyId IS NOT NULL AND (d.id IS NULL OR d.kind!='PHARMACY' OR s.outlet IS NULL OR s.outlet='') LIMIT 1").use {require(!it.moveToFirst()) {"纯销药店关联错误"}}
         sql.query("SELECT start,channels,purchases FROM BusinessMode").use {c->while(c.moveToNext()){
@@ -193,8 +194,12 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
             require(c.getInt(1) in 0..2 && c.getInt(2) in 0..2 && c.getInt(1)+c.getInt(2)<4)
             require(c.getInt(3)==0 || c.getInt(3)==1 && c.getInt(1)<2 && c.getInt(2)<2)
         }}
-        sql.query("SELECT date,monthly,quantity,counted,unified,outlet FROM Purchase").use {c->while(c.moveToNext()){
+        sql.query("SELECT date,monthly,quantity,counted,unified,outlet,through FROM Purchase").use {c->while(c.moveToNext()){
             val date=LocalDate.parse(c.getString(0))
+            if(!c.isNull(6)){
+                val end=LocalDate.parse(c.getString(6))
+                require(c.getInt(1)==0 && end>=date && date.toString().take(7)==end.toString().take(7))
+            }
             require(c.getInt(1) in 0..1 && (c.getInt(1)==0 || date.dayOfMonth==1) &&
                 c.getLong(2)>0 && c.getLong(2)%1000==0L && c.getInt(3) in 0..1 &&
                 c.getInt(4) in 0..1 && (c.getInt(4)==0 || c.isNull(5)))

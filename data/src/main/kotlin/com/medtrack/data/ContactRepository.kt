@@ -131,12 +131,16 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
         require(item.name.isNotBlank()) { "请填写名称" }
         if(item.kind==Kind.DEPARTMENT) require(dao.item(item.parent)?.kind==Kind.HOSPITAL) { "请选择所属医院" }
         if(item.kind==Kind.HOSPITAL || item.kind==Kind.PHARMACY){
-            require(item.parent.isEmpty()) {"终端不能隶属其他终端"}
+            if(item.kind==Kind.HOSPITAL)require(item.parent.isEmpty()) {"医院不能隶属其他终端"}
+            else if(item.active || item.parent.isNotEmpty()){
+                val hospital=dao.item(item.parent)
+                require(hospital?.kind==Kind.HOSPITAL && (hospital.active || !item.active)) {"请选择关联医院"}
+            }
             val conflict=dao.byName(item.kind,item.name.trim())
             require(conflict==null || conflict.id==item.id) {if(conflict?.active==false)"同名终端已停用，请恢复使用" else "已有同名终端"}
         }
         val old=dao.item(item.id)
-        require(old==null || old.kind==item.kind && old.parent==item.parent) { "不能更换字典归属" }
+        require(old==null || old.kind==item.kind && (item.kind==Kind.PHARMACY || old.parent==item.parent)) { "不能更换字典归属" }
         dao.save(item.copy(name=item.name.trim()))
     }
     suspend fun field(f:FieldDefinition)=db.withTransaction {

@@ -61,8 +61,8 @@ class Exchange @Inject constructor(val db:MedTrackDatabase) {
             }
             "进货"->sales.purchases.first().filter {inside(it.date)}.forEach {o->
                 val p=products[o.product]
-                add(if(o.monthly)o.month else o.date,if(directory[o.hospital]?.kind==Kind.PHARMACY)"药店" else "医院",dir[o.hospital],p?.name,p?.spec,p?.unit,
-                    if(o.monthly)"整月" else "逐笔",
+                add(if(o.monthly)o.month else o.date+o.through?.let {" 至 "+it}.orEmpty(),if(directory[o.hospital]?.kind==Kind.PHARMACY)"药店" else "医院",dir[o.hospital],p?.name,p?.spec,p?.unit,
+                    if(o.monthly)"整月" else if(o.through!=null)"区间" else "单日",
                     amount(o.quantity),if(o.counted)"已计入" else "留档",o.note)
             }
             "销量"->sales.lines.first().filter {inside(it.sale.month)}.forEach {l->
