@@ -17,22 +17,22 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 
-internal val lake=Color(0xFF007479)
-internal val seafoam=Color(0xFF91F2D5)
-internal val hint=Color(0xFFD7FBF5)
-internal val paperShape=RoundedCornerShape(18.dp)
+internal val lake=Color(0xFF086BE4)
+internal val seafoam=Color(0xFF87EDFF)
+internal val hint=Color(0xFFE1EEFF)
+internal val paperShape=RoundedCornerShape(16.dp)
 
 @Composable
 internal fun Segments(labels:List<String>,selected:Int,enabled:Boolean=true,choose:(Int)->Unit) {
     val colors=MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().background(colors.surface,RoundedCornerShape(14.dp)).padding(4.dp)) {
+    Row(Modifier.fillMaxWidth().background(colors.surfaceVariant,RoundedCornerShape(12.dp)).padding(3.dp)) {
         labels.forEachIndexed {i,label->
             val active=selected==i
-            Box(Modifier.weight(1f).clip(RoundedCornerShape(11.dp))
-                .background(if(active)colors.primaryContainer else Color.Transparent)
+            Box(Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                .background(if(active)colors.surface else Color.Transparent)
                 .selectable(active,enabled,Role.RadioButton){choose(i)}
-                .heightIn(min=44.dp).padding(3.dp),contentAlignment=Alignment.Center) {
-                Text(label,color=if(active)colors.primary else colors.onSurfaceVariant,fontSize=14.sp,
+                .heightIn(min=40.dp).padding(3.dp),contentAlignment=Alignment.Center) {
+                Text(label,color=if(active)colors.onSurface else colors.onSurfaceVariant,fontSize=14.sp,
                     fontWeight=if(active)FontWeight.Bold else FontWeight.Normal,textAlign=TextAlign.Center)
             }
         }
