@@ -8,12 +8,13 @@ import java.security.*
 import javax.crypto.*
 import javax.crypto.spec.*
 import java.time.*
+import kotlinx.coroutines.flow.first
 
 private const val LIMIT=32*1024*1024
 private val magic="MEDTRACK-5-01".toByteArray()
 private val tables=listOf("app_settings","dashboard_widgets","DirectoryItem","Customer","Affiliation",
     "FieldDefinition","FieldValue","Product","SalesOption","SalesConfig","Sale","SourceChoice",
-    "Voucher","Allocation","FinanceOption","Appearance","MonthlyGoal","ProductRate","BookEntry","Purchase","PerformanceRule")
+    "Voucher","Allocation","FinanceOption","Appearance","MonthlyGoal","ProductRate","BookEntry","Purchase","PerformanceRule","BusinessMode")
 internal fun randomBytes(n:Int)=ByteArray(n).also {SecureRandom().nextBytes(it)}
 internal fun derive(password:String,salt:ByteArray):ByteArray {
     val spec=PBEKeySpec(password.toCharArray(),salt,600000,256)
@@ -75,7 +76,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         val buf=Bounded()
         try {
             val out=DataOutputStream(buf)
-            out.writeInt(8);out.writeLong(System.currentTimeMillis())
+            out.writeInt(9);out.writeLong(System.currentTimeMillis())
             val secrets=db.contacts().fields().filter {it.type==FieldType.SECRET}.map {it.id}.toSet()
             for(table in tables) {
                 val names=fields(table)
@@ -120,7 +121,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
     }
     suspend fun create(password:String)=db.withTransaction {snapshot(password)}
     private fun loadRows(src:DataInputStream,table:String,write:Boolean,version:Int) :Int {
-        val names=fields(table).filterNot {version<8 && table=="Sale" && it=="outlet" || version<7 && (table=="Product" && it=="glyph" || table=="Sale" && it in listOf("through","lockedPrice"))}
+        val names=fields(table).filterNot {version<9 && table=="Purchase" && it=="restorable" || version<8 && table=="Sale" && it=="outlet" || version<7 && (table=="Product" && it=="glyph" || table=="Sale" && it in listOf("through","lockedPrice"))}
         require(src.text()==table && src.text()==names.joinToString()) {"备份数据结构不匹配"}
         val count=src.readInt()
         require(count in 0..1000000)
@@ -145,10 +146,10 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
     private suspend fun unpack(bytes:ByteArray,files:MutableList<File>?):String {
         val src=DataInputStream(bytes.inputStream())
         val version=src.readInt()
-        require(version in 5..8) {"不支持的备份版本"}
+        require(version in 5..9) {"不支持的备份版本"}
         val time=Instant.ofEpochMilli(src.readLong()).atZone(ZoneId.systemDefault()).toLocalDateTime().withNano(0)
         if(files!=null) tables.reversed().forEach {sql.execSQL("DELETE FROM `$it`")}
-        val counts=tables.dropLast(when(version){5->5;6->3;7->2;else->0}).associateWith {loadRows(src,it,files!=null,version)}
+        val counts=tables.dropLast(when(version){5->6;6->4;7->3;8->1;else->0}).associateWith {loadRows(src,it,files!=null,version)}
         val n=src.readInt()
         require(n in 0..counts.getValue("Voucher"))
         val vouchers=if(files!=null) db.finance().documents().filter {it.receipt!=""}.associateBy {it.id}.toMutableMap() else null
@@ -179,6 +180,10 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         return "$time\n进货 ${counts["Purchase"]?:0} 笔 · 考核规则 ${counts["PerformanceRule"]?:0} 条\n结算及转账 ${counts["BookEntry"]?:0} 笔\n客户 ${counts["Customer"]} · 产品 ${counts["Product"]} · 销量行 ${counts["Sale"]}\n单据 ${counts["Voucher"]} · 抵扣 ${counts["Allocation"]} · 凭证 $n"
     }
     private suspend fun verify() {
+        sql.query("SELECT start,channels,purchases FROM BusinessMode").use {c->while(c.moveToNext()){
+            YearMonth.parse(c.getString(0))
+            require(c.getInt(1) in 0..1 && c.getInt(2) in 0..1)
+        }}
         sql.query("SELECT start,inside,outside FROM PerformanceRule").use {c->while(c.moveToNext()){
             YearMonth.parse(c.getString(0))
             require(c.getInt(1) in 0..2 && c.getInt(2) in 0..2 && c.getInt(1)+c.getInt(2)<4)
@@ -242,11 +247,32 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
     suspend fun audit()=db.withTransaction {
         verify()
         sql.query("PRAGMA quick_check").use {require(it.moveToFirst() && it.getString(0)=="ok")}
+        val dao=db.sales()
+        val sales=dao.lines().first().filter {it.counted}.map {it.sale}
+        val rates=dao.rates().first()
+        val entries=dao.entries().first()
+        val missing=sales.count {it.earned(rates)==null}
+        val active=dao.purchases().first().filter {it.counted}
+        val overlap=active.groupBy {Triple(it.product,it.hospital,it.month)}.values.count {group->
+            group.any {o->o.monthly && group.any {other->other.id!=o.id &&
+                (o.outlet==other.outlet || o.outlet=="" && other.outlet!=null || other.outlet=="" && o.outlet!=null)}}
+        }
+        val saleGroups=sales.groupBy {it.product}
+        val bookGroups=entries.groupBy {it.product}
+        for(product in saleGroups.keys+bookGroups.keys){
+            val rows=saleGroups[product].orEmpty()
+            val bills=bookGroups[product].orEmpty()
+            val balances=positions(product,rows,rates,bills).values
+            val due=rows.sumOf {(it.earned(rates)?:0L).toBigInteger()}
+            val paid=bills.filter {it.recipient==null}.sumOf {it.cents.toBigInteger()}
+            require(balances.sumOf {it.moved.toBigInteger()}.signum()==0 &&
+                balances.sumOf {it.left.toBigInteger()}==due-paid) {"结算或转账余额不一致"}
+        }
         val receipts=db.finance().documents().filter {it.receipt!=""}
         receipts.forEach {it.verifyProof(File(dir,it.receipt))}
         sql.query("SELECT customerId,fieldId,value FROM FieldValue JOIN FieldDefinition ON fieldId=id WHERE type='SECRET'").use {c->
             while(c.moveToNext()) Secrets.decrypt(c.getString(2),c.getString(0)+":"+c.getString(1))
-            "数据库、外键、金额及日期检查通过。已核验 ${receipts.size} 份凭证和 ${c.count} 个敏感值。"
+            "已核对 ${sales.size} 条有效销量和 ${entries.size} 笔账款。缺少结算价 $missing 条，来源重叠 $overlap 组。\n数据库、外键、金额及日期检查通过。已核验 ${receipts.size} 份凭证和 ${c.count} 个敏感值。"
         }
     }
     suspend fun preview(input:InputStream,password:String):String {

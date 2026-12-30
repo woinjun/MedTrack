@@ -48,6 +48,19 @@ internal object Secrets {
 
 class DuplicateContact:Exception()
 
+data class ContactBatch(val rows:List<List<String>>,val skipped:List<String>,val sameNames:Int)
+private fun splitContact(line:String):List<String> {
+    val clean=line.trim(' ', '　', '\uFEFF').replace("\u200B","")
+    val cells=when {
+        '\t' in clean->clean.split('\t',limit=6)
+        ',' in clean || '，' in clean->clean.split(',', '，',limit=6)
+        else->clean.split(Regex("[\\s　]+"),limit=6)
+    }
+    return List(6){cells.getOrNull(it).orEmpty().trim().trim('"').trim()}.toMutableList().apply {
+        this[4]=this[4].removePrefix("'").replace(Regex("[\\s　-]"),"")
+    }
+}
+
 @Singleton
 class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
     private val dao=db.contacts()
@@ -57,6 +70,62 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
     fun history(id:String)=dao.history(id)
     fun values(id:String)=dao.values(id)
     suspend fun reveal(row:FieldValue)=kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Secrets.decrypt(row) }
+
+    // Preview and commit use the same snapshot rules. An intervening change requires a new preview.
+    suspend fun batch(raw:String,approved:ContactBatch?=null):ContactBatch=db.withTransaction {
+        val lines=raw.lineSequence().withIndex().filter {it.value.isNotBlank()}.take(5002).toList()
+        require(lines.size in 1..5001) {"请输入 1 至 5000 行客户资料"}
+        val dir=directory.first().associateBy {it.id}
+        val existing=people.first()
+        val names=existing.mapTo(hashSetOf()){it.name}
+        val keys=existing.mapTo(hashSetOf()){Triple(it.name,dir[it.hospital]?.name,dir[it.department]?.name.orEmpty())}
+        val phones=existing.map {it.phone}.filter {it.isNotBlank()}.toHashSet()
+        val rows=mutableListOf<List<String>>()
+        val skipped=mutableListOf<String>()
+        var sameNames=0
+        var header=false
+        for((i,line) in lines){
+            val row=splitContact(line)
+            val (name,hospital,department)=row
+            if(i==lines.first().index && name in listOf("姓名","客户姓名","医生姓名") && hospital in listOf("医院","医院名称","所属医院")){
+                header=true
+                continue
+            }
+            val number=row[4]
+            val key=Triple(name,hospital,department)
+            val why=when {
+                name.isBlank() || hospital.isBlank()->"缺姓名或医院，请用逗号、空格或制表符分列"
+                number.isNotEmpty() && !phone(number)->"手机号格式有误"
+                number in phones->"手机号已存在"
+                key in keys->"同医院、同科室已有同名客户"
+                else->null
+            }
+            if(why!=null){skipped.add("第 ${i+1} 行  $name · $why");continue}
+            if(!names.add(name))sameNames++
+            keys.add(key)
+            if(number.isNotBlank())phones.add(number)
+            rows.add(row)
+        }
+        require(lines.size-(if(header)1 else 0) in 1..5000) {"请在表头下填写 1 至 5000 位客户"}
+        val result=ContactBatch(rows,skipped,sameNames)
+        if(approved!=null){
+            require(result==approved) {"名单或档案已变化，请重新预览"}
+            val dictionary=dir.values.associateBy {Triple(it.kind,it.parent,it.name)}.toMutableMap()
+            suspend fun resolve(kind:Kind,name:String,parent:String=""):String? {
+                if(name.isBlank())return null
+                val k=Triple(kind,parent,name)
+                val item=dictionary[k]?:DirectoryItem(kind=kind,parent=parent,name=name).also {saveItem(it);dictionary[k]=it}
+                require(item.active) {"「$name」已停用"}
+                return item.id
+            }
+            for(row in rows){
+                val h=requireNotNull(resolve(Kind.HOSPITAL,row[1]))
+                save(Customer(name=row[0],hospital=h,department=resolve(Kind.DEPARTMENT,row[2],h),
+                    title=resolve(Kind.TITLE,row[3]),phone=row[4],note=row[5]),emptyMap(),true)
+            }
+        }
+        result
+    }
 
     suspend fun saveItem(item:DirectoryItem)=db.withTransaction {
         require(item.name.isNotBlank()) { "请填写名称" }

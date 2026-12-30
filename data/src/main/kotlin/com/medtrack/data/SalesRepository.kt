@@ -57,6 +57,7 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
     val products=dao.products()
     val purchases=dao.purchases()
     val rules=dao.rules()
+    val modes=dao.modes()
     val options=dao.options().map(::merge)
     val config=dao.config().map { it?:SalesConfig() }
     val lines=dao.lines()
