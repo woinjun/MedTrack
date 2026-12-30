@@ -18,8 +18,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 
 internal val lake=Color(0xFF086BE4)
-internal val seafoam=Color(0xFF87EDFF)
-internal val hint=Color(0xFFE1EEFF)
+internal val hint:Color @Composable get()=LocalContentColor.current.copy(alpha=.85f)
 internal val paperShape=RoundedCornerShape(16.dp)
 
 @Composable
@@ -43,9 +42,9 @@ internal fun Segments(labels:List<String>,selected:Int,enabled:Boolean=true,choo
 internal fun Rail(fraction:Float,bright:Boolean=false) {
     val colors=MaterialTheme.colorScheme
     Box(Modifier.fillMaxWidth().height(if(bright)7.dp else 5.dp).clip(RoundedCornerShape(10.dp))
-        .background(if(bright)Color.White.copy(alpha=.22f) else colors.primaryContainer)) {
+        .background(if(bright)LocalContentColor.current.copy(alpha=.12f) else colors.primaryContainer)) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f,1f)).fillMaxHeight()
-            .background(if(bright)seafoam else colors.primary,RoundedCornerShape(10.dp)))
+            .background(colors.primary,RoundedCornerShape(10.dp)))
     }
 }
 

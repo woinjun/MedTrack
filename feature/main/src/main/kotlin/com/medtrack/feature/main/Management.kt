@@ -39,7 +39,8 @@ internal fun BatchContacts(contacts:ContactRepository,back:()->Unit) {
             finally {busy=false}
         }
     }
-    Page("批量新增客户",back) {
+    Page("新增客户",back) {
+        item {Segments(listOf("单个新增","批量新增"),1){if(it==0)back()}}
         item {Paper {
             Text("粘贴名单",style=MaterialTheme.typography.titleMedium)
             Caption("每行一人，姓名和医院必填。可用逗号、制表符或空格分隔。")

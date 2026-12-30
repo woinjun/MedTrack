@@ -65,7 +65,7 @@ internal fun Line(title:String,subtitle:String,value:String,icon:ImageVector,act
     }
 }
 @Composable
-internal fun BigNumber(value:String){Text(value,fontWeight=FontWeight.Bold,fontSize=35.sp,lineHeight=43.sp,letterSpacing=(-0.8).sp)}
+internal fun BigNumber(value:String){Text(value,fontWeight=FontWeight.Bold,fontSize=34.sp,lineHeight=41.sp,letterSpacing=(-0.8).sp)}
 @Composable
 internal fun Strip(title:String,action:@Composable ()->Unit){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -83,20 +83,20 @@ internal fun EmptyProducts(go:(String)->Unit){
         Button({go("product")},Modifier.fillMaxWidth()){Text("新增产品")}}
 }
 @Composable
-private fun Totals(go:(String)->Unit){
+private fun Totals(go:(String)->Unit,board:Boolean=false){
     val d=LocalDesk.current
     val a=d.balances.values
     val labels=listOf("应结算","已结算","未结算")
     val values=listOf(a.sumOf {it.due},a.sumOf {it.paid},a.sumOf {it.left.coerceAtLeast(0)})
-    val muted=Color.White.copy(alpha=.86f)
+    val muted=hint
     Column(Modifier.fillMaxWidth().clickable {go("summary/2")}){
-        Text(labels[2],color=muted)
+        if(board)Text(labels[2],style=MaterialTheme.typography.titleMedium) else Text(labels[2],color=muted)
         BigNumber(displayMoney(values[2]))
     }
     HorizontalDivider(color=muted.copy(alpha=.24f))
     Row {repeat(2){i->Column(Modifier.weight(1f).clickable {go("summary/"+i)}){
-        Text(labels[i],fontSize=13.sp,color=muted)
-        Text(displayMoney(values[i]),fontWeight=FontWeight.Bold,fontSize=19.sp)
+        if(board)MetricLabel(labels[i]) else Text(labels[i],fontSize=13.sp,color=muted)
+        Text(displayMoney(values[i]),fontWeight=FontWeight.Bold,fontSize=17.sp)
     }}}
     if(d.missing>0)Text("${d.missing} 笔销量缺少结算价，暂未计入应结算",fontSize=13.sp,modifier=Modifier.clickable {go("productEdit/"+d.current?.id)})
 }
@@ -118,23 +118,23 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
     val scope=rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing) {
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
-        item {Line(p.name,if(p.active)p.spec else "已删除 · 仅查看历史","切换产品",p.symbol){choosing=true}}
-        item {Hero(modifier=Modifier.clip(paperShape).testTag("performanceCard").clickable(onClickLabel="查看业绩详情"){monthClick(now.toString())}) {
+        item {Line(p.name,if(p.active)p.spec else "已删除 · 仅查看历史","",p.symbol){choosing=true}}
+        item {Hero(summary=true,performance=true,modifier=Modifier.clip(RoundedCornerShape(20.dp)).testTag("performanceCard").clickable(onClickLabel="查看业绩详情"){monthClick(now.toString())}) {
             Strip("本月业绩  ·  "+now.monthValue+"月"){
-                if(p.active && d.mode.purchases)Text("考核设置",Modifier.clip(paperShape).background(Color.White.copy(.15f)).clickable {go("rules/"+p.id)}.padding(12.dp,9.dp),fontSize=14.sp)
+                if(p.active && d.mode.purchases)IconButton({go("rules/"+p.id)},Modifier.size(40.dp)){Icon(Icons.Outlined.Tune,"考核设置",Modifier.size(21.dp))}
             }
             Row(verticalAlignment=Alignment.CenterVertically){
                 Box(Modifier.weight(1f)){BigNumber(d.qty(q))}
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,"业绩详情",tint=hint)
             }
-            Sources(d.mode.resolve(d.rules.policy(p.id,now.toString())),d.performance.filter {it.month==now.toString()})
-            Rail(ratio?.coerceIn(0f,1f)?:0f,true)
+            Sources(d.mode.resolve(d.rules.policy(p.id,now.toString())),d.performance.filter {it.month==now.toString()},compact=true)
+            Box(Modifier.padding(vertical=6.dp)){Rail(ratio?.coerceIn(0f,1f)?:0f,true)}
             Row {
                 Column(Modifier.weight(1f).testTag("editGoal").clickable(enabled=p.active) {failed=false;edit=target?.let {amount(it)}.orEmpty()}){
-                    Row(verticalAlignment=Alignment.CenterVertically){Text("本月目标  ",color=hint);if(p.active)Icon(Icons.Outlined.Edit,"编辑目标",Modifier.size(15.dp))}
+                    Row(verticalAlignment=Alignment.CenterVertically){MetricLabel("本月目标");Spacer(Modifier.width(6.dp));if(p.active)Icon(Icons.Outlined.Edit,"编辑目标",Modifier.size(15.dp))}
                     Text(target?.let {d.qty(it)}?:if(p.active)"点击设置" else "—",fontWeight=FontWeight.Bold)
                 }
-                Column(Modifier.weight(1f)){Text("完成率",color=hint);Text(ratio?.let {java.text.DecimalFormat("0.#").format(it*100)+"%"}?:"—",fontWeight=FontWeight.Bold)}
+                Column(Modifier.weight(1f)){MetricLabel("完成率");Text(ratio?.let {java.text.DecimalFormat("0.#").format(it*100)+"%"}?:"—",fontWeight=FontWeight.Bold)}
             }
         }}
         edit?.let {raw->item {
@@ -152,7 +152,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
                 if(failed)Text("目标未保存，请检查存储空间",color=MaterialTheme.colorScheme.error)
             }
         }}
-        item {Hero(blue=true) {Totals(go)}}
+        item {Hero(blue=true,summary=true) {Totals(go,board=true)}}
         item {Paper {
             Strip("月度业绩"){Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.height(34.dp)){
                 IconButton({year--},enabled=year>1900){Icon(Icons.Outlined.Remove,"上一年")}
@@ -165,7 +165,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
                 data.forEachIndexed {i,v->
                     val m=YearMonth.of(year,i+1)
                     Column(Modifier.weight(1f).clickable {monthClick(m.toString())},horizontalAlignment=Alignment.CenterHorizontally){
-                        Box(Modifier.width(12.dp).height((4+58*v.toFloat()/high).dp).background(if(now==m)lake else lake.copy(alpha=.48f),RoundedCornerShape(6.dp)))
+                        Box(Modifier.width(12.dp).height((5+77*v.toFloat()/high).dp).background(if(now==m)lake else lake.copy(alpha=.32f),RoundedCornerShape(6.dp)))
                         Caption((i+1).toString())
                     }
                 }
@@ -184,7 +184,7 @@ internal fun Settlement(go:(String)->Unit){
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing){
         val p=d.current
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
-        item {Hero(blue=true) {Text(p.full,color=Color.White.copy(.86f));Totals(go)}}
+        item {Hero(blue=true,summary=true) {Text(p.full,color=hint,fontSize=14.sp);Totals(go)}}
         item {Text("各医院未结算",style=MaterialTheme.typography.titleMedium)}
         if(groups.isEmpty())item {Caption("暂无记录")}
         items(groups.toList().sortedByDescending {it.second.sumOf {k->d.left(k).coerceAtLeast(0)}}){(id,ids)->
@@ -207,4 +207,9 @@ internal fun Balances(route:String,id:String,go:(String)->Unit,back:()->Unit){
         if(rows.isEmpty())item {Caption("暂无记录")}
         items(rows){(key,v)->Line(d.name(key),d.info(key),balanceText(v),Icons.Outlined.Person){go("account/"+key)}}
     }
+}
+
+@Composable
+private fun MetricLabel(label:String){
+    Text(label,fontSize=14.sp,lineHeight=20.sp,fontWeight=FontWeight.Medium,color=hint)
 }

@@ -61,12 +61,14 @@ class LaunchTest {
         compose.onNodeWithTag("add").performClick()
         compose.onNodeWithTag("entry_purchase").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         click("整月进货")
+        compose.onNodeWithText("院外").assertDoesNotExist()
         click("归属医院")
         click("星河医院")
         compose.onNodeWithTag("进货量 支").performTextReplacement("200")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存进货"))
         click("保存进货")
-        click("考核设置")
+        compose.waitUntil(10000){compose.onNodeWithContentDescription("考核设置").isDisplayed()}
+        compose.onNodeWithContentDescription("考核设置").performClick()
         compose.onAllNodesWithText("进货")[0].performClick()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("应用考核规则"))
         click("应用考核规则")
@@ -169,7 +171,7 @@ class LaunchTest {
         compose.waitUntil(10000){compose.onNodeWithText("456 支").isDisplayed()}
     }
     @Test fun batchImport(){
-        settings();click("客户管理");click("批量新增客户")
+        settings();click("客户管理");click("新增客户");click("批量新增")
         compose.onNode(hasSetTextAction()).performTextReplacement("林一，星河医院，内科\n林一，星河医院，内科\n王二，蓝天医院，外科")
         compose.onNodeWithText("Excel / CSV 导入").assertDoesNotExist()
         click("检查并预览");click("确认新增 2 人")
@@ -177,7 +179,7 @@ class LaunchTest {
         compose.onNode(hasSetTextAction()).performTextReplacement("林一，星河医院，内科\n林一，南山医院，内科\n错误行")
         click("检查并预览");click("确认新增 1 人")
         compose.waitUntil(10000){compose.onNodeWithText("已新增 1 位客户").isDisplayed()}
-        back();click("批量新增客户")
+        back();click("批量新增")
         compose.onNode(hasSetTextAction()).performTextReplacement("张三 星河医院 骨科")
         click("检查并预览");click("确认新增 1 人")
         compose.waitUntil(10000){compose.onNodeWithText("已新增 1 位客户").isDisplayed()}
@@ -191,7 +193,7 @@ class LaunchTest {
         compose.onNodeWithText("旧版账本").assertDoesNotExist()
         compose.onNodeWithText("有效销量").assertIsDisplayed()
         back();back()
-        compose.onNodeWithText("考核设置").assertDoesNotExist()
+        compose.onNodeWithContentDescription("考核设置").assertDoesNotExist()
         compose.onNodeWithTag("tab_1").performClick()
         compose.onNodeWithTag("tab_3").assertDoesNotExist()
         compose.onNodeWithText("期间销量").assertIsDisplayed()
@@ -212,11 +214,13 @@ class LaunchTest {
             compose.onNodeWithText(name).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         }
         visit("版本与关于")
-        compose.onNodeWithText("Medtrack "+BuildConfig.VERSION_NAME).assertIsDisplayed()
-        compose.onNodeWithTag("GitHub 仓库地址").performTextReplacement("https://invalid.example/a/b")
-        compose.onNodeWithText("保存地址").assertIsNotEnabled()
-        visit("更新日志")
-        compose.onNodeWithText(BuildConfig.VERSION_NAME).assertIsDisplayed()
+        val version=BuildConfig.VERSION_NAME.substringBefore("-")
+        compose.waitUntil(10000){compose.onNodeWithText("检查更新").isDisplayed()}
+        compose.onNodeWithText("Medtrack  "+version).assertIsDisplayed()
+        compose.onNodeWithTag("GitHub 仓库地址").assertDoesNotExist()
+        compose.onNodeWithText("核对已下载的 APK").assertDoesNotExist()
+        compose.onNodeWithText("更新日志").assertIsDisplayed()
+        compose.onNodeWithText(version).assertIsDisplayed()
     }
 
     @Test fun saveAndReopen() {

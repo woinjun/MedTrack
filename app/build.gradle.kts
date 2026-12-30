@@ -14,7 +14,7 @@ val releaseName = versions.getProperty("versionName")
 val stageName = versions.getProperty("stage")
 val releaseCode = versions.getProperty("versionCode").toInt()
 require(releaseCode > 0 && releaseName.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+")) && stageName.matches(Regex("stage[0-9]+")))
-val repoName = providers.environmentVariable("GITHUB_REPOSITORY").orNull.orEmpty()
+val repoName = "woinjun/MedTrack"
     .takeIf { it.matches(Regex("[A-Za-z0-9-]+/[A-Za-z0-9_.-]+")) }.orEmpty()
 val notes = rootProject.file("CHANGELOG.md")
 val packagedNotes = tasks.register<Sync>("packageVersionNotes") {

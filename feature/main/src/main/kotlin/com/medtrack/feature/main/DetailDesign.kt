@@ -113,7 +113,7 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
             DirectoryFilter("全部医院",hospitals,hospital){hospital=it;department=""}
             DirectoryFilter("全部科室",departments,department){department=it}
         }}
-        if(!pick)item {Segments(listOf("在册","已删除"),if(archived)1 else 0){archived=it==1;hospital="";department=""}}
+        if(!pick && (archived || people.any {it.archived}))item {Segments(listOf("在册","已删除"),if(archived)1 else 0){archived=it==1;hospital="";department=""}}
         item {Caption("共 "+matches.size+" 位客户")}
         if(matches.isEmpty())item {Text("没有符合条件的客户")}
         items(matches,key={it.id}){p->

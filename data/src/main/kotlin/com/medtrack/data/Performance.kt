@@ -37,6 +37,7 @@ suspend fun SalesRepository.saveRule(rule:PerformanceRule) {
 data class ActivityRow(val hospital:String,val month:String,val shop:String?,val quantity:Long,
     val start:String,val end:String,val sale:Sale?=null,val order:Purchase?=null) {
     fun matches(rule:PerformanceRule)=
+        if(order?.unified==true) rule.inside==0 || rule.outside==0 else
         (if(shop==null)rule.inside else rule.outside)==(if(order!=null)0 else 1)
 }
 fun activityRows(product:String,sales:List<Sale>,orders:List<Purchase>)=buildList {
@@ -62,26 +63,23 @@ suspend fun SalesRepository.buy(row:Purchase,review:String?=null,useNew:Boolean=
     val current=modes.mode()
     val period=modes.mode(row.month)
     require(current.purchases && period.purchases) {"该月份未启用进货管理"}
-    val split=current.channels && period.channels
-    require(split || row.outlet==null) {"该月份不区分渠道"}
-    val all=dao.orders(row.product,row.hospital,row.month+"%").filter {!split || (it.outlet==null)==(row.outlet==null)}
+    require(row.outlet==null) {"进货只按医院记录"}
+    val all=dao.orders(row.product,row.hospital,row.month+"%")
     if(all.any {it.id==row.id})return@withTransaction
     val active=all.filter {it.counted}
-    require(!row.monthly || row.outlet.isNullOrEmpty() || active.none {!it.monthly && it.outlet==""}) {
-        "已有未细分的逐笔进货，请改录院外月合计或先核对来源"
-    }
-    fun covers(total:Purchase,other:Purchase)=total.monthly &&
-        (!split || total.outlet==other.outlet || total.outlet=="" || other.outlet=="")
-    val overlap=active.filter {covers(it,row) || covers(row,it)}
-    val restore=if(row.monthly)emptyList() else all.filter {old->
-        old.restorable && !old.counted && !old.monthly && overlap.any {covers(it,old)}}
+    // A monthly purchase replaces all counted rows for the hospital, including legacy pharmacy rows.
+    val overlap=active.filter {it.monthly || row.monthly}
+    val restore=if(row.monthly || overlap.isEmpty())emptyList() else all.filter {old->
+        old.restorable && !old.counted && !old.monthly && overlap.any {total->
+            total.unified || total.outlet==old.outlet || total.outlet=="" && old.outlet!=null
+        }}
     val duplicate=!row.monthly && (active+restore).any {!it.monthly && it.date==row.date &&
-        it.quantity==row.quantity && it.outlet==row.outlet}
+        it.quantity==row.quantity}
     val signature=all.sortedBy {it.id}.joinToString {it.id+it.counted}
     if((overlap.isNotEmpty() || duplicate) && review!=signature)throw ReviewPurchase(signature,overlap,restore)
     if(useNew){
         overlap.forEach {dao.save(it.copy(counted=false))}
         restore.forEach {dao.save(it.copy(counted=true))}
     }
-    dao.save(row.copy(counted=useNew,restorable=useNew))
+    dao.save(row.copy(unified=true,counted=useNew,restorable=useNew))
 }

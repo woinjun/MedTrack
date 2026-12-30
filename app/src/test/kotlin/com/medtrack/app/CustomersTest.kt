@@ -33,6 +33,9 @@ class CustomersTest {
             r.batch(b,second)
             assertEquals(3,r.people.first().size)
             assertTrue(r.batch(b).rows.isEmpty())
+            val unused=r.people.first().first()
+            r.removeProfile(unused)
+            assertNull(db.contacts().customer(unused.id))
         } finally {db.close()}
     }
     @Test fun customerLifecycle() = runBlocking {

@@ -22,6 +22,7 @@ class DatabasePersistenceTest {
     @Test fun upgradeFrom152PreservesLedger() = upgrade(6)
     @Test fun upgradeFrom160PreservesLedger() = upgrade(7)
     @Test fun upgradeFrom161PreservesBusiness() = upgrade(8)
+    @Test fun upgradeFrom181PreservesPurchaseScope() = upgrade(9)
     private fun upgrade(version:Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val directory = java.io.File("build/tmp/room-test").apply { mkdirs() }
@@ -49,7 +50,7 @@ class DatabasePersistenceTest {
             }
             if(version>=8){
                 old.execSQL("INSERT INTO PerformanceRule VALUES('p','2025-01',0,1)")
-                old.execSQL("INSERT INTO Purchase VALUES('o','p','h','2025-01-01',1,300000,NULL,'',1,1)")
+                old.execSQL("INSERT INTO Purchase(id,product,hospital,date,monthly,quantity,outlet,note,counted,created) VALUES('o','p','h','2025-01-01',1,300000,NULL,'',1,1)")
             }
             if(version>=7)old.execSQL("UPDATE Sale SET lockedPrice=8000")
             if(version>=4) {
@@ -69,7 +70,7 @@ class DatabasePersistenceTest {
                 val paid=db.finance().documents().single {it.payment}.cents
                 assertEquals(140000L,paid-db.finance().links().single().cents)
             } else assertEquals(0, db.finance().documents().size)
-            if(version>=8){assertEquals(true,db.sales().purchases().first().single().restorable);assertEquals(0,db.sales().rules().first().single().inside)}
+            if(version>=8){assertEquals(false,db.sales().purchases().first().single().unified);assertEquals(true,db.sales().purchases().first().single().restorable);assertEquals(0,db.sales().rules().first().single().inside)}
             if(version>=3) {
                 val line=db.sales().lines().first().single()
                 if(version>=7)assertEquals(8000L,line.sale.lockedPrice)

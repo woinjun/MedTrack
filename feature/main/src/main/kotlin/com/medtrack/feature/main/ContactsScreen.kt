@@ -131,8 +131,8 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                     item { Text("创建于 "+stamp(c.created)+"\n修改于 "+stamp(c.modified),style=MaterialTheme.typography.bodySmall) }
                 }
                 if(action.isNotBlank()) AlertDialog({action=""},title={Text(action+"这份档案？")},
-                    text={Text(if(c.archived)"恢复「${c.name}」后，可继续录入业务。" else "「${c.name}」将从在册名单移除。历史销量、结算、转账和未结余额全部保留，可从客户档案的「已删除」中恢复。")},
-                    confirmButton={TextButton({action="";submit {repo.archive(c);back()}}) { Text("确认"+action) }},
+                    text={Text(if(c.archived)"恢复「${c.name}」后，可继续录入业务。" else "「${c.name}」无业务记录时将永久删除。有关联账目的客户会移出在册名单，保留历史记录与余额，可从已删除名单恢复。")},
+                    confirmButton={TextButton({action="";submit {if(c.archived)repo.archive(c) else repo.removeProfile(c);back()}}) { Text("确认"+action) }},
                     dismissButton={TextButton({action=""}) { Text("取消") }})
             } else {
                 val initial=remember { c?:Customer() }
@@ -145,6 +145,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                 fun save(confirmed:Boolean){submit {repo.saveNamed(person,labels[0],labels[1],labels[2],edits.toMap(),confirmed);back()}}
                 BackHandler { if(!busy) leave() }
                 Page(if(c==null) "新增客户" else "编辑客户",{if(!busy) leave()}) {
+                    if(c==null)item {Segments(listOf("单个新增","批量新增"),0){if(it==1)go("batch")}}
                     item { Input("姓名 *",person.name) { person=person.copy(name=it) } }
                     item { Input("手机号",person.phone) { person=person.copy(phone=it) } }
                     items(listOf(Kind.HOSPITAL,Kind.DEPARTMENT,Kind.TITLE)){k->

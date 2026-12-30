@@ -20,21 +20,34 @@ import kotlinx.coroutines.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 
-private val sources=listOf("进货","纯销","不考核")
-internal fun PerformanceRule.label(channels:Boolean=true)=if(!channels)"按"+sources[inside]+"考核" else listOfNotNull(
-    if(inside==2)null else "院内"+sources[inside],
-    if(outside==2)null else "院外"+sources[outside]).joinToString(" ＋ ")
+internal fun PerformanceRule.label(channels:Boolean=true):String {
+    if(!channels)return if(inside==0)"按进货考核" else "按纯销考核"
+    return listOfNotNull(
+        "进货".takeIf {inside==0 || outside==0},
+        "院内纯销".takeIf {inside==1},
+        "院外纯销".takeIf {outside==1}
+    ).joinToString(" ＋ ")
+}
 
 @Composable
-internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>){
+internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>,compact:Boolean=false){
     val d=LocalDesk.current
     if(!d.mode.channels)return
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        listOf("院内","院外").forEachIndexed {i,side->
-            val mode=if(!d.mode.purchases)null else if(i==0)rule?.inside else rule?.outside
-            Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(Color.White.copy(.1f)).padding(10.dp,7.dp)){
-                Text(side+(mode?.let {sources[it]}?:""),color=hint,fontSize=13.sp)
-                Text(if(mode==2)"—" else d.qty(rows.filter {(it.shop==null)==(i==0)}.sumOf {it.quantity}),fontWeight=FontWeight.Bold)
+        val parts=buildList {
+            if(rule?.inside==0 || rule?.outside==0)add("进货" to rows.filter {it.order!=null})
+            if(rule==null || rule.inside==1)add("院内纯销" to rows.filter {it.sale!=null && it.shop==null})
+            if(rule==null || rule.outside==1)add("院外纯销" to rows.filter {it.sale!=null && it.shop!=null})
+        }
+        parts.forEach { (label,items)->
+            val qty=d.qty(items.sumOf {it.quantity})
+            val cell=Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(LocalContentColor.current.copy(.045f)).padding(8.dp,5.dp)
+            if(compact)Row(cell,verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                Text(label,Modifier.weight(1f),color=hint,fontSize=12.sp)
+                Text(qty,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+            }else Column(cell){
+                Text(label,color=hint,fontSize=13.sp)
+                Text(qty,fontWeight=FontWeight.SemiBold)
             }
         }
     }
@@ -81,10 +94,18 @@ internal fun RuleEditor(p:Product,draft:PerformanceRule?,back:()->Unit,enabled:B
                 Text("统一考核",fontWeight=FontWeight.Bold)
                 Segments(listOf("按进货","按纯销"),inside){inside=it}
             } else {
-            Text("院内考核",fontWeight=FontWeight.Bold)
-            Segments(sources,inside){inside=it}
-            Text("院外考核",fontWeight=FontWeight.Bold)
-            Segments(sources,outside){outside=it}
+                Text("考核来源",fontWeight=FontWeight.Bold)
+                val options=listOf(1 to 1,0 to 0,0 to 1,1 to 0,1 to 2,2 to 1)
+                val labels=listOf("纯销","进货","进货 ＋ 院外纯销","进货 ＋ 院内纯销","仅院内纯销","仅院外纯销")
+                options.forEachIndexed {i,choice->
+                    val selected=(inside to outside)==choice
+                    Row(Modifier.fillMaxWidth().clickable {inside=choice.first;outside=choice.second},
+                        verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                        RadioButton(selected,{inside=choice.first;outside=choice.second})
+                        Text(labels[i])
+                    }
+                }
+                Caption("进货按医院合计，只计一次。组合考核请确认进货与所选纯销没有重复。")
             }
         }}
         item {Paper {
@@ -124,7 +145,6 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
     }
     var monthly by rememberSaveable {mutableStateOf(false)}
     var hospital by rememberSaveable {mutableStateOf("")}
-    var shop by rememberSaveable {mutableStateOf<String?>(null)}
     var date by rememberSaveable {mutableStateOf(LocalDate.now().toString())}
     var month by rememberSaveable {mutableStateOf(date.take(7))}
     var calendar by remember {mutableStateOf(false)}
@@ -144,7 +164,7 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
         scope.launch(Dispatchers.Main.immediate){
             try {
                 require(hospitals.any {it.id==hospital}) {"请选择归属医院"}
-                repo.buy(Purchase(id,p.id,hospital,if(monthly)month+"-01" else date,monthly,parseAmount(quantity),shop?.trim()?.takeIf {d.mode.channels && d.modes.mode(if(monthly)month else date.take(7)).channels},note),check?.signature,use)
+                repo.buy(Purchase(id,p.id,hospital,if(monthly)month+"-01" else date,monthly,parseAmount(quantity),note=note),check?.signature,use)
                 back()
             } catch(e:ReviewPurchase){review=e}
             catch(e:CancellationException){throw e}
@@ -162,7 +182,6 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
             Text(p.full,style=MaterialTheme.typography.titleMedium)
             Selector("归属医院",d.names[hospital].orEmpty(),Icons.Outlined.Domain){pick=true}
             if(hospitals.isEmpty())TextButton({go("customer")}){Text("新增客户与医院")}
-            if(d.mode.channels && d.modes.mode(if(monthly)month else date.take(7)).channels)Channel(hospital,shop,monthly){shop=it}
         }}
         item {Paper {
             if(monthly)Selector("进货月份",YearMonth.parse(month).cn(),Icons.Outlined.DateRange){calendar=true}
@@ -179,7 +198,7 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
         Input("搜索医院",query){query=it}
         LazyColumn(Modifier.heightIn(max=400.dp)){
             items(hospitals.filter {it.name.contains(query.trim(),true)}){h->
-                Line(h.name,"",if(h.id==hospital)"已选" else "",Icons.Outlined.Domain){if(hospital!=h.id && shop!=null)shop="";hospital=h.id;pick=false}
+                Line(h.name,"",if(h.id==hospital)"已选" else "",Icons.Outlined.Domain){hospital=h.id;pick=false}
             }
         }
     }
@@ -190,7 +209,7 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
             else {
                 Text("已有重叠记录 · "+d.qty(check.overlap.sumOf {it.quantity}),fontWeight=FontWeight.Bold)
                 LazyColumn(Modifier.heightIn(max=190.dp)){
-                    items(check.overlap){o->Caption((if(o.monthly)o.month else o.date)+"  "+(o.outlet?.ifBlank {"院外"}?:"院内")+"  "+d.qty(o.quantity))}
+                    items(check.overlap){o->Caption((if(o.monthly)o.month else o.date)+"  "+d.qty(o.quantity))}
                 }
                 if(check.restore.isNotEmpty())Caption("改用逐笔后将恢复 "+check.restore.size+" 笔明细，合计 "+d.qty(check.restore.sumOf {it.quantity}))
                 OutlinedButton({submit(check,false)},Modifier.fillMaxWidth()){Text("沿用原记录，本次仅留档")}
@@ -212,23 +231,24 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
     Page("业务管理",back){
         item {Caption("全局开关 · 对全部产品生效")}
         item {Paper {
-            ModeToggle("区分院内外","分别记录院内、院外，可细分院边药店。",channels){channels=it}
+            ModeToggle("区分院内外","仅纯销区分院内和院外，可细分药店。进货按医院汇总。",channels){channels=it}
             HorizontalDivider()
             ModeToggle("进货管理","启用进货录入、进货报表和产品考核设置。",purchases){purchases=it}
         }}
-        item {Hero {
-            Text("调整后的界面",style=MaterialTheme.typography.titleMedium)
-            Text(if(purchases)"看板  /  纯销  /  进货  /  结算" else "看板  /  销量  /  结算")
-            Text(if(purchases)"进货录入、纯销录入、结算录入" else "销量录入、结算录入",color=hint)
-            Text(if(channels)"分别显示院内和院外" else "统一统计，不再选择渠道",color=hint)
-        }}
+        item {Caption("底栏预览")}
+        item {
+            var selected by rememberSaveable(purchases){mutableIntStateOf(0)}
+            Box(Modifier.fillMaxWidth().clip(paperShape)){
+                AppDock(purchases,selected,preview=true){selected=it}
+            }
+        }
         item {Paper {
             Text(YearMonth.now().cn()+" 起生效",fontWeight=FontWeight.Bold)
             Caption("保存后重新计算本月业绩。之前月份、原始记录和医生结算保持不变。")
             Caption(when {
                 !purchases->"统一按销量考核。重新启用后按产品规则计算。"
-                !channels->"双进货产品沿用进货，其余默认按纯销，可在产品中调整。"
-                else->"每个产品可独立设置院内和院外的考核方式。"
+                !channels->"按进货考核的产品沿用进货，其余默认按纯销，可在产品中调整。"
+                else->"每个产品可独立选择进货、纯销或组合考核。"
             })
         }}
         item {Button({

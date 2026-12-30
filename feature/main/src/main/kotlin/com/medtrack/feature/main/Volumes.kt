@@ -78,7 +78,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
         Report.Sales->if(d.mode.purchases)"纯销" else "销量"
         Report.Purchases->"进货"
     }
-    val split=d.mode.channels && d.modes.mode(a.toString()).channels &&
+    val split=view!=Report.Purchases && d.mode.channels && d.modes.mode(a.toString()).channels &&
         d.modes.none {it.start in a.toString().take(7)..b.toString().take(7) && !it.channels}
     val scopeRows=(if(view==Report.Performance)d.performance else d.activity).filter {it.start>=a.toString() && it.end<=b.toString() && (hospital==null || hospital==it.hospital)}
     val rows=scopeRows.filter {
@@ -101,29 +101,27 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
         LazyColumn(modifier.fillMaxSize().testTag(if(view==Report.Purchases)"purchaseList" else "volumeList"),contentPadding=if(back==null)mainInsets else PaddingValues(16.dp,4.dp,16.dp,24.dp),verticalArrangement=sectionSpacing){
             if(p==null){item {EmptyProducts(go)};return@LazyColumn}
             if(hospital!=null || archive)item {TextButton({up()}){Text("返回  /  "+(d.names[hospital]?:"全部医院")+(dept?.let {" · "+(d.names[it]?:"未设科室")}?:""))}}
-            item {Hero {
+            item {Hero(purchase=view==Report.Purchases,summary=true,performance=view==Report.Performance) {
                 Strip("期间"+label){
-                    Text(if(period.length==7)month.cn() else "$a 至 $b",Modifier.clip(paperShape).background(Color.White.copy(.14f))
-                        .clickable {choosing=true}.padding(12.dp,8.dp),fontSize=14.sp)
+                    Text(if(period.length==7)month.cn() else "$a 至 $b",Modifier.clip(paperShape).background(Color.White.copy(if(MaterialTheme.colorScheme.surface==Color.White).65f else .12f))
+                        .clickable {choosing=true}.padding(12.dp,7.dp),fontSize=14.sp)
                 }
                 BigNumber(d.qty(rows.sumOf {it.quantity}))
                 Text(p.full,color=hint,fontSize=14.sp)
                 val rule=if(view==Report.Performance && YearMonth.from(a)==YearMonth.from(b))d.modes.mode(month.toString()).resolve(d.rules.policy(p.id,month.toString())) else null
-                if(split)Sources(rule,rows)
+                if(split && (view!=Report.Performance || rule!=null))Sources(rule,rows)
                 if(view==Report.Performance && rule==null)Text("跨月业绩按各月生效规则计算",color=hint,fontSize=13.sp)
             }}
             if(period.length!=7)item {Caption("仅统计完整落在所选日期内的区间和整月记录。")}
             if(view==Report.Purchases && !archive)item {Line("进货记录","含未计入的留档记录","",Icons.Outlined.Inventory2){archive=true}}
             if(archive || hospital!=null && view==Report.Purchases){
-                if(split)item {Segments(listOf("全部","院内","院外"),side){side=it}}
                 val orders=d.orders.filter {it.product==p.id && (hospital==null || hospital==it.hospital) &&
                     (archive || it.counted) && it.date>=a.toString() &&
-                    (if(it.monthly)YearMonth.parse(it.month).atEndOfMonth().toString() else it.date)<=b.toString() &&
-                    (!split || side==0 || (side==1)==(it.outlet==null))}
+                    (if(it.monthly)YearMonth.parse(it.month).atEndOfMonth().toString() else it.date)<=b.toString()}
                 if(orders.isEmpty())item {Caption("暂无进货记录")}
                 items(orders){o->Paper {
                     Strip(d.names[o.hospital].orEmpty()){Text(d.qty(o.quantity),fontWeight=FontWeight.Bold)}
-                    Caption((if(o.monthly)o.month+" 整月" else o.date+" 逐笔")+(if(split)" · "+(o.outlet?.ifBlank {if(o.monthly)"院外合计" else "院外未细分"}?:"院内") else "")+" · "+if(o.counted)"已计入" else "留档")
+                    Caption((if(o.monthly)o.month+" 整月" else o.date+" 逐笔")+" · "+if(o.counted)"已计入" else "留档")
                     if(o.note.isNotEmpty())Text(o.note)
                 }}
             } else {
@@ -131,14 +129,10 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                 val comparison=d.activity.filter {it.hospital==hospital && it.start>=a.toString() && it.end<=b.toString()}
                 item {Paper {
                     Text("进货与纯销对照",style=MaterialTheme.typography.titleMedium)
-                    Row {listOf(if(split)"渠道" else "范围","纯销","进货").forEach {Text(it,Modifier.weight(1f))}}
-                    (if(split)listOf("院内","院外") else listOf("合计")).forEachIndexed {i,title->
-                        Row(verticalAlignment=Alignment.CenterVertically){
-                            Text(title,Modifier.weight(1f))
-                            repeat(2){j->
-                                val sum=comparison.filter {(!split || (it.shop==null)==(i==0)) && (it.sale!=null)==(j==0)}.sumOf {it.quantity}
-                                Text(d.qty(sum),Modifier.weight(1f).clickable {view=if(j==0)Report.Sales else Report.Purchases;mode=0;side=if(split)i+1 else 0}.padding(vertical=12.dp),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
-                            }
+                    listOf(Report.Sales,Report.Purchases).forEach {kind->
+                        val sum=comparison.filter {(it.order!=null)==(kind==Report.Purchases)}.sumOf {it.quantity}
+                        Strip(if(kind==Report.Sales)"纯销" else "进货"){
+                            TextButton({view=kind;mode=0;side=0}){Text(d.qty(sum))}
                         }
                     }
                     Caption("点击数量查看对应记录")

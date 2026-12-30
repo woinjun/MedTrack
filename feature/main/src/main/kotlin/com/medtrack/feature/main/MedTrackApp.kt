@@ -103,12 +103,9 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
         composable("business"){if(sales!=null)BusinessPage(sales){nav.popBackStack()}}
         composable("manage") {
             Page("客户管理",{nav.popBackStack()}) {
-                item {Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    ActionTile("新增客户",Icons.Outlined.PersonAdd,true){nav.navigate("customer")}
-                    ActionTile("批量新增客户",Icons.Outlined.GroupAdd,false){nav.navigate("batch")}
-                }}
+                item {Line("新增客户","单个填写或批量粘贴名单","",Icons.Outlined.PersonAdd){nav.navigate("customer")}}
                 item {MenuGroup {
-                    Line("客户档案","查看在册客户与恢复已删除档案","",Icons.Outlined.People){nav.navigate("customers")}
+                    Line("客户档案","查看医生资料与个人账本","",Icons.Outlined.People){nav.navigate("customers")}
                     HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
                     Line("客户自定义字段","补充档案信息","",Icons.Outlined.Tune){nav.navigate("fields")}
                 }}
@@ -128,6 +125,30 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     }}
 }
 
+private fun mainTabs(purchases:Boolean)=if(purchases)
+    listOf(MainTab.Board,MainTab.Sales,MainTab.Orders,MainTab.Balance)
+else listOf(MainTab.Board,MainTab.VolumeOnly,MainTab.Balance)
+
+@Composable
+internal fun AppDock(purchases:Boolean,selected:Int,preview:Boolean=false,onSelect:(Int)->Unit){
+    val tabs=mainTabs(purchases)
+    val colors=MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().background(colors.surface).then(if(preview)Modifier else Modifier.navigationBarsPadding())
+        .selectableGroup().padding(horizontal=12.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        tabs.forEachIndexed { i,tab ->
+            val active=selected==i
+            val ink=if(active)colors.primary else colors.onSurfaceVariant
+            Column(Modifier.weight(1f).testTag((if(preview)"preview_tab_" else "tab_")+i).clip(RoundedCornerShape(12.dp))
+                .selectable(selected=active,role=Role.Tab,onClick={onSelect(i)})
+                .padding(vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                Icon(tab.icon,null,Modifier.size(25.dp),tint=ink)
+                Spacer(Modifier.height(3.dp))
+                Text(tab.label,color=ink,fontSize=12.sp,lineHeight=16.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
+            }
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: (String) -> Unit) {
@@ -138,8 +159,7 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
         put("sales",if(mode.purchases)"纯销录入" else "销量录入")
         put("payment","结算录入")
     }
-    val tabs=if(mode.purchases)listOf(MainTab.Board,MainTab.Sales,MainTab.Orders,MainTab.Balance)
-        else listOf(MainTab.Board,MainTab.VolumeOnly,MainTab.Balance)
+    val tabs=mainTabs(mode.purchases)
     val pager = key(mode.purchases){rememberPagerState(pageCount = { tabs.size })}
     val scope = rememberCoroutineScope()
     var showEntries by rememberSaveable { mutableStateOf(false) }
@@ -149,22 +169,7 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
             IconButton(onClick = onSettings, modifier = Modifier.testTag("settings")) { Icon(Icons.Outlined.Settings, "设置",tint=MaterialTheme.colorScheme.primary) }
         }) },
         bottomBar = {
-            val colors=MaterialTheme.colorScheme
-            Row(Modifier.fillMaxWidth().background(colors.surface).navigationBarsPadding()
-                .selectableGroup().padding(horizontal=12.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                tabs.forEachIndexed { i,tab ->
-                    val active=pager.currentPage==i
-                    val ink=if(active)colors.primary else colors.onSurfaceVariant
-                    Column(Modifier.weight(1f).testTag("tab_"+i).clip(RoundedCornerShape(12.dp))
-
-                        .selectable(selected=active,role=Role.Tab,onClick={scope.launch {pager.animateScrollToPage(i)}})
-                        .padding(vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Icon(tab.icon,null,Modifier.size(25.dp),tint=ink)
-                        Spacer(Modifier.height(3.dp))
-                        Text(tab.label,color=ink,fontSize=12.sp,lineHeight=16.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
-                    }
-                }
-            }
+            AppDock(mode.purchases,pager.currentPage) {i->scope.launch {pager.animateScrollToPage(i)}}
         },
         floatingActionButton = {
             if(!readOnly)FloatingActionButton(onClick = { showEntries = true }, modifier = Modifier.testTag("add"),

@@ -150,6 +150,14 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
         require(dao.uses(f.id)==0) { "已有客户使用，请改为隐藏" }
         dao.remove(f)
     }
+    suspend fun removeProfile(c:Customer)=db.withTransaction {
+        val current=requireNotNull(dao.customer(c.id))
+        require(!current.archived) {"这位客户已删除"}
+        if(db.finance().used(c.id) || db.sales().hasSales(c.id) || db.sales().inBook(c.id)){
+            dao.save(current.copy(archived=true,modified=System.currentTimeMillis()))
+        }else dao.remove(current)
+    }
+
     suspend fun archive(c:Customer)=db.withTransaction {
         val current=requireNotNull(dao.customer(c.id))
         dao.save(current.copy(archived=!current.archived,modified=System.currentTimeMillis()))

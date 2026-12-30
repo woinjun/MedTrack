@@ -33,7 +33,8 @@ class TransferTest {
             val inside=Purchase(product=p.id,hospital=h,date="2026-12-01",monthly=true,quantity=1000000)
             val a=inside.copy(id=newId(),monthly=false,outlet="第一药店",quantity=200000)
             val b=a.copy(id=newId(),outlet="第二药店",quantity=300000)
-            listOf(inside,a,b,a).forEach {repo.buy(it)}
+            // Seed pre-1.8.5 purchases, including the former pharmacy-specific entries.
+            listOf(inside,a,b).forEach {db.sales().save(it)}
             val sales=repo.lines.first().filter {it.counted}.map {it.sale}
             val rows=activityRows(p.id,sales,repo.purchases.first())
             for((mix,q) in mapOf((0 to 0) to 1500,(0 to 1) to 1400,(1 to 0) to 1300,(1 to 1) to 1200,(2 to 0) to 500)){
@@ -44,19 +45,22 @@ class TransferTest {
                 assertEquals(1,rules.policy("other","2026-12").inside)
                 assertEquals(9600000L,positions(p.id,sales,repo.rates.first(),emptyList()).getValue(c.id).due)
             }
-            val total=inside.copy(id=newId(),outlet="",quantity=620000)
+            val total=inside.copy(id=newId(),outlet=null,quantity=620000)
             val review=runCatching {repo.buy(total)}.exceptionOrNull() as ReviewPurchase
-            assertEquals(2,review.overlap.size)
+            assertEquals(3,review.overlap.size)
             repo.buy(total,review.signature)
-            assertEquals(1620000L,repo.purchases.first().filter {it.counted}.sumOf {it.quantity})
-            val extra=b.copy(id=newId(),quantity=10000)
+            assertEquals(620000L,repo.purchases.first().filter {it.counted}.sumOf {it.quantity})
+            val unified=repo.purchases.first().single {it.counted}
+            assertTrue(unified.unified)
+            for(mix in listOf(0 to 0,0 to 1,1 to 0))assertEquals(620000L,activityRows(p.id,emptyList(),listOf(unified)).performance(p.id,listOf(PerformanceRule(p.id,"2026-12",mix.first,mix.second))).sumOf {it.quantity})
+            val extra=b.copy(id=newId(),outlet=null,quantity=10000)
             val rejected=extra.copy(id=newId(),quantity=50000)
             val leave=runCatching {repo.buy(rejected)}.exceptionOrNull() as ReviewPurchase
             repo.buy(rejected,leave.signature,false)
             val change=runCatching {repo.buy(extra)}.exceptionOrNull() as ReviewPurchase
             assertEquals(2,change.restore.size)
             repo.buy(extra,change.signature)
-            assertEquals(1510000L,repo.purchases.first().filter {it.counted}.sumOf {it.quantity})
+            assertEquals(510000L,repo.purchases.first().filter {it.counted}.sumOf {it.quantity})
             val dupe=extra.copy(id=newId())
             assertTrue(runCatching {repo.buy(dupe)}.exceptionOrNull() is ReviewPurchase)
             assertEquals(7,Exchange(db).export("进货",columns.getValue("进货")).size)
@@ -75,6 +79,8 @@ class TransferTest {
             vault.restore(bytes.inputStream(),"testing-161",java.io.File(dir,"point"))
             assertFalse(repo.modes.first().mode().purchases)
             assertEquals(6,repo.purchases.first().size)
+            assertTrue(repo.purchases.first().single {it.id==extra.id}.unified)
+            assertFalse(repo.purchases.first().single {it.id==inside.id}.unified)
             assertEquals(2,repo.rules.first().single().inside)
             assertEquals(1,repo.lines.first().count {it.sale.shop=="第一药店"})
         } finally {db.close();dir.listFiles()?.forEach {it.delete()};dir.delete()}

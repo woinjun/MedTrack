@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.time.*
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 
@@ -15,9 +16,25 @@ internal val mainInsets=PaddingValues(16.dp,4.dp,16.dp,110.dp)
 internal val sectionSpacing=Arrangement.spacedBy(12.dp)
 
 @Composable
-internal fun Hero(modifier:Modifier=Modifier,blue:Boolean=false,content:@Composable ColumnScope.()->Unit) {
-    CompositionLocalProvider(LocalContentColor provides Color.White) {
-        Column(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp)).background(Brush.linearGradient(if(blue)listOf(Color(0xFF34306F),Color(0xFF5851BB)) else listOf(Color(0xFF033FA7),Color(0xFF0876DE)))).padding(horizontal=18.dp,vertical=17.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
+internal fun Hero(modifier:Modifier=Modifier,blue:Boolean=false,purchase:Boolean=false,summary:Boolean=false,performance:Boolean=false,content:@Composable ColumnScope.()->Unit) {
+    val dark=MaterialTheme.colorScheme.background.luminance()<.45f
+    val ink=when {
+        dark->Color(0xFFF1F6FF)
+        blue->Color(0xFF392963)
+        purchase->Color(0xFF074E4B)
+        else->Color(0xFF143965)
+    }
+    val wash=when {
+        blue->if(dark)Color(0xFF433665) else Color(0xFFE7DEFF)
+        purchase->if(dark)Color(0xFF18544D) else Color(0xFFCEF1EA)
+        else->if(dark)Color(0xFF25476B) else Color(0xFFD5EAFF)
+    }
+    val base=if(dark)Color(0xFF1A304C) else Color.White
+    CompositionLocalProvider(LocalContentColor provides ink) {
+        Column(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(base,wash,.52f),wash)))
+            .heightIn(min=if(performance)234.dp else if(summary)196.dp else 0.dp).padding(horizontal=18.dp,vertical=if(performance)16.dp else 12.dp),
+            verticalArrangement=if(summary)Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp),content=content)
     }
 }
 
