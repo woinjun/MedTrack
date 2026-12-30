@@ -104,16 +104,17 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                 var action by remember { mutableStateOf("") }
                 val history by remember(c.id) { repo.history(c.id) }.collectAsState(emptyList())
                 Page("客户详情",back) {
-                    item {
+                    item {Paper {
                         Text(c.name,style=MaterialTheme.typography.headlineSmall)
                         Text(listOf(label(c.hospital),label(c.department),label(c.title)).joinToString(" · "))
                         if(c.phone.isNotBlank()) Text(c.phone.mask())
                         Row {
-                            TextButton({go("edit/"+c.id)}) { Text("编辑") }
-                            TextButton({action=if(c.archived) "恢复" else "归档"}) { Text(if(c.archived) "恢复" else "归档") }
-                            if(c.archived) TextButton({action="永久删除"}) { Text("永久删除",color=MaterialTheme.colorScheme.error) }
+                            if(!c.archived)TextButton({go("edit/"+c.id)}) { Text("编辑") }
+                            TextButton({action=if(c.archived)"恢复" else "删除"}) {
+                                Text(if(c.archived)"恢复医生" else "删除医生",color=if(c.archived)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                            }
                         }
-                    }
+                    }}
                     item {MenuRow("个人账本",androidx.compose.material.icons.Icons.Outlined.AccountBalanceWallet){go("account/"+c.id)}}
                     if(!c.archived)item {Row {
                         TextButton({go("sales/"+c.id)}){Text(if(LocalDesk.current.mode.purchases)"纯销录入" else "销量录入")}
@@ -130,8 +131,8 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                     item { Text("创建于 "+stamp(c.created)+"\n修改于 "+stamp(c.modified),style=MaterialTheme.typography.bodySmall) }
                 }
                 if(action.isNotBlank()) AlertDialog({action=""},title={Text(action+"这份档案？")},
-                    text={Text(if(action=="永久删除") "将删除档案、归属历史和自定义字段内容，无法撤回。" else c.name)},
-                    confirmButton={TextButton({val remove=action=="永久删除";action="";submit { if(remove) repo.delete(c) else repo.archive(c);back() }}) { Text("确认") }},
+                    text={Text(if(c.archived)"恢复「${c.name}」后，可继续录入业务。" else "「${c.name}」将从在册名单移除。历史销量、结算、转账和未结余额全部保留，可从客户档案的「已删除」中恢复。")},
+                    confirmButton={TextButton({action="";submit {repo.archive(c);back()}}) { Text("确认"+action) }},
                     dismissButton={TextButton({action=""}) { Text("取消") }})
             } else {
                 val initial=remember { c?:Customer() }

@@ -43,9 +43,16 @@ internal fun RowScope.ActionTile(title:String,icon:ImageVector,selected:Boolean,
 
 @Composable
 internal fun BadgeIcon(icon:ImageVector){
-    val colors=MaterialTheme.colorScheme
-    Box(Modifier.size(40.dp).background(colors.primaryContainer,RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center){
-        Icon(icon,null,Modifier.size(22.dp),tint=colors.primary)
+    val tint=when(icon){
+        Icons.Outlined.People,Icons.Outlined.Person -> Color(0xFF3378EE)
+        Icons.Outlined.Inventory2,Icons.Outlined.Vaccines,Icons.Outlined.Medication -> Color(0xFF6559D8)
+        Icons.Outlined.Storage,Icons.Outlined.Domain -> Color(0xFF148779)
+        Icons.Outlined.Tune,Icons.Outlined.Event -> Color(0xFFD56A08)
+        Icons.Outlined.Info -> Color(0xFF687284)
+        else -> lake
+    }
+    Box(Modifier.size(34.dp).background(tint,RoundedCornerShape(9.dp)),contentAlignment=Alignment.Center){
+        Icon(icon,null,Modifier.size(21.dp),tint=Color.White)
     }
 }
 
@@ -106,11 +113,11 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
             DirectoryFilter("全部医院",hospitals,hospital){hospital=it;department=""}
             DirectoryFilter("全部科室",departments,department){department=it}
         }}
-        if(!pick)item {Segments(listOf("在册","已归档"),if(archived)1 else 0){archived=it==1;hospital="";department=""}}
+        if(!pick)item {Segments(listOf("在册","已删除"),if(archived)1 else 0){archived=it==1;hospital="";department=""}}
         item {Caption("共 "+matches.size+" 位客户")}
         if(matches.isEmpty())item {Text("没有符合条件的客户")}
         items(matches,key={it.id}){p->
-            Card({select(p.id)},Modifier.fillMaxWidth()){
+            Card({select(p.id)},Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
                 Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.primaryContainer,CircleShape),contentAlignment=Alignment.Center){
                         Text(p.name.take(1),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)

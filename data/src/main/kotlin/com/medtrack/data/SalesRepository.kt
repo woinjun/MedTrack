@@ -108,6 +108,11 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
         if(old!=null && (dao.used(p.id)||dao.prices(p.id).isNotEmpty())) require(old.unit==p.unit && old.spec==p.spec) { "已有业务记录，变更规格或单位请新建产品" }
         dao.save(p.copy(name=p.name.trim(),spec=p.spec.trim()))
     }
+    // 只更新启用状态，不能用编辑页尚未保存的草稿覆盖历史资料。
+    suspend fun setProductActive(id:String,active:Boolean)=db.withTransaction {
+        val stored=requireNotNull(dao.product(id)) { "产品已不存在" }
+        dao.save(stored.copy(active=active))
+    }
     suspend fun delete(p:Product)=db.withTransaction {
         require(!dao.used(p.id)) { "已有业务记录，请停用产品" }
         dao.remove(p)

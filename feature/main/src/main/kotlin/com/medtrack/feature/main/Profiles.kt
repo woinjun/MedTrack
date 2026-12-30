@@ -34,10 +34,13 @@ internal fun Sheet(title:String,close:()->Unit,content:@Composable ColumnScope.(
 internal fun ProductSheet(close:()->Unit){
     val d=LocalDesk.current
     var search by remember {mutableStateOf("")}
+    var history by remember {mutableStateOf(d.products.none {it.active})}
     Sheet("选择产品",close){
+        if(d.products.any {!it.active})Segments(listOf("在用","已删除"),if(history)1 else 0){history=it==1}
+        if(history)Caption("仅查看历史记录。恢复产品后可继续录入。")
         Input("搜索产品名称或规格",search){search=it}
         LazyColumn(Modifier.heightIn(max=420.dp)){
-            items(d.products.filter {it.full.contains(search.trim(),true)}){p->
+            items(d.products.filter {it.active!=history && it.full.contains(search.trim(),true)}){p->
                 Line(p.name,p.spec+" "+p.unit,if(p==d.current)"已选" else "",p.symbol){d.select(p.id);close()}
             }
         }
@@ -50,11 +53,15 @@ internal fun Catalog(go:(String)->Unit,back:()->Unit){
     var month by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
     var open by remember {mutableStateOf(false)}
     val totals=d.all.filter {it.month==month}.groupBy {it.product}.mapValues {it.value.sumOf {r->r.quantity}}
+    var deleted by rememberSaveable {mutableStateOf(false)}
+    val visible=d.products.filter {it.active!=deleted && it.full.contains(search.trim(),true)}
     Page("产品管理",back){
-        item {Strip("产品档案 · "+d.products.size){Button({go("product")}){Icon(Icons.Outlined.Add,null);Text("新增产品")}}}
+        item {Strip("产品档案 · "+visible.size){Button({go("product")}){Icon(Icons.Outlined.Add,null);Text("新增产品")}}}
+        item {Segments(listOf("在用","已删除"),if(deleted)1 else 0){deleted=it==1}}
         item {Input("搜索产品名称或规格",search){search=it}}
         item {Strip(if(d.mode.purchases)"当月纯销" else "当月销量"){TextButton({open=true}){Icon(Icons.Outlined.DateRange,null);Text("  "+YearMonth.parse(month).cn())}}}
-        items(d.products.filter {it.full.contains(search.trim(),true)}){p->
+        if(visible.isEmpty())item {Caption(if(deleted)"没有匹配的已删除产品" else "没有匹配的在用产品")}
+        items(visible,key={it.id}){p->
             Line(p.full+" · "+p.unit,p.note.take(30),amount(totals[p.id]?:0L)+" "+p.unit,p.symbol){go("productEdit/"+p.id)}
         }
     }
@@ -71,7 +78,7 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
     val stored by repo.rates.collectAsState(null)
     val options by repo.options.collectAsState(emptyList())
     if(products==null || stored==null)return
-    val initial=remember {products!!.find {it.id==id}?:Product(unit="支")}
+    val initial=remember(id) {if(id.isEmpty())Product(unit="支") else products!!.find {it.id==id}}?:return
     var p by remember {mutableStateOf(initial)}
     var prices by remember {mutableStateOf(stored!!.filter {it.product==p.id})}
     var editing by remember {mutableStateOf<ProductRate?>(null)}
@@ -83,6 +90,31 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
     var policy by remember {mutableStateOf(false)}
     val business=LocalDesk.current.mode
     val currentRule=draft?:LocalDesk.current.rules.policy(p.id,YearMonth.now().toString())
+    var confirming by remember {mutableStateOf(false)}
+    val action=if(initial.active)"删除产品" else "恢复产品"
+    if(confirming)AlertDialog({confirming=false},title={Text(action+"？")},
+        text={Text(if(initial.active)"「${initial.name}」将从在用列表移除。价格、业绩、进货、结算和未结余额全部保留。可在「已删除」中恢复。未保存的编辑会放弃。" else "恢复「${initial.name}」后可继续录入，原有记录保持不变。")},
+        dismissButton={TextButton({confirming=false}){Text("取消")}},
+        confirmButton={TextButton({
+            confirming=false
+            busy=true
+            scope.launch(Dispatchers.Main.immediate) {
+                try {repo.setProductActive(id,!initial.active);back()}
+                catch(e:CancellationException){throw e}
+                catch(_:Exception){error="操作失败，请重新打开产品后再试"}
+                finally {busy=false}
+            }
+        },enabled=!busy){Text(if(initial.active)"确认删除" else "确认恢复")}})
+    if(!initial.active){
+        Page("已删除的产品",back){
+            item {Paper {Text(initial.name,style=MaterialTheme.typography.titleLarge);Caption(initial.spec+" · "+initial.unit);Text(initial.note)}}
+            item {Button({confirming=true},Modifier.fillMaxWidth(),enabled=!busy){Text(action)}}
+            item {Caption("在看板的产品选择器中切换到「已删除」，即可查看历史业绩和结算。")}
+            items(prices){r->Paper {Text(r.start+" 至 "+if(r.end=="9999-12-31")"长期" else r.end);Text(displayMoney(r.cents)+" / "+initial.unit)}}
+        }
+        Failure(error){error=""}
+        return
+    }
     if(policy){
         RuleEditor(p,draft,{policy=false}){draft=it;policy=false}
         return
@@ -121,7 +153,6 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
                 Caption(if(next==null)"$after 起未定价" else "$after 至 "+LocalDate.parse(next.start).minusDays(1)+" 未定价")
             }
         }
-        if(id!="")item {Toggle("启用产品",p.active){p=p.copy(active=it)}}
         item {Button({if(!busy){busy=true;scope.launch(Dispatchers.Main.immediate) {
             try {repo.saveProfile(p.copy(unit=p.unit.trim()),prices,draft);back()}
             catch(e:IllegalArgumentException){error=e.message.orEmpty()}
@@ -129,6 +160,9 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
             catch(_:Exception){error="保存失败，请检查产品和单位是否重复"}
             finally {busy=false}
         }}},Modifier.fillMaxWidth(),enabled=!busy){Text("保存产品")}}
+        if(id.isNotEmpty())item {
+            TextButton({confirming=true},Modifier.fillMaxWidth(),enabled=!busy){Text(action,color=MaterialTheme.colorScheme.error)}
+        }
     }
     custom?.let {raw->AlertDialog({custom=null},title={Text("新增单位")},text={Input("单位名称",raw){custom=it}},
         confirmButton={TextButton({p=p.copy(unit=raw.trim());custom=null},enabled=raw.trim().length in 1..12){Text("选用")}})}

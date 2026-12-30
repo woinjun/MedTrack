@@ -221,6 +221,9 @@ internal fun Doctor(id:String,go:(String)->Unit,back:()->Unit){
                 OutlinedButton({go("$path/$id")},Modifier.weight(1f),enabled=path!="move" || d.left(id)>0){Text(label)}
             }
         }}
+        if(d.doctors.containsKey(id))item {
+            MenuRow(if(d.doctors[id]?.archived==true)"医生档案 · 已删除" else "医生档案",Icons.Outlined.Person){go("detail/"+id)}
+        }
         if(events.isEmpty())item {Caption("暂无记录")}
         items(events){(e,total)->
             val ink=listOf(Color(0xff00623c),Color(0xffa01c32),Color(0xff784000))[e.kind]

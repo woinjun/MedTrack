@@ -16,6 +16,53 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[29,35],application=Application::class)
 class SalesTest {
+    @Test fun archiveAndRestorePreserveProductBook()=runBlocking {
+        val db=Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),MedTrackDatabase::class.java).build()
+        try {
+            val contacts=ContactRepository(db)
+            val repo=SalesRepository(db)
+            val h=DirectoryItem(kind=Kind.HOSPITAL,name="明湖医院")
+            val c=Customer(name="医生甲",hospital=h.id)
+            val other=Customer(name="医生乙",hospital=h.id)
+            contacts.saveItem(h)
+            contacts.save(c,emptyMap(),false)
+            contacts.save(other,emptyMap(),false)
+            val p=Product(name="测试产品")
+            repo.product(p)
+            val month=java.time.YearMonth.now()
+            val date=month.atDay(1).toString()
+            repo.price(ProductRate(product=p.id,start=date,end="9999-12-31",cents=8000))
+            val sale=SaleInput(c.id,p.id,"_",month.toString(),true,10000)
+            repo.record(sale)
+            val order=Purchase(product=p.id,hospital=h.id,date=date,monthly=true,quantity=12000)
+            repo.buy(order)
+            val payment=BookEntry(product=p.id,customer=c.id,date=date,method="现金",cents=20000)
+            repo.post(payment)
+            repo.post(payment.copy(id=newId(),recipient=other.id,cents=10000))
+            suspend fun checkHistory(){
+                val rows=repo.lines.first().filter {it.counted}.map {it.sale}
+                assertEquals(10000L,rows.single().quantity)
+                assertEquals(12000L,repo.purchases.first().single().quantity)
+                val totals=positions(p.id,rows,repo.rates.first(),repo.entries.first())
+                assertEquals(50000L,totals.getValue(c.id).left)
+                assertEquals(10000L,totals.getValue(other.id).left)
+                assertEquals(1,contacts.history(c.id).first().size)
+            }
+            checkHistory()
+            repo.setProductActive(p.id,false)
+            assertFalse(repo.products.first().single().active)
+            assertTrue(runCatching {repo.post(payment.copy(id=newId()))}.isFailure)
+            assertTrue(runCatching {repo.buy(order.copy(id=newId(),date=month.plusMonths(1).atDay(1).toString()))}.isFailure)
+            contacts.archive(c)
+            checkHistory()
+            repo.setProductActive(p.id,true)
+            assertTrue(runCatching {repo.post(payment.copy(id=newId()))}.isFailure)
+            contacts.archive(c)
+            checkHistory()
+            repo.post(payment.copy(id=newId()))
+            assertEquals(3,repo.entries.first().size)
+        } finally {db.close()}
+    }
     @Test fun datedPriceAndGoal()=runBlocking {
         val db=Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),MedTrackDatabase::class.java).build()
         try {

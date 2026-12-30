@@ -14,7 +14,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -60,11 +60,16 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     val rules=sales?.rules?.collectAsState(emptyList())?.value.orEmpty()
     val orders=sales?.purchases?.collectAsState(emptyList())?.value.orEmpty()
     val modes=sales?.modes?.collectAsState(emptyList())?.value.orEmpty()
-    val desk=remember(selected,products,lines,rates,entries,people,directory,rules,orders,modes) {
-        Desk(selected,products,lines.filter {it.counted}.map {it.sale},rates,entries,people,directory,rules,orders,modes){selected=it;prefs.edit {putString("product",selected)}}
+    var history by rememberSaveable {mutableStateOf("")}
+    val desk=remember(selected,history,products,lines,rates,entries,people,directory,rules,orders,modes) {
+        val current=history.ifEmpty {selected.takeIf {id->products.any {it.id==id && it.active}}.orEmpty()}
+        Desk(current,products,lines.filter {it.counted}.map {it.sale},rates,entries,people,directory,rules,orders,modes){id->
+            if(products.any {it.id==id && !it.active})history=id
+            else {history="";selected=id;prefs.edit {putString("product",id)}}
+        }
     }
-    LaunchedEffect(desk.current?.id) {
-        desk.current?.let {if(it.id!=selected)desk.select(it.id)}
+    LaunchedEffect(desk.current?.id,desk.current?.active) {
+        desk.current?.let {if(it.active && (it.id!=selected || history.isNotEmpty()))desk.select(it.id)}
     }
     CompositionLocalProvider(LocalDesk provides desk) {
     NavHost(navController = nav, startDestination = "main") {
@@ -103,8 +108,8 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                     ActionTile("批量新增客户",Icons.Outlined.GroupAdd,false){nav.navigate("batch")}
                 }}
                 item {MenuGroup {
-                    Line("客户档案","查看在册和已归档的客户","",Icons.Outlined.People){nav.navigate("customers")}
-                    HorizontalDivider(Modifier.padding(horizontal=16.dp))
+                    Line("客户档案","查看在册客户与恢复已删除档案","",Icons.Outlined.People){nav.navigate("customers")}
+                    HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
                     Line("客户自定义字段","补充档案信息","",Icons.Outlined.Tune){nav.navigate("fields")}
                 }}
             }
@@ -127,6 +132,7 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
 @Composable
 private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: (String) -> Unit) {
     val mode=LocalDesk.current.mode
+    val readOnly=LocalDesk.current.current?.active==false
     val entryLabels=buildMap {
         if(mode.purchases)put("purchase","进货录入")
         put("sales",if(mode.purchases)"纯销录入" else "销量录入")
@@ -139,30 +145,30 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
     var showEntries by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(tabs[pager.currentPage.coerceAtMost(tabs.lastIndex)].label, fontWeight = FontWeight.Bold) }, actions = {
-            IconButton(onClick = onSettings, modifier = Modifier.testTag("settings")) { Icon(Icons.Outlined.Settings, "设置") }
+        topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(tabs[pager.currentPage.coerceAtMost(tabs.lastIndex)].label, fontSize=30.sp,letterSpacing=(-0.6).sp,fontWeight = FontWeight.Bold) }, actions = {
+            IconButton(onClick = onSettings, modifier = Modifier.testTag("settings")) { Icon(Icons.Outlined.Settings, "设置",tint=MaterialTheme.colorScheme.primary) }
         }) },
         bottomBar = {
             val colors=MaterialTheme.colorScheme
             Row(Modifier.fillMaxWidth().background(colors.surface).navigationBarsPadding()
-                .selectableGroup().padding(horizontal=16.dp,vertical=9.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                .selectableGroup().padding(horizontal=12.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 tabs.forEachIndexed { i,tab ->
                     val active=pager.currentPage==i
                     val ink=if(active)colors.primary else colors.onSurfaceVariant
                     Column(Modifier.weight(1f).testTag("tab_"+i).clip(RoundedCornerShape(12.dp))
-                        .background(if(active)colors.primaryContainer else Color.Transparent)
+
                         .selectable(selected=active,role=Role.Tab,onClick={scope.launch {pager.animateScrollToPage(i)}})
                         .padding(vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Icon(tab.icon,null,Modifier.size(22.dp),tint=ink)
+                        Icon(tab.icon,null,Modifier.size(25.dp),tint=ink)
                         Spacer(Modifier.height(3.dp))
-                        Text(tab.label,color=ink,fontSize=13.sp,lineHeight=18.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
+                        Text(tab.label,color=ink,fontSize=12.sp,lineHeight=16.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
                     }
                 }
             }
         },
         floatingActionButton = {
-            FloatingActionButton(onClick = { showEntries = true }, modifier = Modifier.testTag("add"),
-                shape=RoundedCornerShape(16.dp),containerColor=lake,contentColor=Color.White) {
+            if(!readOnly)FloatingActionButton(onClick = { showEntries = true }, modifier = Modifier.testTag("add"),
+                shape=RoundedCornerShape(50),containerColor=lake,contentColor=Color.White) {
                 Icon(Icons.Outlined.Add, "新增录入")
             }
         },
@@ -223,11 +229,11 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
         item {Caption("管理与设置")}
         item { MenuGroup {
             Line("客户管理","新增、批量新增与客户档案","",Icons.Outlined.People){onNavigate("manage")}
-            HorizontalDivider(Modifier.padding(horizontal=16.dp))
+            HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
             Line("产品管理",if(LocalDesk.current.mode.purchases)"纯销、考核规则与结算价" else "产品资料与结算价","",Icons.Outlined.Inventory2){onNavigate("products")}
-            HorizontalDivider(Modifier.padding(horizontal=16.dp))
+            HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
             Line("业务管理","区分院内外与进货管理","",Icons.Outlined.Tune){onNavigate("business")}
-            HorizontalDivider(Modifier.padding(horizontal=16.dp))
+            HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
             Line("数据管理","导入、导出与备份","",Icons.Outlined.Storage){onNavigate("data")}
         }}
         item { Line("版本与关于","检查更新与查看更新日志","",Icons.Outlined.Info){onNavigate("about")} }
@@ -238,7 +244,7 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
 @Composable
 internal fun Page(title: String, onBack: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
-        TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(title,fontWeight=FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } })
+        CenterAlignedTopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(title,fontSize=18.sp,fontWeight=FontWeight.SemiBold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "返回",Modifier.size(32.dp),tint=MaterialTheme.colorScheme.primary) } })
     }) { padding ->
         LazyColumn(modifier = Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp,6.dp,16.dp,28.dp), verticalArrangement = sectionSpacing, content = content)
     }

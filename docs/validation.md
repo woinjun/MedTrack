@@ -1,3 +1,9 @@
+# Medtrack 1.8.1 本地验收
+
+- com.medtrack.app，版本号 17。沿用 1.8.0 签名，APK v3 签名和 zipalign 验证通过。SHA-256 为 `ca286a0b67d4c54aa23fd75e02925c1c95cd60f7f989a540a53b4dfeed0bc14e`。
+- 最终 assembleRelease、testDebugUnitTest、core:model:test 和 lintDebug 通过。100 项测试，0 失败、0 跳过。data 有三条 UseKtx 建议。
+- Android 10、15 模拟环境核对产品和医生删除、恢复前后的销量、进货、归属、付款和转账余额。界面测试覆盖两类档案的删除恢复。新增产品测试曾有一次超时，专项及全量复测通过。未进行真机覆盖升级。
+
 # Medtrack 1.8.0 本地验收
 
 - 版本号 16，包名 com.medtrack.app。正式 APK 延用 1.7.0 的签名，v3 签名和 zipalign 验证通过。SHA-256 为 `8a97c3897ef59d8acdfea4d32246a5c9703e8112f4d48dbe2008009507af26da`。

@@ -26,10 +26,10 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 
 internal val glyphs=listOf(Icons.Outlined.Vaccines,Icons.Outlined.Medication,Icons.Outlined.Adjust,Icons.Outlined.Science,Icons.Outlined.WaterDrop)
 internal val Product.symbol get()=glyphs.getOrNull(glyph?:0)?:glyphs.first()
-internal val Product.full get()=listOf(name,spec).filter {it.isNotBlank()}.joinToString(" · ")+(if(active)"" else "（已停用）")
+internal val Product.full get()=listOf(name,spec).filter {it.isNotBlank()}.joinToString(" · ")+(if(active)"" else "（已删除）")
 internal class Desk(selected:String,val products:List<Product>,val all:List<Sale>,val rates:List<ProductRate>,val entries:List<BookEntry>,val people:List<Customer>,val directory:List<DirectoryItem>,val rules:List<PerformanceRule>,val orders:List<Purchase>,val modes:List<BusinessMode>,val select:(String)->Unit) {
     val mode=modes.mode()
-    val current=products.find {it.id==selected}?:products.firstOrNull {it.active}?:products.firstOrNull()
+    val current=products.find {it.id==selected}?:products.firstOrNull {it.active}
     val rows=all.filter {it.product==current?.id}
     val activity=activityRows(current?.id.orEmpty(),rows,orders)
     val performance=activity.performance(current?.id.orEmpty(),rules,modes)
@@ -65,7 +65,7 @@ internal fun Line(title:String,subtitle:String,value:String,icon:ImageVector,act
     }
 }
 @Composable
-internal fun BigNumber(value:String){Text(value,fontWeight=FontWeight.Bold,fontSize=33.sp,lineHeight=41.sp)}
+internal fun BigNumber(value:String){Text(value,fontWeight=FontWeight.Bold,fontSize=35.sp,lineHeight=43.sp,letterSpacing=(-0.8).sp)}
 @Composable
 internal fun Strip(title:String,action:@Composable ()->Unit){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
@@ -75,7 +75,11 @@ internal fun Strip(title:String,action:@Composable ()->Unit){
 }
 @Composable
 internal fun EmptyProducts(go:(String)->Unit){
-    Paper {Text("还没有产品",fontWeight=FontWeight.Bold);Caption("添加产品和结算价后，即可按产品记录销量与结算。")
+    var choosing by remember {mutableStateOf(false)}
+    val history=LocalDesk.current.products.isNotEmpty()
+    if(choosing)ProductSheet {choosing=false}
+    Paper {Text(if(history)"暂无在用产品" else "还没有产品",fontWeight=FontWeight.Bold);Caption("添加产品和结算价后，即可按产品记录销量与结算。")
+        if(history)TextButton({choosing=true}){Text("查看历史产品")}
         Button({go("product")},Modifier.fillMaxWidth()){Text("新增产品")}}
 }
 @Composable
@@ -114,10 +118,10 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
     val scope=rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing) {
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
-        item {Line(p.name,p.spec,"切换产品",p.symbol){choosing=true}}
+        item {Line(p.name,if(p.active)p.spec else "已删除 · 仅查看历史","切换产品",p.symbol){choosing=true}}
         item {Hero(modifier=Modifier.clip(paperShape).testTag("performanceCard").clickable(onClickLabel="查看业绩详情"){monthClick(now.toString())}) {
             Strip("本月业绩  ·  "+now.monthValue+"月"){
-                if(d.mode.purchases)Text("考核设置",Modifier.clip(paperShape).background(Color.White.copy(.15f)).clickable {go("rules/"+p.id)}.padding(12.dp,9.dp),fontSize=14.sp)
+                if(p.active && d.mode.purchases)Text("考核设置",Modifier.clip(paperShape).background(Color.White.copy(.15f)).clickable {go("rules/"+p.id)}.padding(12.dp,9.dp),fontSize=14.sp)
             }
             Row(verticalAlignment=Alignment.CenterVertically){
                 Box(Modifier.weight(1f)){BigNumber(d.qty(q))}
@@ -126,9 +130,9 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
             Sources(d.mode.resolve(d.rules.policy(p.id,now.toString())),d.performance.filter {it.month==now.toString()})
             Rail(ratio?.coerceIn(0f,1f)?:0f,true)
             Row {
-                Column(Modifier.weight(1f).testTag("editGoal").clickable {failed=false;edit=target?.let {amount(it)}.orEmpty()}){
-                    Row(verticalAlignment=Alignment.CenterVertically){Text("本月目标  ",color=hint);Icon(Icons.Outlined.Edit,"编辑目标",Modifier.size(15.dp))}
-                    Text(target?.let {d.qty(it)}?:"点击设置",fontWeight=FontWeight.Bold)
+                Column(Modifier.weight(1f).testTag("editGoal").clickable(enabled=p.active) {failed=false;edit=target?.let {amount(it)}.orEmpty()}){
+                    Row(verticalAlignment=Alignment.CenterVertically){Text("本月目标  ",color=hint);if(p.active)Icon(Icons.Outlined.Edit,"编辑目标",Modifier.size(15.dp))}
+                    Text(target?.let {d.qty(it)}?:if(p.active)"点击设置" else "—",fontWeight=FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f)){Text("完成率",color=hint);Text(ratio?.let {java.text.DecimalFormat("0.#").format(it*100)+"%"}?:"—",fontWeight=FontWeight.Bold)}
             }
