@@ -23,6 +23,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import com.medtrack.data.ContactRepository
 import com.medtrack.data.DuplicateContact
 import com.medtrack.database.*
@@ -120,15 +122,41 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                         TextButton({go("sales/"+c.id)}){Text(if(LocalDesk.current.mode.purchases)"纯销录入" else "销量录入")}
                         TextButton({go("payment/"+c.id)}){Text("结算录入")}
                     }}
-                    item { Text("备注　"+c.note.ifBlank { "—" }) }
+                    item {Paper {
+                        Text("备注",fontWeight=FontWeight.SemiBold)
+                        if(c.note.isBlank())Caption("暂无备注") else Text(c.note)
+                    }}
                     items(fields.filter { it.visible }) { f->
                         val v=saved[f.id]
                         if(v!=null && f.type==FieldType.SECRET) SecretRow(f.name,v,repo,submit)
-                        else Text(f.name+"　"+(v?.value?.replace("\n","、") ?: "—"))
+                        else Paper {Caption(f.name);Text(v?.value?.replace("\n","、") ?: "—")}
                     }
-                    item { Text("归属历史",style=MaterialTheme.typography.titleMedium) }
-                    items(history) { Text(it.snapshot+"\n"+stamp(it.since)+" 至 "+(it.until?.let(::stamp)?:"现在")) }
-                    item { Text("创建于 "+stamp(c.created)+"\n修改于 "+stamp(c.modified),style=MaterialTheme.typography.bodySmall) }
+                    item {Paper {
+                        Strip("归属历史"){Caption("共 "+history.size+" 条")}
+                        history.forEachIndexed {i,h->
+                            val current=h.until==null
+                            val accent=if(current)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            if(i>0)HorizontalDivider(Modifier.padding(start=22.dp),color=MaterialTheme.colorScheme.outlineVariant)
+                            Row(Modifier.fillMaxWidth().padding(vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                                Box(Modifier.padding(top=7.dp).size(10.dp).background(accent,androidx.compose.foundation.shape.CircleShape))
+                                Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)){
+                                    Row(verticalAlignment=Alignment.CenterVertically){
+                                        Text(h.snapshot,Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
+                                        if(current)Text("当前",Modifier.background(accent.copy(.10f),paperShape).padding(9.dp,3.dp),color=accent,fontSize=12.sp)
+                                    }
+                                    Caption(stamp(h.since).take(10)+"  —  "+(h.until?.let {stamp(it).take(10)}?:"至今"))
+                                }
+                            }
+                        }
+                    }}
+                    item {Paper {
+                        listOf("创建于" to c.created,"修改于" to c.modified).forEach {(label,date)->
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
+                                Caption(label)
+                                Text(stamp(date),fontSize=14.sp,fontWeight=FontWeight.Medium)
+                            }
+                        }
+                    }}
                 }
                 if(action.isNotBlank()) AlertDialog({action=""},title={Text(action+"这份档案？")},
                     text={Text(if(c.archived)"恢复「${c.name}」后，可继续录入业务。" else "「${c.name}」无业务记录时将永久删除。有关联账目的客户会移出在册名单，保留历史记录与余额，可从已删除名单恢复。")},
@@ -141,11 +169,28 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                 var discard by remember { mutableStateOf(false) }
                 val original=remember {listOf(names[initial.hospital].orEmpty(),names[initial.department].orEmpty(),names[initial.title].orEmpty())}
                 val labels=remember {original.toMutableStateList()}
-                fun leave() {if(person!=initial || edits.isNotEmpty() || labels!=original)discard=true else back()}
+                var bulk by rememberSaveable {mutableStateOf(false)}
+                var raw by remember {mutableStateOf("")}
+                var leaving by remember {mutableStateOf(false)}
+                fun exit(){
+                    if(leaving || busy)return
+                    leaving=true
+                    discard=false
+                    back()
+                }
+                fun leave(){
+                    if(leaving || busy || discard || duplicate)return
+                    val changed=edits.any {(key,v)->
+                        val secret=fields.any {it.id==key && it.type==FieldType.SECRET}
+                        if(secret)v.isNotEmpty() else v!=saved[key]?.value.orEmpty()
+                    }
+                    if(person!=initial || changed || labels.toList()!=original || raw.isNotBlank())discard=true else exit()
+                }
                 fun save(confirmed:Boolean){submit {repo.saveNamed(person,labels[0],labels[1],labels[2],edits.toMap(),confirmed);back()}}
-                BackHandler { if(!busy) leave() }
+                if(bulk) BatchContacts(repo,raw,{raw=it},{bulk=false},::leave) else {
+                BackHandler {leave()}
                 Page(if(c==null) "新增客户" else "编辑客户",{if(!busy) leave()}) {
-                    if(c==null)item {Segments(listOf("单个新增","批量新增"),0){if(it==1)go("batch")}}
+                    if(c==null)item {Segments(listOf("单个新增","批量新增"),0){if(it==1 && !busy)bulk=true}}
                     item { Input("姓名 *",person.name) { person=person.copy(name=it) } }
                     item { Input("手机号",person.phone) { person=person.copy(phone=it) } }
                     items(listOf(Kind.HOSPITAL,Kind.DEPARTMENT,Kind.TITLE)){k->
@@ -180,8 +225,9 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                     }
                     item { Button({save(false)},Modifier.fillMaxWidth(),enabled=!busy) { Text("保存客户") } }
                 }
+                }
                 if(duplicate || discard) AlertDialog({duplicate=false;discard=false},title={Text(if(duplicate) "已有同名或同手机号客户，仍要保存？" else "放弃本次修改？")},
-                    confirmButton={TextButton({if(duplicate) {duplicate=false;save(true)} else back()}) { Text("确认") }},
+                    confirmButton={TextButton({if(duplicate) {duplicate=false;save(true)} else exit()}) { Text("确认") }},
                     dismissButton={TextButton({discard=false;duplicate=false}) { Text("继续编辑") }})
             }
         }

@@ -21,13 +21,13 @@ private val kinds=listOf(Kind.HOSPITAL,Kind.PHARMACY)
 internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
     val d=LocalDesk.current
     var type by rememberSaveable {mutableIntStateOf(kinds.indexOf(initial))}
-    val kind=kinds[type]
+    val kind=if(d.mode.channels)kinds[type] else Kind.HOSPITAL
     val label=kind.terminalLabel
     var query by rememberSaveable(kind){mutableStateOf("")}
     var edit by remember {mutableStateOf<DirectoryItem?>(null)}
     val list=d.directory.filter {it.kind==kind && it.name.contains(query.trim(),true)}.sortedByDescending {it.active}
     Page("终端管理",back){
-        item {Segments(listOf("医院","药店"),type){type=it}}
+        if(d.mode.channels)item {Segments(listOf("医院","药店"),type){type=it}}
         item {Input("搜索"+label,query){query=it}}
         item {Strip(label+" · "+list.size){
             Button({edit=DirectoryItem(kind=kind,name=query.trim())}){
@@ -69,14 +69,14 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
 }
 
 @Composable
-internal fun TerminalPicker(pharmacyOnly:Boolean,selected:String,close:()->Unit,manage:(Kind)->Unit,pick:(String)->Unit){
+internal fun TerminalPicker(pharmacyOnly:Boolean,allowPharmacy:Boolean,selected:String,close:()->Unit,manage:(Kind)->Unit,pick:(String)->Unit){
     val d=LocalDesk.current
     var query by remember {mutableStateOf("")}
     var filter by remember {mutableIntStateOf(if(pharmacyOnly)2 else 0)}
-    val list=d.directory.filter {it.active && it.kind in kinds && (filter==0 || it.kind==kinds[filter-1]) && it.name.contains(query.trim(),true)}
+    val list=d.directory.filter {it.active && (allowPharmacy || it.kind==Kind.HOSPITAL) && it.kind in kinds && (filter==0 || it.kind==kinds[filter-1]) && it.name.contains(query.trim(),true)}
     Sheet(if(pharmacyOnly)"选择药店" else "选择终端",close){
-        if(!pharmacyOnly)Segments(listOf("全部","医院","药店"),filter){filter=it}
-        Input(if(pharmacyOnly)"搜索药店" else "搜索医院或药店",query){query=it}
+        if(!pharmacyOnly && allowPharmacy)Segments(listOf("全部","医院","药店"),filter){filter=it}
+        Input(if(pharmacyOnly)"搜索药店" else if(allowPharmacy)"搜索医院或药店" else "搜索医院",query){query=it}
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
             if(pharmacyOnly)TextButton({pick("")}){Text("不指定药店")}
             TextButton({manage(if(filter==2)Kind.PHARMACY else Kind.HOSPITAL)}){Text(if(pharmacyOnly)"管理药店" else "管理终端")}
@@ -97,6 +97,6 @@ internal fun Channel(outlet:String?,go:(String)->Unit,set:(String?)->Unit){
     Segments(listOf("院内","院外"),if(outlet==null)0 else 1){set(if(it==0)null else outlet.orEmpty())}
     if(outlet!=null){
         Selector("药店（选填）",d.names[outlet]?:"不指定",Icons.Outlined.LocalPharmacy){pick=true}
-        if(pick)TerminalPicker(true,outlet,{pick=false},{pick=false;go("pharmacies")}){set(it);pick=false}
+        if(pick)TerminalPicker(true,true,outlet,{pick=false},{pick=false;go("pharmacies")}){set(it);pick=false}
     }
 }

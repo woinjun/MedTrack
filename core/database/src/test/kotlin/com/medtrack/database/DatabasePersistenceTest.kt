@@ -24,6 +24,7 @@ class DatabasePersistenceTest {
     @Test fun upgradeFrom161PreservesBusiness() = upgrade(8)
     @Test fun upgradeFrom181PreservesPurchaseScope() = upgrade(9)
     @Test fun upgradeFrom185LinksLegacyPharmacies() = upgrade(10)
+    @Test fun upgradeFrom188KeepsPastRules() = upgrade(11)
     private fun upgrade(version:Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val directory = java.io.File("build/tmp/room-test").apply { mkdirs() }
@@ -53,7 +54,7 @@ class DatabasePersistenceTest {
                 old.execSQL("INSERT INTO PerformanceRule VALUES('p','2025-01',0,1)")
                 old.execSQL("INSERT INTO Purchase(id,product,hospital,date,monthly,quantity,outlet,note,counted,created) VALUES('o','p','h','2025-01-01',1,300000,NULL,'',1,1)")
             }
-            if(version>=10)old.execSQL("UPDATE Sale SET outlet='康宁药店'")
+            if(version==10)old.execSQL("UPDATE Sale SET outlet='康宁药店'")
             if(version>=7)old.execSQL("UPDATE Sale SET lockedPrice=8000")
             if(version>=4) {
                 old.execSQL("INSERT INTO Voucher VALUES('pay',1,'c',200000,'2025-01-10','2025-01','现金','依据','','','h','','a','','',0,'',0,'',1,1,NULL,1)")
@@ -72,11 +73,11 @@ class DatabasePersistenceTest {
                 val paid=db.finance().documents().single {it.payment}.cents
                 assertEquals(140000L,paid-db.finance().links().single().cents)
             } else assertEquals(0, db.finance().documents().size)
-            if(version>=8){assertEquals(false,db.sales().purchases().first().single().unified);assertEquals(true,db.sales().purchases().first().single().restorable);assertEquals(0,db.sales().rules().first().single().inside)}
+            if(version>=8){assertEquals(false,db.sales().purchases().first().single().unified);assertEquals(true,db.sales().purchases().first().single().restorable);val rules=db.sales().rules().first();assertEquals(0,rules.single {!it.paired}.inside);assertEquals(java.time.YearMonth.now().toString(),rules.single {it.paired}.start)}
             if(version>=3) {
                 val line=db.sales().lines().first().single()
                 if(version>=7)assertEquals(8000L,line.sale.lockedPrice)
-                if(version>=10){
+                if(version==10){
                     val pharmacy=requireNotNull(db.contacts().byName(Kind.PHARMACY,"康宁药店"))
                     assertEquals(pharmacy.id,line.sale.pharmacyId)
                     assertEquals("h",line.sale.hospital)

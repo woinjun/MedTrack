@@ -116,7 +116,6 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                 }}
             }
         }
-        composable("batch") { if(contacts!=null) BatchContacts(contacts,{nav.popBackStack()}) }
         composable("settings") { SettingsPage(state, onSave, { nav.popBackStack() }, { nav.navigate(it) }) }
         listOf("data","sheet","backup").forEach {path->
             composable(path) {
@@ -124,7 +123,7 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
             }
         }
         composable("about") { VersionPage(repository,{nav.navigate(it)},{nav.popBackStack()}) }
-        listOf("changes","licenses","privacy").forEach {path->
+        listOf("licenses","privacy").forEach {path->
             composable(path) { VersionDocument(path) {nav.popBackStack()} }
         }
     }}
@@ -208,7 +207,7 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
                     val colors=MaterialTheme.colorScheme
                     val ink=when(route){"purchase"->if(colors.background.luminance()>.5f)Color(0xff00766b) else Color(0xff6cd9c0);"sales"->colors.primary;else->if(colors.background.luminance()>.5f)Color(0xff6951bc) else Color(0xffcabaff)}
                     val icon=when(route){"purchase"->Icons.Outlined.Inventory2;"sales"->Icons.Outlined.BarChart;else->Icons.Outlined.AccountBalanceWallet}
-                    val detail=when(route){"purchase"->"医院或药店 · 逐笔或整月";"sales"->"选择客户 · 区间或整月";else->"选择客户 · 金额与结算方式"}
+                    val detail=when(route){"purchase"->if(mode.channels)"医院或药店 · 逐笔或整月" else "医院 · 逐笔或整月";"sales"->"选择客户 · 区间或整月";else->"选择客户 · 金额与结算方式"}
                     Card({showEntries=false;onEntry(route)},Modifier.fillMaxWidth().testTag("entry_"+route),shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=ink.copy(.07f))) {
                         Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                             Box(Modifier.size(44.dp).background(ink.copy(.12f),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){
@@ -256,7 +255,7 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
         item { MenuGroup {
             SettingLink("客户管理","档案与新增",Icons.Outlined.People){onNavigate("manage")}
             HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
-            SettingLink("终端管理","医院与药店",Icons.Outlined.Storefront){onNavigate("terminals")}
+            SettingLink("终端管理",if(LocalDesk.current.mode.channels)"医院与药店" else "医院",Icons.Outlined.Storefront){onNavigate("terminals")}
             HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
             SettingLink("产品管理","资料与定价",Icons.Outlined.Inventory2){onNavigate("products")}
         }}

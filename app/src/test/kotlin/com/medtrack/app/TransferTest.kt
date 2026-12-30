@@ -36,9 +36,9 @@ class TransferTest {
             // Seed pre-1.8.5 purchases, including the former pharmacy-specific entries.
             listOf(inside,a,b).forEach {db.sales().save(it)}
             val sales=repo.lines.first().filter {it.counted}.map {it.sale}
-            val rows=activityRows(p.id,sales,repo.purchases.first())
+            val rows=activityRows(p.id,sales,repo.purchases.first(),emptySet())
             for((mix,q) in mapOf((0 to 0) to 1500,(0 to 1) to 1400,(1 to 0) to 1300,(1 to 1) to 1200,(2 to 0) to 500)){
-                repo.saveRule(PerformanceRule(p.id,"2026-12",mix.first,mix.second))
+                db.sales().save(PerformanceRule(p.id,"2026-12",mix.first,mix.second,paired=false))
                 val rules=repo.rules.first()
                 assertEquals(q*1000L,rows.performance(p.id,rules).sumOf {it.quantity})
                 assertEquals(1,rules.policy(p.id,"2026-11").inside)
@@ -52,7 +52,7 @@ class TransferTest {
             assertEquals(620000L,repo.purchases.first().filter {it.counted}.sumOf {it.quantity})
             val unified=repo.purchases.first().single {it.counted}
             assertTrue(unified.unified)
-            for(mix in listOf(0 to 0,0 to 1,1 to 0))assertEquals(620000L,activityRows(p.id,emptyList(),listOf(unified)).performance(p.id,listOf(PerformanceRule(p.id,"2026-12",mix.first,mix.second))).sumOf {it.quantity})
+            for(mix in listOf(0 to 0,0 to 1,1 to 0))assertEquals(620000L,activityRows(p.id,emptyList(),listOf(unified),emptySet()).performance(p.id,listOf(PerformanceRule(p.id,"2026-12",mix.first,mix.second,paired=false))).sumOf {it.quantity})
             val extra=b.copy(id=newId(),outlet=null,quantity=10000)
             val rejected=extra.copy(id=newId(),quantity=50000)
             val leave=runCatching {repo.buy(rejected)}.exceptionOrNull() as ReviewPurchase
@@ -68,7 +68,7 @@ class TransferTest {
             val modes=listOf(BusinessMode("2027-01",true,false),BusinessMode("2027-03",false,true))
             val later=rows.map {it.copy(month="2027-01")}
             assertEquals(1700000L,(rows+later).performance(p.id,repo.rules.first(),modes).sumOf {it.quantity})
-            assertEquals(1,modes.mode("2027-04").resolve(PerformanceRule(p.id,"2027-04",0,1)).inside)
+            assertEquals(0,modes.mode("2027-04").resolve(PerformanceRule(p.id,"2027-04",0,1)).inside)
             assertEquals(0,modes.mode("2027-04").resolve(PerformanceRule(p.id,"2027-04",0,0)).inside)
             repo.setBusiness(false,false)
             assertTrue(runCatching {repo.buy(extra.copy(id=newId()))}.isFailure)

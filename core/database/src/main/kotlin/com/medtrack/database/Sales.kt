@@ -46,7 +46,8 @@ data class BookEntry(@PrimaryKey val id:String=newId(),val product:String,val cu
 
 @Entity(primaryKeys=["product","start"],foreignKeys=[
     ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"],onDelete=ForeignKey.CASCADE)])
-data class PerformanceRule(val product:String,val start:String,val inside:Int=1,val outside:Int=1)
+data class PerformanceRule(val product:String,val start:String,val inside:Int=1,val outside:Int=1,
+    @ColumnInfo(defaultValue="0") val paired:Boolean=true)
 
 @Entity(indices=[Index("product","hospital","date"),Index("hospital")],foreignKeys=[
     ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"]),

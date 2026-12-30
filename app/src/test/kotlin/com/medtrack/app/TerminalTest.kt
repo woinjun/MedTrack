@@ -43,10 +43,21 @@ class TerminalTest {
             val sales=repo.lines.first().filter {it.counted}.map {it.sale}
             assertTrue(sales.all {it.hospital==h && it.customer==doctor.id})
             assertEquals(104000L,positions(p.id,sales,repo.rates.first(),emptyList()).getValue(doctor.id).due)
-            val rows=activityRows(p.id,sales,repo.purchases.first())
+            val rows=activityRows(p.id,sales,repo.purchases.first(),setOf(store.id))
             val grouped=rows.performance(p.id,listOf(PerformanceRule(p.id,"2026-12",0,1))).groupBy {it.hospital}
             assertEquals(33000L,grouped.getValue(h).sumOf {it.quantity})
-            assertEquals(50000L,grouped.getValue(store.id).sumOf {it.quantity})
+            assertFalse(store.id in grouped)
+            val both=rows+rows.first {it.sale!=null}.copy(shop=null,pharmacy=false,quantity=7000)
+            for((choice,expected) in mapOf((1 to 1) to 20000L,(0 to 1) to 33000L,(1 to 0) to 57000L,(0 to 0) to 70000L)){
+                repo.saveRule(PerformanceRule(p.id,"2026-12",choice.first,choice.second))
+                assertEquals(expected,both.performance(p.id,repo.rules.first()).sumOf {it.quantity})
+            }
+            assertTrue(runCatching {repo.saveRule(PerformanceRule(p.id,"2026-12",1,2))}.isFailure)
+            val hospitalOnly=BusinessMode("2026-12",false,true)
+            assertEquals(20000L,both.performance(p.id,repo.rules.first(),listOf(hospitalOnly)).sumOf {it.quantity})
+            repo.setBusiness(false,true)
+            assertTrue(runCatching {repo.buy(drug.copy(id=newId(),date="2027-01-01"))}.isFailure)
+            repo.setBusiness(true,true)
             val table=Exchange(db).export("进货",columns.getValue("进货"))
             assertTrue(table.any {it.contains("药店") && it.contains(store.name)})
             val renamed=store.copy(name="康宁一店")

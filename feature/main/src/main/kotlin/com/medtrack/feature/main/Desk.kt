@@ -31,7 +31,8 @@ internal class Desk(selected:String,val products:List<Product>,val all:List<Sale
     val mode=modes.mode()
     val current=products.find {it.id==selected}?:products.firstOrNull {it.active}
     val rows=all.filter {it.product==current?.id}
-    val activity=activityRows(current?.id.orEmpty(),rows,orders)
+    val pharmacies=directory.filter {it.kind==Kind.PHARMACY}.map {it.id}.toSet()
+    val activity=activityRows(current?.id.orEmpty(),rows,orders,pharmacies)
     val performance=activity.performance(current?.id.orEmpty(),rules,modes)
     val bills=entries.filter {it.product==current?.id}
     val balances=positions(current?.id.orEmpty(),rows,rates,bills)

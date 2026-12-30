@@ -78,7 +78,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
         Report.Sales->if(d.mode.purchases)"纯销" else "销量"
         Report.Purchases->"进货"
     }
-    val stores=d.directory.filter {it.kind==Kind.PHARMACY}.map {it.id}.toSet()
+    val stores=d.pharmacies
     val split=view!=Report.Purchases && d.mode.channels && d.modes.mode(a.toString()).channels &&
         d.modes.none {it.start in a.toString().take(7)..b.toString().take(7) && !it.channels}
     val scopeRows=(if(view==Report.Performance)d.performance else d.activity).filter {it.start>=a.toString() && it.end<=b.toString() && (hospital==null || hospital==it.hospital)}

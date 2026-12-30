@@ -5,17 +5,12 @@ import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.webkit.*
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import kotlinx.coroutines.*
@@ -37,17 +32,70 @@ private fun PackageInfo.signers()=signingInfo?.apkContentsSigners?.toSet().orEmp
 private fun asset(uri:Uri)=uri.scheme=="https" && uri.port in listOf(-1,443) &&
     uri.host in setOf("release-assets.githubusercontent.com","objects.githubusercontent.com","github-releases.githubusercontent.com")
 
+internal data class Update(val version:String,val url:String,val digest:String,val size:Long)
+
+internal fun releaseInfo(repo:String,body:String):Update {
+    val release=org.json.JSONObject(body)
+    require(!release.optBoolean("draft") && !release.optBoolean("prerelease"))
+    val tag=release.getString("tag_name")
+    require(tag.matches(Regex("v[0-9]+[.][0-9]+[.][0-9]+")))
+    val version=tag.drop(1)
+    val name="MedTrack-"+version+".apk"
+    val assets=release.getJSONArray("assets")
+    val apk=(0 until assets.length()).map {assets.getJSONObject(it)}.single {it.getString("name")==name}
+    val url="https://github.com/"+repo+"/releases/download/"+tag+"/"+name
+    require(apk.getString("browser_download_url")==url)
+    val digest=apk.getString("digest").removePrefix("sha256:")
+    require(digest.matches(Regex("[0-9a-f]{64}")))
+    val size=apk.getLong("size")
+    require(size in 1L..256L*1024*1024)
+    return Update(version,url,digest,size)
+}
+
+private fun connect(url:String)=(URL(url).openConnection() as HttpsURLConnection).apply {
+    instanceFollowRedirects=false
+    connectTimeout=15000
+    readTimeout=30000
+    useCaches=false
+    setRequestProperty("User-Agent","Medtrack-Android")
+}
+
+private suspend fun latest(repo:String)=withContext(Dispatchers.IO){
+    val connection=connect("https://api.github.com/repos/"+repo+"/releases/latest")
+    try{
+        check(connection.responseCode==200)
+        releaseInfo(repo,connection.inputStream.bufferedReader().use {it.readText()})
+    }finally{connection.disconnect()}
+}
+
+private fun assetConnection(update:Update):HttpsURLConnection{
+    var url=update.url
+    repeat(5){
+        val conn=connect(url)
+        try {
+            when(conn.responseCode){
+                200->return conn
+                301,302,303,307,308->{
+                    val next=requireNotNull(conn.getHeaderField("Location"))
+                    require(asset(next.toUri()))
+                    url=next
+                }
+                else->error("无法获取安装包")
+            }
+        }catch(e:Exception){conn.disconnect();throw e}
+        conn.disconnect()
+    }
+    error("下载重定向次数过多")
+}
+
 @Suppress("DEPRECATION")
-private suspend fun download(ctx:Context,url:String,installed:PackageInfo,version:String):File=withContext(Dispatchers.IO){
-    require(asset(url.toUri()))
+private suspend fun download(ctx:Context,update:Update,installed:PackageInfo):File=withContext(Dispatchers.IO){
+    val version=update.version
+    val digest=java.security.MessageDigest.getInstance("SHA-256")
     val dir=File(ctx.cacheDir,"updates").apply {mkdirs()}
     val file=File.createTempFile("release-", ".apk",dir)
-    val connection=URL(url).openConnection() as HttpsURLConnection
+    val connection=try {assetConnection(update)} catch(e:Exception){file.delete();throw e}
     try{
-        connection.instanceFollowRedirects=false
-        connection.connectTimeout=15000
-        connection.readTimeout=30000
-        check(connection.responseCode==200)
         connection.inputStream.use {input->
             file.outputStream().use {out->
                 val buf=ByteArray(65536)
@@ -57,11 +105,13 @@ private suspend fun download(ctx:Context,url:String,installed:PackageInfo,versio
                     val count=input.read(buf)
                     if(count<0)break
                     size+=count
-                    require(size<=256L*1024*1024)
+                    require(size<=update.size)
+                    digest.update(buf,0,count)
                     out.write(buf,0,count)
                 }
             }
         }
+        check(file.length()==update.size && digest.digest().joinToString("") {"%02x".format(it)}==update.digest)
         val apk=checkNotNull(ctx.packageManager.getPackageArchiveInfo(file.path,PackageManager.GET_SIGNING_CERTIFICATES))
         check(apk.packageName==installed.packageName && apk.versionName==version &&
             apk.longVersionCode>installed.longVersionCode && installed.signers().isNotEmpty() &&
@@ -78,49 +128,52 @@ internal fun VersionPage(defaultRepo:String,go:(String)->Unit,back:()->Unit) {
     val ctx=LocalContext.current
     val current=remember {ctx.packageManager.getPackageInfo(ctx.packageName,PackageManager.GET_SIGNING_CERTIFICATES)}
     val installed=current.versionName.orEmpty().substringBefore("-")
-    val notes=remember {ctx.assets.open("CHANGELOG.md").bufferedReader().use {it.readText()}.split("## ").drop(1)}
+    val notes=remember {ctx.assets.open("CHANGELOG.md").bufferedReader().use {it.readText()}.split("## ").drop(1).firstOrNull {it.substringBefore('\n').substringBefore("-")==installed}?.substringAfter('\n')?.trim().orEmpty()}
     var checking by remember {mutableStateOf(false)}
     var busy by remember {mutableStateOf(false)}
     var message by remember {mutableStateOf("")}
-    var next by remember {mutableStateOf("")}
+    var next by remember {mutableStateOf<Update?>(null)}
     var ready by remember {mutableStateOf<File?>(null)}
     val scope=rememberCoroutineScope()
     val repo=defaultRepo.ifBlank {"woinjun/MedTrack"}
-    if(checking){
-        val close={checking=false;next=""}
-        BackHandler {close()}
-        Column(Modifier.fillMaxSize().safeDrawingPadding()){
-            TextButton(close){Text("‹  返回")}
-            Text("GitHub · 正在访问 Medtrack 发布页",Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.bodySmall)
-            ReleaseBrowser(repo, next, {version->
-                checking=false
-                if(isNewRelease(installed,version))next=version else message="已是最新版本"
-            },{url->
-                checking=false
-                busy=true
-                val version=next
-                next=""
-                scope.launch {
-                    try {ready=download(ctx,url,current,version)}
-                    catch(e:CancellationException){throw e}
-                    catch(_:Exception){message="下载或签名校验失败，请重新检查更新。"}
-                    finally{busy=false}
-                }
-            },{checking=false;next="";message=it})
+    fun checkUpdate(){
+        if(checking || busy)return
+        checking=true
+        message=""
+        scope.launch {
+            try {
+                val update=latest(repo)
+                if(isNewRelease(installed,update.version))next=update else message="已是最新版本"
+            }catch(e:CancellationException){throw e}
+            catch(_:Exception){message="无法检查更新，请检查网络后重试。"}
+            finally{checking=false}
         }
-        return
+    }
+    fun fetch(update:Update){
+        next=null
+        busy=true
+        message=""
+        scope.launch{
+            try {ready=download(ctx,update,current)}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){message="下载或校验失败，请重新检查更新。"}
+            finally{busy=false}
+        }
     }
     Page("版本与关于",back){
-        item {Button({checking=true;next="";message=""},Modifier.fillMaxWidth(),enabled=!busy){Text(if(busy)"下载并校验中…" else "检查更新")}}
-        if(busy)item {LinearProgressIndicator(Modifier.fillMaxWidth())}
+        item {Button(::checkUpdate,Modifier.fillMaxWidth(),enabled=!busy && !checking){
+            Text(when{checking->"正在检查…";busy->"下载并校验中…";else->"检查更新"})
+        }}
+        if(busy || checking)item {LinearProgressIndicator(Modifier.fillMaxWidth())}
         if(message.isNotEmpty())item {Caption(message)}
         item {Paper {Strip("当前版本"){Text("Medtrack  "+installed,color=MaterialTheme.colorScheme.primary)}}}
         item {Text("更新日志",style=MaterialTheme.typography.titleMedium)}
-        items(notes){InfoCard(it.substringBefore('\n').substringBefore("-"),it.substringAfter('\n').trim())}
+        item {InfoCard(installed,notes)}
         item {Row {TextButton({go("privacy")}){Text("隐私说明")};TextButton({go("licenses")}){Text("开源许可")}}}
     }
-    if(next!="")AlertDialog({next=""},title={Text("发现新版本 "+next)},text={Text("下载后会自动核对版本和签名。")},
-        confirmButton={TextButton({checking=true}){Text("下载更新")}},dismissButton={TextButton({next=""}){Text("稍后")}})
+    next?.let {update->AlertDialog({next=null},title={Text("发现新版本 "+update.version)},
+        text={Text("安装包约 "+(update.size/1048576+1)+" MB，下载后将自动核验文件和签名。")},
+        confirmButton={TextButton({fetch(update)}){Text("下载更新")}},dismissButton={TextButton({next=null}){Text("稍后")}})}
     ready?.let {file->
         AlertDialog({ready=null},title={Text("安装包已验证")},text={Text("请在系统界面确认安装。首次安装可能需要允许此来源。")},
             confirmButton={TextButton({
@@ -133,78 +186,19 @@ internal fun VersionPage(defaultRepo:String,go:(String)->Unit,back:()->Unit) {
                         ready=null
                     }
                 }catch(_:Exception){message="无法启动系统安装程序";ready=null}
-            }){Text("继续安装")}},dismissButton={TextButton({ready=null}){Text("稍后")}})
+            }){Text("安装")}},dismissButton={TextButton({ready=null}){Text("稍后")}})
     }
-}
-
-// GitHub owns the login session. No JavaScript bridge, cookies or credentials are passed to application code.
-@android.annotation.SuppressLint("SetJavaScriptEnabled")
-@Composable
-private fun ReleaseBrowser(repo:String,version:String,found:(String)->Unit,save:(String)->Unit,fail:(String)->Unit){
-    val target="https://github.com/"+repo+"/releases/"+if(version=="")"latest" else "download/v"+version+"/MedTrack-"+version+".apk"
-    var done by remember {mutableStateOf(false)}
-    var login by remember {mutableStateOf(false)}
-    fun receive(uri:Uri):Boolean {
-        if(done || version=="" || !asset(uri))return false
-        done=true
-        save(uri.toString())
-        return true
-    }
-    fun error(msg:String){if(!done){done=true;fail(msg)}}
-    AndroidView(modifier=Modifier.fillMaxSize(),factory={context->
-        WebView(context).apply{
-            settings.apply{allowFileAccess=false;allowContentAccess=false;javaScriptEnabled=true;domStorageEnabled=true;mixedContentMode=WebSettings.MIXED_CONTENT_NEVER_ALLOW}
-            CookieManager.getInstance().setAcceptThirdPartyCookies(this,false)
-            setDownloadListener {url,_,_,_,_->if(!receive(url.toUri()))error("未找到可验证的 GitHub 安装包。")}
-            webViewClient=object:WebViewClient(){
-                override fun shouldOverrideUrlLoading(view:WebView,request:WebResourceRequest):Boolean{
-                    val uri=request.url
-                    if(request.isForMainFrame && receive(uri))return true
-                    return uri.scheme!="https" || uri.host!="github.com" || uri.port !in listOf(-1,443)
-                }
-                override fun onReceivedHttpError(view:WebView,request:WebResourceRequest,response:WebResourceResponse){
-                    if(!request.isForMainFrame || done)return
-                    if(!login && response.statusCode in listOf(401,403,404)){
-                        login=true
-                        view.loadUrl("https://github.com/login?return_to="+Uri.encode(target))
-                    }else error("无法访问发布页，请确认账号权限和网络连接。")
-                }
-                override fun onReceivedError(view:WebView,request:WebResourceRequest,e:WebResourceError){
-                    if(request.isForMainFrame && !done)error("访问 GitHub 失败，请检查网络后重试。")
-                }
-                override fun onPageFinished(view:WebView,url:String){
-                    if(done)return
-                    val uri=url.toUri()
-                    if(uri.scheme!="https" || uri.host!="github.com")return
-                    val path=uri.path.orEmpty()
-                    if(login && (path=="/" || path=="/dashboard")){view.loadUrl(target);return}
-                    if(version=="" && path.startsWith("/"+repo+"/releases/tag/")){
-                        val v=path.substringAfterLast('/').removePrefix("v")
-                        if(!v.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+")))return error("无法识别发布版本")
-                        done=true
-                        found(v)
-                    }
-                }
-            }
-            loadUrl(target)
-        }
-    },onRelease={done=true;it.stopLoading();it.destroy()})
 }
 
 @Composable
 internal fun VersionDocument(path:String,back:()->Unit) {
     val ctx=LocalContext.current
-    val title=when(path) {"changes"->"更新日志";"privacy"->"隐私说明";else->"开源许可"}
-    val notes=remember(path) {
-        if(path=="changes") ctx.assets.open("CHANGELOG.md").bufferedReader().use {it.readText()}.split("## ").drop(1)
-        else emptyList()
-    }
+    val title=when(path) {"privacy"->"隐私说明";else->"开源许可"}
     Page(title,back) {
         when(path) {
-            "changes"->items(notes) {InfoCard(it.substringBefore('\n'),it.substringAfter('\n').trim())}
             "privacy"->{
                 item {InfoCard("本机保存","客户、产品、进货、考核规则、纯销、结算、转账、旧单据和偏好保存在本机。敏感自定义字段加密，普通业务数据和本地凭证未整库加密。卸载会清除应用私有数据。")}
-                item {InfoCard("文件与网络","点击检查更新时联网访问 GitHub，私有仓库需要登录。业务数据不参与更新请求。导出和备份写入你选择的文件位置，云盘目录可能由文件服务同步。表格为明文。")}
+                item {InfoCard("文件与网络","点击检查更新时访问 GitHub，确认后下载安装包。业务数据不参与更新请求。导出和备份写入你选择的文件位置，云盘目录可能由文件服务同步。表格为明文。")}
                 item {InfoCard("设备权限","敏感字段由系统锁屏验证。后台备份由你开启。关闭自动备份后不再按日写入，既有备份保留。")}
             }
             else->{

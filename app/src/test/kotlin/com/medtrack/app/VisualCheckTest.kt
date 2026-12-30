@@ -28,6 +28,7 @@ class VisualCheckTest {
     @get:Rule val ui=createAndroidComposeRule<ComponentActivity>()
     @Test fun preview(){
         val db=Room.inMemoryDatabaseBuilder(ui.activity,MedTrackDatabase::class.java).build()
+        val visible=androidx.compose.runtime.mutableStateOf(true)
         val contacts=ContactRepository(db)
         val sales=SalesRepository(db)
         val m=YearMonth.now()
@@ -54,7 +55,7 @@ class VisualCheckTest {
                     if(i==0)for(j in 1..minOf(11,m.monthValue-1))sales.record(SaleInput(c.id,p.id,"_",m.minusMonths(j.toLong()).toString(),true,(450L+j*379%670)*1000))
                 }
             }
-            ui.setContent {MedTrackTheme(ThemeMode.LIGHT){MedTrackApp(MainState(loaded=true),{},contacts,sales,Exchange(db))}}
+            ui.setContent {if(visible.value)MedTrackTheme(ThemeMode.LIGHT){MedTrackApp(MainState(loaded=true),{},contacts,sales,Exchange(db))}}
             fun shot(name:String){
                 ui.waitForIdle()
                 ui.runOnIdle {
@@ -127,6 +128,7 @@ class VisualCheckTest {
             tap("终端管理");shot("terminals");tap("药店");shot("pharmacies");back()
             tap("客户管理")
             shot("manage")
+            tap("新增客户");tap("批量新增");shot("batch-contacts");back()
             tap("客户档案")
             ui.waitUntil(10000){ui.onNodeWithText("吴辰").isDisplayed()}
             shot("customers")
@@ -138,7 +140,7 @@ class VisualCheckTest {
                 ui.onNodeWithText(label).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
                 ui.waitForIdle()
             }
-            tap("林悦");tap("删除医生");shot("remove-doctor");confirm("确认删除")
+            tap("林悦");shot("contact-detail");tap("删除医生");shot("remove-doctor");confirm("确认删除")
             tap("已删除");tap("林悦");tap("恢复医生");confirm("确认恢复")
             ui.waitUntil(10000){ui.onNodeWithText("在册").isDisplayed()}
             back();back();tap("产品管理")
@@ -156,6 +158,10 @@ class VisualCheckTest {
             tap("恢复产品");confirm("确认恢复")
             tap("在用")
             ui.waitUntil(10000){ui.onNodeWithText("产品 A ·",substring=true).isDisplayed()}
-        } finally {db.close()}
+        } finally {
+            ui.runOnIdle {visible.value=false}
+            ui.waitForIdle()
+            db.close()
+        }
     }
 }

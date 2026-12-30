@@ -105,7 +105,9 @@ class LaunchTest {
         click("保存进货")
         compose.waitUntil(10000){compose.onNodeWithContentDescription("考核设置").isDisplayed()}
         compose.onNodeWithContentDescription("考核设置").performClick()
-        compose.onAllNodesWithText("进货")[0].performClick()
+        compose.onNodeWithTag("医院进货").performClick()
+        compose.onNodeWithTag("医院进货").assertIsSelected()
+        compose.onNodeWithTag("药店纯销").assertIsSelected()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("应用考核规则"))
         click("应用考核规则")
         compose.waitUntil(10000){compose.onAllNodesWithText("200 支",useUnmergedTree=true).fetchSemanticsNodes().size>=2}
@@ -206,6 +208,20 @@ class LaunchTest {
         click("保存")
         compose.waitUntil(10000){compose.onNodeWithText("456 支").isDisplayed()}
     }
+    @Test fun discardContactOnce(){
+        settings();click("客户管理");click("新增客户")
+        compose.waitUntil(10000){compose.onNodeWithTag("姓名 *").isDisplayed()}
+        back()
+        click("新增客户")
+        compose.waitUntil(10000){compose.onNodeWithTag("姓名 *").isDisplayed()}
+        compose.onNodeWithTag("姓名 *").performTextReplacement("未保存")
+        back();click("确认")
+        compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
+        compose.onNodeWithText("放弃本次修改？").assertDoesNotExist()
+        click("新增客户");click("批量新增");back()
+        compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
+    }
+
     @Test fun batchImport(){
         settings();click("客户管理");click("新增客户");click("批量新增")
         compose.onNode(hasSetTextAction()).performTextReplacement("林一，星河医院，内科\n林一，星河医院，内科\n王二，蓝天医院，外科")
@@ -215,7 +231,7 @@ class LaunchTest {
         compose.onNode(hasSetTextAction()).performTextReplacement("林一，星河医院，内科\n林一，南山医院，内科\n错误行")
         click("检查并预览");click("确认新增 1 人")
         compose.waitUntil(10000){compose.onNodeWithText("已新增 1 位客户").isDisplayed()}
-        back();click("批量新增")
+        back();click("新增客户");click("批量新增")
         compose.onNode(hasSetTextAction()).performTextReplacement("张三 星河医院 骨科")
         click("检查并预览");click("确认新增 1 人")
         compose.waitUntil(10000){compose.onNodeWithText("已新增 1 位客户").isDisplayed()}
@@ -225,7 +241,10 @@ class LaunchTest {
         createProduct()
         settings();click("业务管理");click("区分院内外");click("进货管理")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存设置"))
-        click("保存设置");click("数据管理")
+        click("保存设置");click("终端管理")
+        compose.onNodeWithText("药店").assertDoesNotExist()
+        compose.onNodeWithText("新增医院").assertIsDisplayed()
+        back();click("数据管理")
         compose.onNodeWithText("旧版账本").assertDoesNotExist()
         compose.onNodeWithText("有效销量").assertIsDisplayed()
         back();back()
@@ -257,6 +276,7 @@ class LaunchTest {
         compose.onNodeWithText("核对已下载的 APK").assertDoesNotExist()
         compose.onNodeWithText("更新日志").assertIsDisplayed()
         compose.onNodeWithText(version).assertIsDisplayed()
+        compose.onNodeWithText("1.8.8").assertDoesNotExist()
     }
 
     @Test fun saveAndReopen() {

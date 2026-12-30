@@ -51,7 +51,9 @@ class NavigationTest {
     @Test fun paymentEntryNeedsProductAndReturnsToSales() {
         val db=androidx.room.Room.inMemoryDatabaseBuilder(androidx.test.core.app.ApplicationProvider.getApplicationContext(),com.medtrack.database.MedTrackDatabase::class.java).build()
         val contacts=com.medtrack.data.ContactRepository(db)
-        compose.setContent { MedTrackTheme(ThemeMode.LIGHT) { MedTrackApp(MainState(loaded = true), {},contacts,sales=com.medtrack.data.SalesRepository(db)) } }
+        val visible=androidx.compose.runtime.mutableStateOf(true)
+        try {
+        compose.setContent { if(visible.value) MedTrackTheme(ThemeMode.LIGHT) { MedTrackApp(MainState(loaded = true), {},contacts,sales=com.medtrack.data.SalesRepository(db)) } }
         compose.onNodeWithTag("tab_1").performClick()
         compose.onNodeWithTag("add").performClick()
         compose.waitForIdle()
@@ -62,6 +64,10 @@ class NavigationTest {
         compose.onNodeWithText("还没有产品", substring = true).assertIsDisplayed()
         compose.onNodeWithContentDescription("返回").performClick()
         compose.onNodeWithTag("tab_1").assertIsSelected()
-        db.close()
+        } finally {
+            compose.runOnIdle {visible.value=false}
+            compose.waitForIdle()
+            db.close()
+        }
     }
 }
