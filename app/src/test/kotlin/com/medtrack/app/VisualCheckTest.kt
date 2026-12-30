@@ -67,6 +67,12 @@ class VisualCheckTest {
             }
             ui.waitUntil(12000){ui.onNodeWithText("80%").isDisplayed()}
             shot("home")
+            ui.onNodeWithTag("performanceCard").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            ui.waitUntil(10000){ui.onNodeWithText("明湖医院").isDisplayed()}
+            shot("performance")
+            ui.onNodeWithText("明湖医院").performClick()
+            shot("breakdown")
+            repeat(2){ui.onNodeWithContentDescription("返回").performClick();ui.waitForIdle()}
             ui.onNodeWithText("考核设置").performClick()
             ui.waitForIdle()
             shot("rules")
@@ -78,6 +84,8 @@ class VisualCheckTest {
             ui.onNodeWithTag("tab_1").performClick()
             shot("sales")
             ui.onNodeWithTag("tab_2").performClick()
+            shot("orders")
+            ui.onNodeWithTag("tab_3").performClick()
             fun tap(t:String){
                 ui.waitUntil(10000){ui.onNodeWithText(t).isDisplayed()}
                 ui.onNodeWithText(t).performClick()

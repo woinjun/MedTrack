@@ -1,3 +1,9 @@
+# Medtrack 1.8.0 本地验收
+
+- 版本号 16，包名 com.medtrack.app。正式 APK 延用 1.7.0 的签名，v3 签名和 zipalign 验证通过。SHA-256 为 `8a97c3897ef59d8acdfea4d32246a5c9703e8112f4d48dbe2008009507af26da`。
+- assembleRelease、testDebugUnitTest、core:model:test、lintDebug 通过。98 项测试通过，0 失败、0 跳过。Lint 有三条 UseKtx 建议和一条 Modifier 参数顺序建议。
+- 自动化检查覆盖动态底栏、看板业绩详情及医院下钻。尚未在实体手机上验证覆盖升级。
+
 # Medtrack 1.7.0 本地验收
 
 - 版本号 15，包名 com.medtrack.app。正式 APK 使用与 1.6.1 一致的 v3 签名，zipalign 通过。SHA-256 为 `fe12b389ef51324ba77a1001778d834f942677a0ed60e5366560583d9deb1e08`。

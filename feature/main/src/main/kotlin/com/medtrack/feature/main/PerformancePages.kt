@@ -218,7 +218,7 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
         }}
         item {Hero {
             Text("调整后的界面",style=MaterialTheme.typography.titleMedium)
-            Text(if(purchases)"业绩  /  纯销  /  进货" else "仅显示业绩")
+            Text(if(purchases)"看板  /  纯销  /  进货  /  结算" else "看板  /  销量  /  结算")
             Text(if(purchases)"进货录入、纯销录入、结算录入" else "销量录入、结算录入",color=hint)
             Text(if(channels)"分别显示院内和院外" else "统一统计，不再选择渠道",color=hint)
         }}

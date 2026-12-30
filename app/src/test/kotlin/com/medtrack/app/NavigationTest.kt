@@ -20,23 +20,23 @@ class NavigationTest {
     @get:Rule val compose = createComposeRule()
     @Test fun swipeKeepsAddAboveNavigationAndSettingsAtTopRight() {
         compose.setContent { MedTrackTheme(ThemeMode.DARK) { MedTrackApp(MainState(loaded = true), {}) } }
-        for (tab in listOf(0, 1, 2, 1)) {
-            val selected = compose.onNode(isSelected() and hasTestTag("tab_2")).isDisplayed()
+        for (tab in listOf(0, 1, 2, 3, 2)) {
+            val selected = compose.onNode(isSelected() and hasTestTag("tab_3")).isDisplayed()
             if (tab != 0) compose.onNodeWithTag("main_pager").performTouchInput {
                 if (selected) swipeRight() else swipeLeft()
             }
             compose.onNodeWithTag("tab_$tab").assertIsSelected()
             val plus = compose.onNodeWithTag("add").fetchSemanticsNode().boundsInRoot
             val gear = compose.onNodeWithTag("settings").fetchSemanticsNode().boundsInRoot
-            val bottom = compose.onNodeWithTag("tab_2").fetchSemanticsNode().boundsInRoot
+            val bottom = compose.onNodeWithTag("tab_3").fetchSemanticsNode().boundsInRoot
             val pager = compose.onNodeWithTag("main_pager").fetchSemanticsNode().boundsInRoot
             assertTrue(plus.bottom <= bottom.top && plus.center.y > pager.center.y)
             assertTrue(gear.bottom <= pager.top && gear.center.x > pager.center.x && plus.center.x > pager.center.x)
         }
     }
-    @Test fun threeTabsHaveFloatingAddAndSettingsHasNoEntryGroup() {
+    @Test fun fourTabsHaveFloatingAddAndSettingsHasNoEntryGroup() {
         compose.setContent { MedTrackTheme(ThemeMode.LIGHT) { MedTrackApp(MainState(loaded = true), {}) } }
-        for (tab in 0..2) {
+        for (tab in 0..3) {
             compose.onNodeWithTag("tab_$tab").performClick()
             compose.waitForIdle()
             compose.onNodeWithTag("add").assertIsDisplayed()
@@ -46,7 +46,7 @@ class NavigationTest {
         compose.onNodeWithTag("add").assertDoesNotExist()
         compose.onNodeWithText("新增录入").assertDoesNotExist()
         compose.onNodeWithContentDescription("返回").performClick()
-        compose.onNodeWithTag("tab_2").assertIsSelected()
+        compose.onNodeWithTag("tab_3").assertIsSelected()
     }
     @Test fun paymentEntryNeedsProductAndReturnsToSales() {
         val db=androidx.room.Room.inMemoryDatabaseBuilder(androidx.test.core.app.ApplicationProvider.getApplicationContext(),com.medtrack.database.MedTrackDatabase::class.java).build()
