@@ -135,7 +135,6 @@ internal fun RuleEditor(p:Product,draft:PerformanceRule?,back:()->Unit,enabled:B
             if(d.mode.channels){
                 HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f))
                 SourceRow(true,outside){outside=it}
-                Caption("院内计入医院，院外计入药店。未指定药店的院外纯销也会计入。")
             }
             if(!base.paired)Caption("当前沿用旧规则。应用后按上方选择重新计算。")
         }}
@@ -146,7 +145,7 @@ internal fun RuleEditor(p:Product,draft:PerformanceRule?,back:()->Unit,enabled:B
             Text("医生结算只按纯销量和对应结算价计算。",color=hint,fontSize=13.sp)
         }}
         item {Button({apply(rule)},Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=enabled && month>=d.mode.start && rule.label(d.mode.channels).isNotBlank()){Text("应用考核规则")}}
-        if(rules.isNotEmpty())item {Caption("历史与计划 · 点击月份调整")}
+        if(rules.isNotEmpty())item {Caption("历史与计划")}
         items(rules.filter {it.start>=d.mode.start}.sortedByDescending {it.start}){r->Line(d.mode.resolve(r).label(d.mode.channels),r.start+" 起","",Icons.Outlined.Event){month=r.start}}
     }
     if(calendar)Months(month,close={calendar=false}){month=it;calendar=false}
@@ -205,7 +204,6 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
             else DateButton("进货日期",date){date=it}
             Input("进货量 "+p.unit,quantity){quantity=it}
             Input("备注",note){note=it}
-            Caption("进货只用于统计与考核，不生成医生应结算金额。")
         }}
         item {Button({submit()},Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=!busy){Text("保存进货")}}
     }
@@ -241,11 +239,10 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
     var error by remember {mutableStateOf("")}
     val scope=rememberCoroutineScope()
     Page("业务管理",back){
-        item {Caption("全局开关 · 对全部产品生效")}
         item {Paper {
-            ModeToggle("区分院内外","院内对应医院，院外对应药店。关闭后只显示医院，历史记录保留。",channels){channels=it}
+            ModeToggle("区分院内外",channels){channels=it}
             HorizontalDivider()
-            ModeToggle("进货管理","启用进货录入、进货报表和产品考核设置。",purchases){purchases=it}
+            ModeToggle("进货管理",purchases){purchases=it}
         }}
         item {Caption("底栏预览")}
         item {
@@ -257,11 +254,6 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
         item {Paper {
             Text(YearMonth.now().cn()+" 起生效",fontWeight=FontWeight.Bold)
             Caption("保存后重新计算本月业绩。之前月份、原始记录和医生结算保持不变。")
-            Caption(when {
-                !purchases->"统一按销量考核。重新启用后按产品规则计算。"
-                !channels->"只按医院选定的来源考核。重新开启后恢复药店选项。"
-                else->"每个产品的医院、药店分别选择纯销或进货。"
-            })
         }}
         item {Button({
             busy=true
@@ -277,11 +269,10 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
 }
 
 @Composable
-private fun ModeToggle(title:String,detail:String,checked:Boolean,change:(Boolean)->Unit){
+private fun ModeToggle(title:String,checked:Boolean,change:(Boolean)->Unit){
     Row(Modifier.fillMaxWidth().clickable {change(!checked)},verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
         Column(Modifier.weight(1f).padding(end=12.dp,top=8.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
             Text(title,style=MaterialTheme.typography.titleMedium)
-            Caption(detail)
         }
         Switch(checked,change)
     }

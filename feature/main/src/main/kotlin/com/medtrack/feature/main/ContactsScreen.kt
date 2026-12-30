@@ -1,5 +1,6 @@
 package com.medtrack.feature.main
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 
@@ -66,6 +67,7 @@ internal fun Toggle(label:String,checked:Boolean,change:(Boolean)->Unit) {
 
 @Composable
 internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(String)->Unit,back:()->Unit) {
+    val ctx=LocalContext.current
     val scope=rememberCoroutineScope()
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -79,7 +81,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                 catch(_:DuplicateContact) { duplicate=true }
                 catch(e:IllegalArgumentException) { error=e.message?:"请检查填写内容" }
                 catch(_:android.database.sqlite.SQLiteConstraintException) { error="名称重复或仍有关联数据，请检查后重试" }
-                catch(_:Exception) { error="操作失败，请检查本机存储、密钥或重复名称。" }
+                catch(e:Exception) { Diagnostics.record(ctx,"contact.save",e);error="操作失败，请检查本机存储、密钥或重复名称。" }
                 finally { busy=false }
             }
         }
@@ -97,8 +99,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
     val c=rows.find { it.id==id }
     if(id!=null && c==null) { Page("客户档案",back) { item { Text("此档案已不存在") } }; return }
     when(path) {
-        "customers" -> CustomerDirectory(rows,dict,false,back){go("detail/"+it)}
-        "fields" -> FieldsPage(fields,repo,submit,back)
+        "customers" -> CustomerDirectory(rows,dict,false,back,{go("customer")}){go("detail/"+it)}
         else -> {
             val values by remember(id) { repo.values(id.orEmpty()) }.collectAsState(initial=null)
             val saved=values?.associateBy { it.fieldId } ?: return
@@ -110,17 +111,19 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                         Text(c.name,style=MaterialTheme.typography.headlineSmall)
                         Text(listOf(label(c.hospital),label(c.department),label(c.title)).joinToString(" · "))
                         if(c.phone.isNotBlank()) Text(c.phone.mask())
-                        Row {
-                            if(!c.archived)TextButton({go("edit/"+c.id)}) { Text("编辑") }
-                            TextButton({action=if(c.archived)"恢复" else "删除"}) {
-                                Text(if(c.archived)"恢复医生" else "删除医生",color=if(c.archived)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            if(!c.archived)FilledTonalButton({go("edit/"+c.id)},Modifier.weight(1f)) {Text("编辑")}
+                            val ink=if(c.archived)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                            Button({action=if(c.archived)"恢复" else "删除"},Modifier.weight(1f),
+                                colors=ButtonDefaults.buttonColors(containerColor=ink.copy(.09f),contentColor=ink)){
+                                Text(if(c.archived)"恢复医生" else "删除")
                             }
                         }
                     }}
-                    item {MenuRow("个人账本",androidx.compose.material.icons.Icons.Outlined.AccountBalanceWallet){go("account/"+c.id)}}
-                    if(!c.archived)item {Row {
-                        TextButton({go("sales/"+c.id)}){Text(if(LocalDesk.current.mode.purchases)"纯销录入" else "销量录入")}
-                        TextButton({go("payment/"+c.id)}){Text("结算录入")}
+                    item {Button({go("account/"+c.id)},Modifier.fillMaxWidth().heightIn(min=64.dp),shape=paperShape){
+                        Icon(androidx.compose.material.icons.Icons.Outlined.AccountBalanceWallet,null,Modifier.size(26.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text("个人账本",fontSize=18.sp,fontWeight=FontWeight.Bold)
                     }}
                     item {Paper {
                         Text("备注",fontWeight=FontWeight.SemiBold)
@@ -186,8 +189,12 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                     }
                     if(person!=initial || changed || labels.toList()!=original || raw.isNotBlank())discard=true else exit()
                 }
-                fun save(confirmed:Boolean){submit {repo.saveNamed(person,labels[0],labels[1],labels[2],edits.toMap(),confirmed);back()}}
-                if(bulk) BatchContacts(repo,raw,{raw=it},{bulk=false},::leave) else {
+                fun save(confirmed:Boolean){submit {repo.saveNamed(person,labels[0],labels[1],labels[2],edits.filterKeys {key->fields.any {it.id==key && it.visible}},confirmed);back()}}
+                var managingFields by remember {mutableStateOf(false)}
+                if(managingFields){
+                    BackHandler {managingFields=false}
+                    FieldsPage(fields,repo,submit){managingFields=false}
+                } else if(bulk) BatchContacts(repo,raw,{raw=it},{bulk=false},::leave) else {
                 BackHandler {leave()}
                 Page(if(c==null) "新增客户" else "编辑客户",{if(!busy) leave()}) {
                     if(c==null)item {Segments(listOf("单个新增","批量新增"),0){if(it==1 && !busy)bulk=true}}
@@ -203,6 +210,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                         }
                     }
                     item { Input("备注",person.note,multi=true) { person=person.copy(note=it) } }
+                    item {MenuRow("客户自定义字段",androidx.compose.material.icons.Icons.Outlined.Tune){managingFields=true}}
                     items(fields.filter { it.visible },key={it.id}) { f->
                         val v=edits[f.id]?:if(f.type==FieldType.SECRET) "" else saved[f.id]?.value.orEmpty()
                         val title=f.name+(if(f.required) " *" else "")

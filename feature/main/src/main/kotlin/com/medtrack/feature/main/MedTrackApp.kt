@@ -52,6 +52,11 @@ private enum class MainTab(val label:String,val icon:ImageVector){
 fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, exchange:Exchange?=null, repository:String="") {
     val nav = rememberNavController()
     val context=androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(nav){
+        nav.currentBackStackEntryFlow.collect {entry->
+            Diagnostics.record(context,"screen "+entry.destination.route?.substringBefore("/"))
+        }
+    }
     val prefs=remember {context.getSharedPreferences("medtrack.selection",android.content.Context.MODE_PRIVATE)}
     var selected by rememberSaveable {mutableStateOf(prefs.getString("product","").orEmpty())}
     val products=sales?.products?.collectAsState(emptyList())?.value.orEmpty()
@@ -81,7 +86,7 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
             val month=requireNotNull(entry.arguments?.getString("month"))
             Volume(Report.Performance,month,{nav.navigate(it)},back={nav.popBackStack()})
         }
-        listOf("customer","customers","fields","detail/{id}","edit/{id}").forEach { path ->
+        listOf("customer","customers","detail/{id}","edit/{id}").forEach { path ->
             composable(path) { entry ->
                 if (contacts != null) ContactsScreen(contacts,path,entry.arguments?.getString("id"),{ nav.navigate(it) },{ nav.popBackStack() })
             }
@@ -106,16 +111,6 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
         composable("business"){if(sales!=null)BusinessPage(sales){nav.popBackStack()}}
         composable("terminals") {if(contacts!=null)TerminalManager(contacts,Kind.HOSPITAL){nav.popBackStack()}}
         composable("pharmacies") {if(contacts!=null)TerminalManager(contacts,Kind.PHARMACY){nav.popBackStack()}}
-        composable("manage") {
-            Page("客户管理",{nav.popBackStack()}) {
-                item {Line("新增客户","单个填写或批量粘贴名单","",Icons.Outlined.PersonAdd){nav.navigate("customer")}}
-                item {MenuGroup {
-                    Line("客户档案","查看医生资料与个人账本","",Icons.Outlined.People){nav.navigate("customers")}
-                    HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
-                    Line("客户自定义字段","补充档案信息","",Icons.Outlined.Tune){nav.navigate("fields")}
-                }}
-            }
-        }
         composable("settings") { SettingsPage(state, onSave, { nav.popBackStack() }, { nav.navigate(it) }) }
         listOf("data","sheet","backup").forEach {path->
             composable(path) {
@@ -207,7 +202,6 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
                     val colors=MaterialTheme.colorScheme
                     val ink=when(route){"purchase"->if(colors.background.luminance()>.5f)Color(0xff00766b) else Color(0xff6cd9c0);"sales"->colors.primary;else->if(colors.background.luminance()>.5f)Color(0xff6951bc) else Color(0xffcabaff)}
                     val icon=when(route){"purchase"->Icons.Outlined.Inventory2;"sales"->Icons.Outlined.BarChart;else->Icons.Outlined.AccountBalanceWallet}
-                    val detail=when(route){"purchase"->if(mode.channels)"医院或药店 · 逐笔或整月" else "医院 · 逐笔或整月";"sales"->"选择客户 · 区间或整月";else->"选择客户 · 金额与结算方式"}
                     Card({showEntries=false;onEntry(route)},Modifier.fillMaxWidth().testTag("entry_"+route),shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=ink.copy(.07f))) {
                         Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                             Box(Modifier.size(44.dp).background(ink.copy(.12f),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){
@@ -215,7 +209,6 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
                             }
                             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                                 Text(label,fontWeight=FontWeight.SemiBold,fontSize=16.sp,color=colors.onSurface)
-                                Caption(detail)
                             }
                             Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,tint=ink)
                         }
@@ -227,14 +220,13 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
 }
 
 @Composable
-private fun SettingLink(title:String,hint:String,icon:ImageVector,open:()->Unit){
+private fun SettingLink(title:String,icon:ImageVector,open:()->Unit){
     Row(Modifier.fillMaxWidth().clip(paperShape).background(MaterialTheme.colorScheme.surface)
         .clickable(onClick=open).padding(horizontal=14.dp,vertical=11.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         BadgeIcon(icon)
         Text(title,fontWeight=FontWeight.SemiBold)
         Spacer(Modifier.weight(1f))
-        Caption(hint)
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -253,19 +245,19 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
         }
         item {Caption("基础资料")}
         item { MenuGroup {
-            SettingLink("客户管理","档案与新增",Icons.Outlined.People){onNavigate("manage")}
+            SettingLink("客户管理",Icons.Outlined.People){onNavigate("customers")}
             HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
-            SettingLink("终端管理",if(LocalDesk.current.mode.channels)"医院与药店" else "医院",Icons.Outlined.Storefront){onNavigate("terminals")}
+            SettingLink("终端管理",Icons.Outlined.Storefront){onNavigate("terminals")}
             HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
-            SettingLink("产品管理","资料与定价",Icons.Outlined.Inventory2){onNavigate("products")}
+            SettingLink("产品管理",Icons.Outlined.Inventory2){onNavigate("products")}
         }}
         item {Caption("业务与数据")}
         item {MenuGroup {
-            SettingLink("业务管理","渠道与进货",Icons.Outlined.Tune){onNavigate("business")}
+            SettingLink("业务管理",Icons.Outlined.Tune){onNavigate("business")}
             HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
-            SettingLink("数据管理","备份与导出",Icons.Outlined.Storage){onNavigate("data")}
+            SettingLink("数据管理",Icons.Outlined.Storage){onNavigate("data")}
         }}
-        item { SettingLink("版本与关于","检查更新",Icons.Outlined.Info){onNavigate("about")} }
+        item { SettingLink("版本与关于",Icons.Outlined.Info){onNavigate("about")} }
     }
 }
 

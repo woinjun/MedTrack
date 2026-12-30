@@ -158,7 +158,6 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
             item {Paper {
                 if(splitChannels)Channel(outlet,go){outlet=it}
                 Input("销量 "+p.unit,value){value=it}
-                if(months.size>1)Caption("按月分配本次销量，分别按当月价格结算。")
                 if(months.size>120 || !monthly && end<start)Caption("请检查日期范围")
             }}
             if(months.size in 2..120)items(months){m->Input(m.cn()+"销量",split[m.toString()].orEmpty()){split[m.toString()]=it}}

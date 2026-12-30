@@ -129,7 +129,6 @@ class VisualCheckTest {
             tap("客户管理")
             shot("manage")
             tap("新增客户");tap("批量新增");shot("batch-contacts");back()
-            tap("客户档案")
             ui.waitUntil(10000){ui.onNodeWithText("吴辰").isDisplayed()}
             shot("customers")
             tap("全部医院");tap("明湖医院")
@@ -140,10 +139,10 @@ class VisualCheckTest {
                 ui.onNodeWithText(label).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
                 ui.waitForIdle()
             }
-            tap("林悦");shot("contact-detail");tap("删除医生");shot("remove-doctor");confirm("确认删除")
+            tap("林悦");shot("contact-detail");tap("删除");shot("remove-doctor");confirm("确认删除")
             tap("已删除");tap("林悦");tap("恢复医生");confirm("确认恢复")
             ui.waitUntil(10000){ui.onNodeWithText("在册").isDisplayed()}
-            back();back();tap("产品管理")
+            back();tap("产品管理")
             shot("products")
             ui.onNodeWithText("产品 A ·",substring=true).performClick()
             ui.waitForIdle()

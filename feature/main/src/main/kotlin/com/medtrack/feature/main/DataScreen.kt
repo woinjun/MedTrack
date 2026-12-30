@@ -82,10 +82,10 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
             Page("数据管理",back) {
                 item {LocalCounts(desk)}
                 item {Caption("数据迁移与维护")}
-                item {Line("导入与导出","Excel、CSV · 选择数据和字段","",Icons.Outlined.SwapVert){go("sheet")}}
-                item {Line("加密备份与恢复",if(lock.auto)"每日自动备份已开启" else "创建备份、恢复与自动备份","",Icons.Outlined.Backup){go("backup")}}
-                item {Line("数据安全检查","核对档案、价格和账目","",Icons.Outlined.VerifiedUser){submit {message=withContext(Dispatchers.IO){vault.audit()}}}}
-                item {Line("存储空间",size+" · 清理过期临时文件","",Icons.Outlined.Storage){clean=true}}
+                item {Line("导入与导出","","",Icons.Outlined.SwapVert){go("sheet")}}
+                item {Line("加密备份与恢复",if(lock.auto)"每日自动备份已开启" else "","",Icons.Outlined.Backup){go("backup")}}
+                item {Line("数据安全检查","","",Icons.Outlined.VerifiedUser){submit {message=withContext(Dispatchers.IO){vault.audit()}}}}
+                item {Line("存储空间",size,"",Icons.Outlined.Storage){clean=true}}
                 item {OutlinedButton({reset=""},Modifier.fillMaxWidth()){Text("清空全部业务数据",color=MaterialTheme.colorScheme.error)}}
             }
             if(clean) AlertDialog({clean=false},title={Text("清理过期临时凭证？")},text={Text("只清理超过一天的未保存临时文件。")},confirmButton={TextButton({
@@ -264,6 +264,5 @@ private fun LocalCounts(d:Desk){
                 }
             }
         }
-        Caption("档案含已归档和停用项。业务笔数仅统计有效记录。")
     }
 }

@@ -30,16 +30,28 @@ class LaunchTest {
         compose.onNodeWithTag("医院名称").performTextReplacement("星河医院")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存客户"))
         compose.onNodeWithText("保存客户").assertIsDisplayed().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        compose.waitUntil(10000){compose.onNodeWithText("客户档案").isDisplayed()}
+        compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
         back();back()
     }
 
     @Test fun addCustomerFromSettings() {
         addCustomer()
-        settings();click("客户管理");click("客户档案")
+        settings();click("客户管理")
         compose.waitUntil(10000) { compose.onNodeWithText("林示例",substring=true).isDisplayed() }
         compose.onNodeWithText("林示例",substring=true).performClick()
         compose.waitUntil(10000) { compose.onNodeWithText("客户详情").isDisplayed() }
+        compose.onNodeWithText("个人账本").assertIsDisplayed()
+        compose.onNodeWithText("删除").assertIsDisplayed()
+        compose.onNodeWithText("结算录入").assertDoesNotExist()
+        compose.onNodeWithText("纯销录入").assertDoesNotExist()
+        click("编辑")
+        compose.waitUntil(10000){compose.onNodeWithTag("姓名 *").isDisplayed()}
+        compose.onNodeWithTag("姓名 *").performTextReplacement("林修改")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("客户自定义字段"))
+        click("客户自定义字段")
+        compose.onNodeWithText("添加字段").assertIsDisplayed()
+        back()
+        compose.onNodeWithTag("姓名 *").assertTextContains("林修改")
     }
 
     @Test fun createProduct() {
@@ -276,7 +288,12 @@ class LaunchTest {
         compose.onNodeWithText("核对已下载的 APK").assertDoesNotExist()
         compose.onNodeWithText("更新日志").assertIsDisplayed()
         compose.onNodeWithText(version).assertIsDisplayed()
-        compose.onNodeWithText("1.8.8").assertDoesNotExist()
+        compose.onNodeWithText("1.8.9").assertDoesNotExist()
+        repeat(2){compose.onNodeWithText("Medtrack  "+version).performClick()}
+        compose.onNodeWithText("导出诊断日志？").assertDoesNotExist()
+        compose.onNodeWithText("Medtrack  "+version).performClick()
+        compose.onNodeWithText("导出诊断日志？").assertIsDisplayed()
+        click("取消")
     }
 
     @Test fun saveAndReopen() {

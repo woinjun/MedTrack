@@ -59,9 +59,9 @@ internal fun Catalog(go:(String)->Unit,back:()->Unit){
     var deleted by rememberSaveable {mutableStateOf(false)}
     val visible=d.products.filter {it.active!=deleted && it.full.contains(search.trim(),true)}
     Page("产品管理",back){
-        item {Strip("产品档案 · "+visible.size){Button({go("product")}){Icon(Icons.Outlined.Add,null);Text("新增产品")}}}
         if(deleted || d.products.any {!it.active})item {Segments(listOf("在用","已删除"),if(deleted)1 else 0){deleted=it==1}}
         item {Input("搜索产品名称或规格",search){search=it}}
+        item {Strip("产品 · "+visible.size){Button({go("product")}){Icon(Icons.Outlined.Add,null);Text("新增产品")}}}
         item {Strip(if(d.mode.purchases)"当月纯销" else "当月销量"){TextButton({open=true}){Icon(Icons.Outlined.DateRange,null);Text("  "+YearMonth.parse(month).cn())}}}
         if(visible.isEmpty())item {Caption(if(deleted)"没有匹配的已删除产品" else "没有匹配的在用产品")}
         items(visible,key={it.id}){p->
@@ -112,7 +112,6 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
         Page("已删除的产品",back){
             item {Paper {Text(initial.name,style=MaterialTheme.typography.titleLarge);Caption(initial.spec+" · "+initial.unit);Text(initial.note)}}
             item {Button({confirming=true},Modifier.fillMaxWidth(),enabled=!busy){Text(action)}}
-            item {Caption("在看板的产品选择器中切换到「已删除」，即可查看历史业绩和结算。")}
             items(prices){r->Paper {Text(r.start+" 至 "+if(r.end=="9999-12-31")"长期" else r.end);Text(displayMoney(r.cents)+" / "+initial.unit)}}
         }
         Failure(error){error=""}

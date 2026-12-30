@@ -34,7 +34,7 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
                 Icon(Icons.Outlined.Add,null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text("新增"+label)
             }
         }}
-        if(list.isEmpty())item {Caption(if(query.isNotBlank())"没有匹配的"+label else if(type==0)"新增客户时填写的医院也会出现在这里。" else "药店可用于进货，也可在院外纯销时选填。")}
+        if(list.isEmpty())item {Caption("没有匹配的"+label)}
         items(list,key={it.id}){row->
             Line(row.name,if(row.active)"" else "已停用 · 保留历史记录","",kind.terminalIcon){edit=row}
         }

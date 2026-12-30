@@ -87,7 +87,7 @@ private fun RowScope.DirectoryFilter(all:String,options:List<Pair<String,String>
 }
 
 @Composable
-internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryItem>,pick:Boolean,back:()->Unit,select:(String)->Unit){
+internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryItem>,pick:Boolean,back:()->Unit,add:(()->Unit)?=null,select:(String)->Unit){
     var query by rememberSaveable {mutableStateOf("")}
     var archived by rememberSaveable {mutableStateOf(false)}
     var hospital by rememberSaveable {mutableStateOf("")}
@@ -100,7 +100,7 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
     val matches=scope.filter {p->(department=="" || labels[p.department]==department) &&
         listOfNotNull(p.name,p.phone,labels[p.hospital],labels[p.department],labels[p.title]).any {it.contains(query.trim(),true)}
     }.sortedBy {it.name}
-    Page(if(pick)"选择客户" else "客户档案",back){
+    Page(if(pick)"选择客户" else "客户管理",back){
         item {
             OutlinedTextField(query,{query=it},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("customerSearch"),
                 leadingIcon={Icon(Icons.Outlined.Search,null)},placeholder={Text("搜索姓名、医院、科室或手机",fontSize=14.sp)},
@@ -114,7 +114,8 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
             DirectoryFilter("全部科室",departments,department){department=it}
         }}
         if(!pick && (archived || people.any {it.archived}))item {Segments(listOf("在册","已删除"),if(archived)1 else 0){archived=it==1;hospital="";department=""}}
-        item {Caption("共 "+matches.size+" 位客户")}
+        if(add!=null)item {Strip("共 "+matches.size+" 位客户"){Button(add){Icon(Icons.Outlined.Add,null);Text("新增客户")}}}
+        else item {Caption("共 "+matches.size+" 位客户")}
         if(matches.isEmpty())item {Text("没有符合条件的客户")}
         items(matches,key={it.id}){p->
             Card({select(p.id)},Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){

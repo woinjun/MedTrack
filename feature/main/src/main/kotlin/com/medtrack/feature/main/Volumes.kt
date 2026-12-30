@@ -136,7 +136,6 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                             TextButton({view=kind;mode=0;side=0}){Text(d.qty(sum))}
                         }
                     }
-                    Caption("点击数量查看对应记录")
                 }}
               }
                 if(hospital!=null && rows.any {it.order!=null})item {Paper {
