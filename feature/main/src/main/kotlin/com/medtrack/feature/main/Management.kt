@@ -1,71 +1,16 @@
 package com.medtrack.feature.main
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.medtrack.data.*
 import com.medtrack.database.*
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.*
 import kotlinx.coroutines.*
-
-@Composable
-internal fun ProductPricing(repo:SalesRepository,p:Product,submit:SalesSubmit) {
-    val all by repo.rates.collectAsState(emptyList())
-    val rates=remember(all,p.id){all.filter {it.product==p.id}}
-    val lines by repo.lines.collectAsState(emptyList())
-    var editing by remember {mutableStateOf<ProductRate?>(null)}
-    var month by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
-    val sales=remember(lines,month,p.id){lines.filter {it.counted && it.sale.product==p.id && it.sale.month==month}.map {it.sale}}
-    val sum=remember(sales,rates){sales.map {it.productCents(rates)}}
-    Column(verticalArrangement=gaps15) {
-        Text("结算单价 · 元 / "+p.unit,fontWeight=FontWeight.Bold)
-        rates.forEach {r->
-            OutlinedButton({editing=r},Modifier.fillMaxWidth()){Text(r.start+" 至 "+r.end+"　"+money(r.cents)+"　编辑")}
-        }
-        TextButton({
-            val start=rates.lastOrNull()?.let {LocalDate.parse(it.end).plusDays(1)}?:YearMonth.now().atDay(1)
-            editing=ProductRate(product=p.id,start=start.toString(),end=YearMonth.from(start).atEndOfMonth().toString(),cents=0)
-        }){Text("＋ 新增时段")}
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
-            TextButton({month=YearMonth.parse(month).minusMonths(1).toString()}){Text("上月")}
-            Text(month)
-            TextButton({month=YearMonth.parse(month).plusMonths(1).toString()}){Text("下月")}
-        }
-        val result=when {
-            sales.isEmpty()->"暂无销量"
-            sum.any {it==null}->"单价未覆盖完整时段或月中调价，请核对日销量"
-            else->"¥"+sum.filterNotNull().fold(BigDecimal.ZERO,BigDecimal::add).movePointLeft(2).setScale(2,RoundingMode.HALF_UP).toPlainString()
-        }
-        InfoCard("产品月度核算",sales.totals()+"　"+result)
-    }
-    editing?.let { r->
-        var a by remember {mutableStateOf(r.start)}
-        var b by remember {mutableStateOf(r.end)}
-        var price by remember {mutableStateOf(amount(r.cents,2))}
-        AlertDialog({editing=null},title={Text("结算单价")},text={Column(Modifier.verticalScroll(rememberScrollState())) {
-            Input("单价（元）",price){price=it}
-            DateButton("生效日期",a){a=it}
-            DateButton("截止日期",b){b=it}
-            Text("含起止当天。修改边界时相邻时段自动衔接，产品金额按新时段重算。")
-        }},confirmButton={TextButton({submit {
-            repo.price(r.copy(start=a,end=b,cents=parseAmount(price,2)));editing=null
-        }}){Text("保存")}},dismissButton={TextButton({editing=null}){Text("取消")}})
-    }
-}
 
 @Composable
 internal fun BatchContacts(exchange:Exchange,contacts:ContactRepository,back:()->Unit) {

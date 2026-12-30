@@ -30,10 +30,9 @@ import kotlinx.coroutines.*
 import java.text.SimpleDateFormat
 import java.util.*
 
-private fun Kind.label()=when(this) { Kind.HOSPITAL->"医院"; Kind.DEPARTMENT->"科室"; Kind.TITLE->"职称" }
 private fun stamp(ms:Long)=SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.CHINA).format(Date(ms))
 private fun String.mask()=if(length>=7) take(3)+" **** "+takeLast(3) else "••••"
-private typealias Submit = (suspend ()->Unit)->Unit
+internal typealias Submit = (suspend ()->Unit)->Unit
 
 @Composable
 internal fun Input(label:String,v:String,secret:Boolean=false,multi:Boolean=false,change:(String)->Unit) {
@@ -97,14 +96,12 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
     if(id!=null && c==null) { Page("客户档案",back) { item { Text("此档案已不存在") } }; return }
     when(path) {
         "customers" -> CustomerDirectory(rows,dict,false,back){go("detail/"+it)}
-        "directory" -> DirectoryPage(dict,repo,submit,back)
         "fields" -> FieldsPage(fields,repo,submit,back)
         else -> {
             val values by remember(id) { repo.values(id.orEmpty()) }.collectAsState(initial=null)
             val saved=values?.associateBy { it.fieldId } ?: return
             if(path=="detail/{id}" && c!=null) {
                 var action by remember { mutableStateOf("") }
-                var tab by rememberSaveable { mutableIntStateOf(0) }
                 val history by remember(c.id) { repo.history(c.id) }.collectAsState(emptyList())
                 Page("客户详情",back) {
                     item {
@@ -119,20 +116,18 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                     }
                     item {MenuRow("个人账本",androidx.compose.material.icons.Icons.Outlined.AccountBalanceWallet){go("account/"+c.id)}}
                     if(!c.archived)item {Row {
-                        TextButton({go("sales/"+c.id)}){Text("销量录入")}
+                        TextButton({go("sales/"+c.id)}){Text("纯销录入")}
                         TextButton({go("payment/"+c.id)}){Text("结算录入")}
                     }}
-                    if(tab==0) {
-                        item { Text("备注　"+c.note.ifBlank { "—" }) }
-                        items(fields.filter { it.visible }) { f->
-                            val v=saved[f.id]
-                            if(v!=null && f.type==FieldType.SECRET) SecretRow(f.name,v,repo,submit)
-                            else Text(f.name+"　"+(v?.value?.replace("\n","、") ?: "—"))
-                        }
-                        item { Text("归属历史",style=MaterialTheme.typography.titleMedium) }
-                        items(history) { Text(it.snapshot+"\n"+stamp(it.since)+" 至 "+(it.until?.let(::stamp)?:"现在")) }
-                        item { Text("创建于 "+stamp(c.created)+"\n修改于 "+stamp(c.modified),style=MaterialTheme.typography.bodySmall) }
+                    item { Text("备注　"+c.note.ifBlank { "—" }) }
+                    items(fields.filter { it.visible }) { f->
+                        val v=saved[f.id]
+                        if(v!=null && f.type==FieldType.SECRET) SecretRow(f.name,v,repo,submit)
+                        else Text(f.name+"　"+(v?.value?.replace("\n","、") ?: "—"))
                     }
+                    item { Text("归属历史",style=MaterialTheme.typography.titleMedium) }
+                    items(history) { Text(it.snapshot+"\n"+stamp(it.since)+" 至 "+(it.until?.let(::stamp)?:"现在")) }
+                    item { Text("创建于 "+stamp(c.created)+"\n修改于 "+stamp(c.modified),style=MaterialTheme.typography.bodySmall) }
                 }
                 if(action.isNotBlank()) AlertDialog({action=""},title={Text(action+"这份档案？")},
                     text={Text(if(action=="永久删除") "将删除档案、归属历史和自定义字段内容，无法撤回。" else c.name)},
@@ -155,7 +150,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                         val i=when(k){Kind.HOSPITAL->0;Kind.DEPARTMENT->1;else->2}
                         val parent=if(i==1)dict.find {it.kind==Kind.HOSPITAL && it.name==labels[0].trim()}?.id else ""
                         val suggestions=dict.filter {it.active && it.kind==k && it.parent==parent && it.name.contains(labels[i]) && it.name!=labels[i]}
-                        Input(if(i==0)"医院名称" else k.label(),labels[i]){labels[i]=it}
+                        Input(if(i==0)"医院名称" else if(k==Kind.DEPARTMENT)"科室" else "职称",labels[i]){labels[i]=it}
                         if(suggestions.isNotEmpty())Row(Modifier.horizontalScroll(rememberScrollState())){
                             suggestions.take(15).forEach {a->TextButton({labels[i]=a.name}){Text(a.name)}}
                         }
@@ -209,44 +204,6 @@ private fun SecretRow(name:String,row:FieldValue,repo:ContactRepository,submit:S
     }) { Text(name+"　"+(clear?:"••••••")+"　"+(if(clear==null) "验证查看" else "隐藏")) }
     if(message.isNotEmpty()) Text(message)
     LaunchedEffect(clear) { if(clear!=null) { delay(15000);clear=null } }
-}
-
-@Composable
-private fun ItemEditor(item:DirectoryItem,close:()->Unit,save:(DirectoryItem)->Unit) {
-    var name by remember(item) { mutableStateOf(item.name) }
-    BackHandler { close() }
-    Page((if(item.name.isEmpty()) "新建" else "编辑")+item.kind.label(),close) {
-        item { Input(item.kind.label()+"名称",name) { name=it } }
-        item { Button({save(item.copy(name=name.trim()))},enabled=name.isNotBlank()) { Text("保存") } }
-    }
-}
-
-@Composable
-private fun DirectoryPage(dict:List<DirectoryItem>,repo:ContactRepository,submit:Submit,back:()->Unit) {
-    var kind by rememberSaveable { mutableStateOf(Kind.HOSPITAL) }
-    var hospital by rememberSaveable { mutableStateOf("") }
-    var edit by remember { mutableStateOf<DirectoryItem?>(null) }
-    val parent=if(kind==Kind.DEPARTMENT) hospital else ""
-    if(edit==null) Page("医院、科室与职称",back) {
-        item { Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Kind.entries.forEach { k-> FilterChip(kind==k,{kind=k},{Text(k.label())}) }
-        } }
-        if(kind==Kind.DEPARTMENT) item {
-            Choice("所属医院",dict.find { it.id==hospital }?.name.orEmpty(),
-                dict.filter { it.kind==Kind.HOSPITAL }.map { it.id to it.name }) { hospital=it }
-        }
-        item { Button({ edit=DirectoryItem(kind=kind,name="",parent=parent) },enabled=kind!=Kind.DEPARTMENT || hospital.isNotEmpty()) {
-            Text("新建"+kind.label())
-        } }
-        items(dict.filter { it.kind==kind && it.parent==parent },key={it.id}) { item->
-            Row(verticalAlignment=Alignment.CenterVertically) {
-                Text(item.name+(if(item.active) "" else "（已停用）"),Modifier.weight(1f))
-                TextButton({edit=item}) { Text("编辑") }
-                TextButton({submit { repo.saveItem(item.copy(active=!item.active)) }}) { Text(if(item.active) "停用" else "启用") }
-            }
-        }
-    }
-    edit?.let { item-> ItemEditor(item,{edit=null}) { updated->submit { repo.saveItem(updated); edit=null } } }
 }
 
 @Composable

@@ -20,6 +20,7 @@ class DatabasePersistenceTest {
     @Test fun upgradeFromStageFourPreservesAdvanceAndAllocation() = upgrade(4)
     @Test fun upgradeFromReleasePreservesLedger() = upgrade(5)
     @Test fun upgradeFrom152PreservesLedger() = upgrade(6)
+    @Test fun upgradeFrom160PreservesLedger() = upgrade(7)
     private fun upgrade(version:Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val directory = java.io.File("build/tmp/room-test").apply { mkdirs() }
@@ -41,10 +42,11 @@ class DatabasePersistenceTest {
                 old.execSQL("INSERT INTO Affiliation VALUES('a','c','h',NULL,1,NULL,'示例医院')")
             }
             if(version>=3) {
-                old.execSQL("INSERT INTO Product VALUES('p','示例产品','','盒',NULL,NULL,NULL,'',1,1)")
-                old.execSQL("INSERT INTO Sale VALUES('s','b','k','c','p','_','2025-01',NULL,'h',NULL,'示例医院','',30000,'盒','示例产品','',0,1)")
+                old.execSQL("INSERT INTO Product(id,name,spec,unit,cost,price,stock,note,active,created) VALUES('p','示例产品','','盒',NULL,NULL,NULL,'',1,1)")
+                old.execSQL("INSERT INTO Sale(id,batch,bucket,customer,product,channel,month,day,hospital,department,hospitalName,departmentName,quantity,unit,description,note,voided,created) VALUES('s','b','k','c','p','_','2025-01',NULL,'h',NULL,'示例医院','',30000,'盒','示例产品','',0,1)")
                 old.execSQL("INSERT INTO SourceChoice VALUES(1,'k',1,1)")
             }
+            if(version>=7)old.execSQL("UPDATE Sale SET lockedPrice=8000")
             if(version>=4) {
                 old.execSQL("INSERT INTO Voucher VALUES('pay',1,'c',200000,'2025-01-10','2025-01','现金','依据','','','h','','a','','',0,'',0,'',1,1,NULL,1)")
                 old.execSQL("INSERT INTO Voucher VALUES('cost',0,'c',60000,'2025-02-01','2025-02','讲课费','依据','活动','','h','','a','','',0,'',0,'',1,1,NULL,1)")
@@ -64,6 +66,8 @@ class DatabasePersistenceTest {
             } else assertEquals(0, db.finance().documents().size)
             if(version>=3) {
                 val line=db.sales().lines().first().single()
+                if(version>=7)assertEquals(8000L,line.sale.lockedPrice)
+                assertEquals(null,line.sale.outlet)
                 assertEquals(true,line.counted)
                 assertEquals(30000L,line.sale.quantity)
             } else assertEquals(0, db.sales().lines().first().size)

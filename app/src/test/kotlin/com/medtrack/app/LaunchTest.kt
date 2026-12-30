@@ -56,6 +56,25 @@ class LaunchTest {
         back();back()
     }
 
+    @Test fun purchaseFeedsPerformanceOnly(){
+        addCustomer();createProduct()
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("entry_purchase").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        click("整月进货")
+        click("归属医院")
+        click("星河医院")
+        compose.onNodeWithTag("进货量 支").performTextReplacement("200")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存进货"))
+        click("保存进货")
+        click("考核设置")
+        compose.onAllNodesWithText("进货")[0].performClick()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("应用考核规则"))
+        click("应用考核规则")
+        compose.waitUntil(10000){compose.onAllNodesWithText("200 支").fetchSemanticsNodes().size>=2}
+        compose.onNodeWithTag("tab_2").performClick()
+        compose.onNodeWithText("暂无记录").assertIsDisplayed()
+    }
+
     @Test fun recordSalesFromDashboard() {
         addCustomer()
         createProduct()
@@ -69,16 +88,21 @@ class LaunchTest {
             compose.waitForIdle()
         }
         pick("客户","林示例")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("销量 支"))
         compose.onNodeWithTag("销量 支").performTextReplacement("30")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存销量"))
         compose.onNodeWithText("保存销量").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitUntil(10000) { compose.onAllNodesWithText("30 支").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("tab_1").performClick()
         compose.waitUntil(10000){compose.onNodeWithText("星河医院").isDisplayed()}
+        click("纯销")
         click("星河医院")
+        compose.onNodeWithTag("volumeList").performScrollToNode(hasText("林示例"))
         compose.onNodeWithText("林示例").assertIsDisplayed()
         click("按科室")
+        compose.onNodeWithTag("volumeList").performScrollToNode(hasText("未设科室"))
         click("未设科室")
+        compose.onNodeWithTag("volumeList").performScrollToNode(hasText("林示例"))
         compose.onNodeWithText("林示例").assertIsDisplayed()
     }
 
@@ -120,6 +144,7 @@ class LaunchTest {
 
     @Test fun compactEntries(){
         compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("entry_purchase").assertIsDisplayed()
         compose.onNodeWithTag("entry_sales").assertIsDisplayed()
         compose.onNodeWithTag("entry_payment").assertIsDisplayed()
         compose.onNodeWithTag("entry_customer").assertDoesNotExist()

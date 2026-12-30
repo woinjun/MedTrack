@@ -1,6 +1,5 @@
 package com.medtrack.feature.main
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -17,11 +16,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.medtrack.data.*
 import com.medtrack.database.*
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.*
 import kotlinx.coroutines.*
-
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -54,48 +50,6 @@ internal fun BadgeIcon(icon:ImageVector){
 }
 
 @Composable
-internal fun DebtRow(title:String,subtitle:String,value:Long,max:Long,isHospital:Boolean,action:()->Unit){
-    Card(action,Modifier.fillMaxWidth(),shape=paperShape){
-        Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=if(isHospital)9.dp else 14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            BadgeIcon(if(isHospital)Icons.Outlined.LocalHospital else Icons.Outlined.Person)
-            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){
-                    Text(title,Modifier.weight(1f),fontWeight=FontWeight.Bold,lineHeight=21.sp)
-                    Text(displayMoney(value),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold,fontSize=17.sp)
-                }
-                Caption(subtitle)
-                if(value>0)Rail(value.toFloat()/max.coerceAtLeast(1).toFloat())
-            }
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(16.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-internal fun HospitalBalance(finance:FinanceRepository,contacts:ContactRepository,id:String,go:(String)->Unit,back:()->Unit){
-    val book by finance.ledger.collectAsState(Ledger())
-    val people by contacts.people.collectAsState(emptyList())
-    val directory by contacts.directory.collectAsState(emptyList())
-    val names=remember(people){people.associate {it.id to it.name}}
-    val doctors=remember(book,id){book.byHospitalDoctors(id)}
-    val max=doctors.firstOrNull()?.value?.pending?:1L
-    Page(directory.find {it.id==id}?.name?:"历史医院",back){
-        item {
-            Hero {
-                Text("未结算")
-                Text(displayMoney(doctors.sumOf {it.value.pending}),fontWeight=FontWeight.Bold,fontSize=34.sp,lineHeight=44.sp)
-                Text("共 "+doctors.size+" 位医生",color=hint)
-            }
-        }
-        item {Text("医生未结算",fontWeight=FontWeight.Bold)}
-        items(doctors,key={it.key}){(customer,balance)->
-            DebtRow(names[customer]?:"已归档","应结 "+money(balance.due)+"　已结 "+money(balance.settled),
-                balance.pending,max,false){go("account/"+customer)}
-        }
-    }
-}
-
-@Composable
 internal fun Selector(label:String,value:String,icon:ImageVector,action:()->Unit){
     Row(Modifier.fillMaxWidth().clickable(onClick=action).padding(horizontal=14.dp,vertical=13.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
@@ -104,18 +58,6 @@ internal fun Selector(label:String,value:String,icon:ImageVector,action:()->Unit
         Text(value.ifBlank {"请选择"},Modifier.weight(1f),fontSize=14.sp,
             textAlign=androidx.compose.ui.text.style.TextAlign.End,color=if(value.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-internal fun PickOption(title:String,selected:String,icon:ImageVector,options:List<Pair<String,String>>,choose:(String)->Unit){
-    var open by remember {mutableStateOf(false)}
-    Box {
-        Selector(title,selected,icon){open=true}
-        DropdownMenu(open,{open=false}){
-            options.forEach {(key,label)->DropdownMenuItem({Text(label)},{open=false;choose(key)})}
-            if(options.isEmpty()) DropdownMenuItem({Text("暂无选项")},{open=false})
-        }
     }
 }
 

@@ -36,6 +36,7 @@ class VisualCheckTest {
             runBlocking {
                 val p=Product(name="产品 A")
                 sales.product(p)
+                sales.saveRule(PerformanceRule(p.id,m.toString(),0,1))
                 sales.target(m,"product:"+p.id,1600000)
                 sales.price(ProductRate(product=p.id,start=m.minusMonths(12).atDay(1).toString(),end="9999-12-31",cents=8000))
                 val mainHospital=DirectoryItem(kind=Kind.HOSPITAL,name="明湖医院")
@@ -47,7 +48,9 @@ class VisualCheckTest {
                     contacts.saveItem(dept)
                     val c=Customer(name=listOf("林悦","王晓","李晴","孙晓","周宁","吴辰")[i],hospital=h.id,department=dept.id)
                     contacts.save(c,emptyMap(),false)
-                    sales.record(SaleInput(c.id,p.id,"default-4",m.toString(),true,listOf(250L,400L,260L,120L,150L,100L)[i]*1000))
+                    val q=listOf(250L,400L,260L,120L,150L,100L)[i]*1000
+                    sales.record(SaleInput(c.id,p.id,"_",m.toString(),true,q,outlet=if(i>=4)"康宁药房" else null))
+                    if(i<4)sales.buy(Purchase(product=p.id,hospital=h.id,date=m.atDay(1).toString(),monthly=true,quantity=q))
                     sales.post(BookEntry(product=p.id,customer=c.id,date=m.atEndOfMonth().toString(),method="现金",cents=300000))
                     if(i==0)for(j in 1..minOf(11,m.monthValue-1))sales.record(SaleInput(c.id,p.id,"_",m.minusMonths(j.toLong()).toString(),true,(450L+j*379%670)*1000))
                 }
@@ -65,6 +68,11 @@ class VisualCheckTest {
             }
             ui.waitUntil(12000){ui.onNodeWithText("80%").isDisplayed()}
             shot("home")
+            ui.onNodeWithText("考核设置").performClick()
+            ui.waitForIdle()
+            shot("rules")
+            ui.onNodeWithContentDescription("返回").performClick()
+            ui.waitForIdle()
             ui.onNodeWithText("切换产品").performClick()
             ui.onNodeWithText("已选").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             ui.waitForIdle()
@@ -83,6 +91,11 @@ class VisualCheckTest {
             ui.waitUntil(10000){ui.onNodeWithText("林悦").isDisplayed()}
             shot("hospital")
             tap("林悦");shot("personal");ui.onNode(hasText("结算") and hasClickAction()).performClick();shot("payment");tap("结算方式");ui.onNodeWithText("现金").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick);ui.waitForIdle();back();back()
+            back()
+            ui.onNodeWithTag("add").performClick()
+            ui.onNodeWithTag("entry_purchase").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            tap("院外")
+            shot("purchase")
             back()
             ui.onNodeWithTag("add").performClick()
             ui.onNodeWithTag("entry_sales").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)

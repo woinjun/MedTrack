@@ -11,29 +11,20 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.medtrack.data.*
 import com.medtrack.database.*
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.*
 import kotlinx.coroutines.*
-
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
-
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Sheet(title:String,close:()->Unit,content:@Composable ColumnScope.()->Unit){
     ModalBottomSheet(close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=MaterialTheme.colorScheme.surface,dragHandle=null){
-        Column(Modifier.fillMaxWidth().imePadding().padding(16.dp),verticalArrangement=gaps15){
+        Column(Modifier.fillMaxWidth().imePadding().padding(16.dp),verticalArrangement=sectionSpacing){
             Strip(title){IconButton(close){Icon(Icons.Outlined.Close,"关闭")}}
             content()
         }
@@ -62,7 +53,7 @@ internal fun Catalog(go:(String)->Unit,back:()->Unit){
     Page("产品管理",back){
         item {Strip("产品档案 · "+d.products.size){Button({go("product")}){Icon(Icons.Outlined.Add,null);Text("新增产品")}}}
         item {Input("搜索产品名称或规格",search){search=it}}
-        item {Strip("当月销量"){TextButton({open=true}){Icon(Icons.Outlined.DateRange,null);Text("  "+YearMonth.parse(month).cn())}}}
+        item {Strip("当月纯销"){TextButton({open=true}){Icon(Icons.Outlined.DateRange,null);Text("  "+YearMonth.parse(month).cn())}}}
         items(d.products.filter {it.full.contains(search.trim(),true)}){p->
             Line(p.full+" · "+p.unit,p.note.take(30),amount(totals[p.id]?:0L)+" "+p.unit,p.symbol){go("productEdit/"+p.id)}
         }
@@ -88,6 +79,13 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
     val scope=rememberCoroutineScope()
     var busy by remember {mutableStateOf(false)}
     var error by remember {mutableStateOf("")}
+    var draft by remember {mutableStateOf<PerformanceRule?>(null)}
+    var policy by remember {mutableStateOf(false)}
+    val currentRule=draft?:LocalDesk.current.rules.policy(p.id,YearMonth.now().toString())
+    if(policy){
+        RuleEditor(p,draft,{policy=false}){draft=it;policy=false}
+        return
+    }
     if(editing==null)Page(if(id=="")"新增产品" else "编辑产品",back){
         item {Paper {
             Text("产品资料",fontWeight=FontWeight.Bold)
@@ -108,6 +106,7 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
             }
             Input("备注",p.note){p=p.copy(note=it)}
         }}
+        item {Line("考核设置",currentRule.label(),draft?.let {it.start+" 起"}.orEmpty(),Icons.Outlined.Tune){policy=true}}
         item {Strip("结算价格"){TextButton({editing=ProductRate(product=p.id,start=YearMonth.now().atDay(1).toString(),end=if(prices.isEmpty())"9999-12-31" else YearMonth.now().atEndOfMonth().toString(),cents=0)}){Text("＋ 添加结算价")}}}
         if(prices.isEmpty())item {Caption("请设置每"+p.unit+"的结算价和生效月份。")}
         items(prices){r->
@@ -123,7 +122,7 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
         }
         if(id!="")item {Toggle("启用产品",p.active){p=p.copy(active=it)}}
         item {Button({if(!busy){busy=true;scope.launch(Dispatchers.Main.immediate) {
-            try {repo.saveProfile(p.copy(unit=p.unit.trim()),prices);back()}
+            try {repo.saveProfile(p.copy(unit=p.unit.trim()),prices,draft);back()}
             catch(e:IllegalArgumentException){error=e.message.orEmpty()}
             catch(e:CancellationException){throw e}
             catch(_:Exception){error="保存失败，请检查产品和单位是否重复"}

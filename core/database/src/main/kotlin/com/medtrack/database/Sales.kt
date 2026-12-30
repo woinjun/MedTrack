@@ -21,7 +21,8 @@ data class Sale(@PrimaryKey val id:String=newId(),val batch:String,val bucket:St
     val customer:String,val product:String,val channel:String,val month:String,val day:String?,
     val hospital:String,val department:String?,val hospitalName:String,val departmentName:String,
     val quantity:Long,val unit:String,val description:String,val note:String,
-    val voided:Boolean=false,val created:Long=System.currentTimeMillis(),val through:String?=null,val lockedPrice:Long?=null)
+    val voided:Boolean=false,val created:Long=System.currentTimeMillis(),val through:String?=null,val lockedPrice:Long?=null,
+    val outlet:String?=null)
 
 @Entity(indices=[Index("bucket")])
 data class SourceChoice(@PrimaryKey(autoGenerate=true) val seq:Long=0,val bucket:String,
@@ -43,8 +44,25 @@ data class BookEntry(@PrimaryKey val id:String=newId(),val product:String,val cu
     val cents:Long,val date:String,val method:String="",val note:String="",val recipient:String?=null,
     val created:Long=System.currentTimeMillis())
 
+@Entity(primaryKeys=["product","start"],foreignKeys=[
+    ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"],onDelete=ForeignKey.CASCADE)])
+data class PerformanceRule(val product:String,val start:String,val inside:Int=1,val outside:Int=1)
+
+@Entity(indices=[Index("product","hospital","date"),Index("hospital")],foreignKeys=[
+    ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"]),
+    ForeignKey(entity=DirectoryItem::class,parentColumns=["id"],childColumns=["hospital"])])
+data class Purchase(@PrimaryKey val id:String=newId(),val product:String,val hospital:String,
+    val date:String,val monthly:Boolean,val quantity:Long,val outlet:String?=null,val note:String="",
+    val counted:Boolean=true,val created:Long=System.currentTimeMillis())
+
 @Dao
 interface SalesDao {
+    @Query("SELECT * FROM PerformanceRule ORDER BY start") fun rules():Flow<List<PerformanceRule>>
+    @Query("SELECT * FROM Purchase ORDER BY date DESC, created DESC") fun purchases():Flow<List<Purchase>>
+    @Query("SELECT * FROM Purchase WHERE product=:product AND hospital=:hospital AND date LIKE :period")
+    suspend fun orders(product:String,hospital:String,period:String):List<Purchase>
+    @Upsert suspend fun save(rule:PerformanceRule)
+    @Upsert suspend fun save(order:Purchase)
     @Query("SELECT * FROM BookEntry ORDER BY date DESC,created DESC") fun entries():Flow<List<BookEntry>>
     @Insert suspend fun addEntry(entry:BookEntry)
     @Query("SELECT * FROM BookEntry WHERE id=:id") suspend fun entry(id:String):BookEntry?
@@ -70,7 +88,7 @@ interface SalesDao {
     @Query("SELECT * FROM Affiliation WHERE customerId=:customer ORDER BY since") suspend fun affiliations(customer:String):List<Affiliation>
     @Query("SELECT * FROM Sale WHERE bucket=:key AND voided=0") suspend fun bucket(key:String):List<Sale>
     @Query("SELECT EXISTS(SELECT 1 FROM Sale WHERE batch=:batch)") suspend fun submitted(batch:String):Boolean
-    @Query("SELECT EXISTS(SELECT 1 FROM Sale WHERE product=:id)") suspend fun used(id:String):Boolean
+    @Query("SELECT EXISTS(SELECT 1 FROM Sale WHERE product=:id UNION ALL SELECT 1 FROM Purchase WHERE product=:id)") suspend fun used(id:String):Boolean
     @Query("SELECT EXISTS(SELECT 1 FROM Sale WHERE customer=:id)") suspend fun hasSales(id:String):Boolean
     @Query("SELECT * FROM SourceChoice WHERE bucket=:key ORDER BY seq DESC LIMIT 1") suspend fun choice(key:String):SourceChoice?
     @Query("""SELECT s.*, (s.voided=0 AND (s.day IS NULL) =

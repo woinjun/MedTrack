@@ -16,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,13 +35,11 @@ import com.medtrack.model.AppPreferences
 import com.medtrack.model.ThemeMode
 import kotlinx.coroutines.launch
 import com.medtrack.data.*
-import com.medtrack.database.SalesConfig
 import java.time.*
-import java.time.format.DateTimeFormatter
 
 private val tabs = listOf("看板", "销量", "结算")
 private val tabIcons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.BarChart, Icons.Outlined.AccountBalanceWallet)
-private val entryLabels = linkedMapOf("sales" to "销量录入", "payment" to "结算录入")
+private val entryLabels = linkedMapOf("purchase" to "进货录入","sales" to "纯销录入", "payment" to "结算录入")
 
 @Composable
 fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, finance: FinanceRepository? = null, exchange:Exchange?=null, repository:String="") {
@@ -56,27 +53,31 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     val entries=sales?.entries?.collectAsState(emptyList())?.value.orEmpty()
     val people=contacts?.people?.collectAsState(emptyList())?.value.orEmpty()
     val directory=contacts?.directory?.collectAsState(emptyList())?.value.orEmpty()
-    val desk=remember(selected,products,lines,rates,entries,people,directory) {
-        Desk(selected,products,lines.filter {it.counted}.map {it.sale},rates,entries,people,directory){selected=it;prefs.edit {putString("product",selected)}}
+    val rules=sales?.rules?.collectAsState(emptyList())?.value.orEmpty()
+    val orders=sales?.purchases?.collectAsState(emptyList())?.value.orEmpty()
+    val desk=remember(selected,products,lines,rates,entries,people,directory,rules,orders) {
+        Desk(selected,products,lines.filter {it.counted}.map {it.sale},rates,entries,people,directory,rules,orders){selected=it;prefs.edit {putString("product",selected)}}
     }
     LaunchedEffect(desk.current?.id) {
         desk.current?.let {if(it.id!=selected)desk.select(it.id)}
     }
     CompositionLocalProvider(LocalDesk provides desk) {
     NavHost(navController = nav, startDestination = "main") {
-        composable("main") { MainPages(contacts, sales, finance, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
-        listOf("customer","customers","directory","fields","detail/{id}","edit/{id}").forEach { path ->
+        composable("main") { MainPages(sales, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
+        listOf("customer","customers","fields","detail/{id}","edit/{id}").forEach { path ->
             composable(path) { entry ->
                 if (contacts != null) ContactsScreen(contacts,path,entry.arguments?.getString("id"),{ nav.navigate(it) },{ nav.popBackStack() })
             }
         }
-        listOf("sales","sales/{id}","payment","payment/{id}","move/{id}","product","products","productEdit/{id}",
+        listOf("purchase","rules/{id}","sales","sales/{id}","payment","payment/{id}","move/{id}","product","products","productEdit/{id}",
             "hospitalBalance/{id}","summary/{id}","account/{id}").forEach {path->
             composable(path) {entry->
                 val id=entry.arguments?.getString("id").orEmpty()
                 val go:(String)->Unit={nav.navigate(it)}
                 val back:()->Unit={nav.popBackStack()}
                 when(val route=path.substringBefore("/")){
+                    "purchase"->if(sales!=null)PurchaseForm(sales,go,back)
+                    "rules"->if(sales!=null)RulePage(sales,id,back)
                     "products"->Catalog(go,back)
                     "product","productEdit"->if(sales!=null)Profile(sales,id,back)
                     "hospitalBalance","summary"->Balances(route,id,go,back)
@@ -126,8 +127,9 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MainPages(contacts: com.medtrack.data.ContactRepository?, sales: SalesRepository?, finance: FinanceRepository?, onSettings: () -> Unit, onEntry: (String) -> Unit) {
+private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: (String) -> Unit) {
     var period by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
+    var volumeReset by rememberSaveable {mutableIntStateOf(0)}
     val pager = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
     var showEntries by rememberSaveable { mutableStateOf(false) }
@@ -161,10 +163,10 @@ private fun MainPages(contacts: com.medtrack.data.ContactRepository?, sales: Sal
             }
         },
     ) { padding ->
-        HorizontalPager(state = pager, modifier = Modifier.padding(padding).fillMaxSize().testTag("main_pager")) { index ->
+        HorizontalPager(verticalAlignment=Alignment.Top, state = pager, modifier = Modifier.padding(padding).fillMaxSize().testTag("main_pager")) { index ->
             when(index) {
-                0 -> Dashboard(sales,onEntry){period=it;scope.launch {pager.animateScrollToPage(1)}}
-                1 -> Volume(period,{period=it},onEntry)
+                0 -> Dashboard(sales,onEntry){period=it;volumeReset++;scope.launch {pager.animateScrollToPage(1)}}
+                1 -> key(volumeReset){Volume(period,{period=it},onEntry)}
                 else -> Settlement(onEntry)
             }
         }
@@ -180,14 +182,15 @@ private fun MainPages(contacts: com.medtrack.data.ContactRepository?, sales: Sal
                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     entryLabels.forEach { (route,label) ->
                         Card({showEntries=false;onEntry(route)},Modifier.weight(1f).testTag("entry_"+route),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.background)) {
-                            Column(Modifier.fillMaxWidth().padding(20.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=17.dp),horizontalAlignment=Alignment.CenterHorizontally) {
                                 val colors=MaterialTheme.colorScheme
-                                val salesEntry=route=="sales"
-                                Box(Modifier.size(46.dp).background(if(salesEntry)colors.primaryContainer else colors.secondaryContainer,RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center) {
-                                    Icon(if(salesEntry) Icons.Outlined.BarChart else Icons.Outlined.AccountBalanceWallet,null,Modifier.size(25.dp),tint=if(salesEntry)colors.primary else colors.secondary)
+                                val ink=when(route){"purchase"->colors.secondary;"sales"->colors.primary;else->colors.error}
+                                val icon=when(route){"purchase"->Icons.Outlined.Inventory2;"sales"->Icons.Outlined.BarChart;else->Icons.Outlined.AccountBalanceWallet}
+                                Box(Modifier.size(46.dp).background(ink.copy(alpha=.1f),RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center) {
+                                    Icon(icon,null,Modifier.size(25.dp),tint=ink)
                                 }
                                 Spacer(Modifier.height(8.dp))
-                                Text(label)
+                                Text(label,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold)
                             }
                         }
                     }
@@ -213,7 +216,7 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
         item { MenuGroup {
             Line("客户管理","新增、批量新增与客户档案","",Icons.Outlined.People){onNavigate("manage")}
             HorizontalDivider(Modifier.padding(horizontal=16.dp))
-            Line("产品管理","各产品月销量、规格与结算价","",Icons.Outlined.Inventory2){onNavigate("products")}
+            Line("产品管理","纯销、考核规则与结算价","",Icons.Outlined.Inventory2){onNavigate("products")}
             HorizontalDivider(Modifier.padding(horizontal=16.dp))
             Line("数据管理","导入、导出与备份","",Icons.Outlined.Storage){onNavigate("data")}
         }}
@@ -227,7 +230,7 @@ internal fun Page(title: String, onBack: () -> Unit, content: androidx.compose.f
     Scaffold(containerColor = MaterialTheme.colorScheme.background, topBar = {
         TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(title,fontWeight=FontWeight.Bold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回") } })
     }) { padding ->
-        LazyColumn(modifier = Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp,6.dp,16.dp,28.dp), verticalArrangement = gaps15, content = content)
+        LazyColumn(modifier = Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp,6.dp,16.dp,28.dp), verticalArrangement = sectionSpacing, content = content)
     }
 }
 

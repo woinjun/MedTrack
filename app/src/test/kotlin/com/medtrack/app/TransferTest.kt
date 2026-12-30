@@ -18,6 +18,56 @@ import org.robolectric.annotation.Config
 class TransferTest {
     private val ctx=ApplicationProvider.getApplicationContext<Application>()
     private fun open()=Room.inMemoryDatabaseBuilder(ctx,MedTrackDatabase::class.java).build()
+    @Test fun channelPerformanceAndPurchaseOverlap()=runBlocking {
+        val db=open()
+        val dir=java.io.File(ctx.filesDir,newId()).apply {mkdirs()}
+        try {
+            val repo=SalesRepository(db)
+            val c=Customer(name="甲")
+            ContactRepository(db).saveNamed(c,"中心医院","内科","主任",emptyMap(),false)
+            val h=requireNotNull(db.contacts().customer(c.id)?.hospital)
+            val p=Product(name="甲产品")
+            repo.saveProfile(p,listOf(ProductRate(product=p.id,start="2026-01-01",end="9999-12-31",cents=8000)))
+            val inSale=SaleInput(c.id,p.id,"_","2026-12",true,800000,requirePrice=true)
+            repo.recordRange(listOf(inSale,inSale.copy(outlet="第一药店",quantity=400000,batch=newId())),emptySet())
+            val inside=Purchase(product=p.id,hospital=h,date="2026-12-01",monthly=true,quantity=1000000)
+            val a=inside.copy(id=newId(),monthly=false,outlet="第一药店",quantity=200000)
+            val b=a.copy(id=newId(),outlet="第二药店",quantity=300000)
+            listOf(inside,a,b,a).forEach {repo.buy(it)}
+            val sales=repo.lines.first().filter {it.counted}.map {it.sale}
+            val rows=activityRows(p.id,sales,repo.purchases.first())
+            for((mix,q) in mapOf((0 to 0) to 1500,(0 to 1) to 1400,(1 to 0) to 1300,(1 to 1) to 1200,(2 to 0) to 500)){
+                repo.saveRule(PerformanceRule(p.id,"2026-12",mix.first,mix.second))
+                val rules=repo.rules.first()
+                assertEquals(q*1000L,rows.performance(p.id,rules).sumOf {it.quantity})
+                assertEquals(1,rules.policy(p.id,"2026-11").inside)
+                assertEquals(1,rules.policy("other","2026-12").inside)
+                assertEquals(9600000L,positions(p.id,sales,repo.rates.first(),emptyList()).getValue(c.id).due)
+            }
+            val total=inside.copy(id=newId(),outlet="",quantity=620000)
+            val review=runCatching {repo.buy(total)}.exceptionOrNull() as ReviewPurchase
+            assertEquals(2,review.overlap.size)
+            repo.buy(total,review.signature)
+            assertEquals(1620000L,repo.purchases.first().filter {it.counted}.sumOf {it.quantity})
+            val extra=b.copy(id=newId(),quantity=10000)
+            val change=runCatching {repo.buy(extra)}.exceptionOrNull() as ReviewPurchase
+            assertEquals(2,change.restore.size)
+            repo.buy(extra,change.signature)
+            assertEquals(1510000L,repo.purchases.first().filter {it.counted}.sumOf {it.quantity})
+            val dupe=extra.copy(id=newId())
+            assertTrue(runCatching {repo.buy(dupe)}.exceptionOrNull() is ReviewPurchase)
+            assertEquals(6,Exchange(db).export("进货",columns.getValue("进货")).size)
+            val vault=Portable(db,dir)
+            val bytes=vault.create("testing-161")
+            vault.clearBusiness()
+            assertTrue(repo.rules.first().isEmpty() && repo.purchases.first().isEmpty())
+            vault.restore(bytes.inputStream(),"testing-161",java.io.File(dir,"point"))
+            assertEquals(5,repo.purchases.first().size)
+            assertEquals(2,repo.rules.first().single().inside)
+            assertEquals(1,repo.lines.first().count {it.sale.shop=="第一药店"})
+        } finally {db.close();dir.listFiles()?.forEach {it.delete()};dir.delete()}
+    }
+
     @Test fun productBookLifecycle()=runBlocking {
         val db=open()
         val dir=java.io.File(ctx.filesDir,newId()).apply {mkdirs()}

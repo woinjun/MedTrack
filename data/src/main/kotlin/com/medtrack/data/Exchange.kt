@@ -10,7 +10,8 @@ import javax.inject.Inject
 val columns=linkedMapOf(
     "客户" to listOf("姓名","医院","科室","职称","手机号","备注"),
     "产品" to listOf("产品","规格","单位","结算价","生效日期","截止日期","备注"),
-    "销量" to listOf("客户","医院","产品","规格","单位","日期或月份","结束日期","数量","结算价","备注"),
+    "销量" to listOf("客户","医院","产品","规格","单位","日期或月份","结束日期","数量","结算价","备注","院内外","药店"),
+    "进货" to listOf("日期","医院","产品","规格","单位","院内外","药店","录入方式","数量","统计状态","备注"),
     "结算" to listOf("客户","医院","产品","规格","单位","日期","结算方式","金额","备注"),
     "余额转账" to listOf("转出医生","接收医生","产品","规格","单位","日期","金额","备注","编号"),
     "费用" to listOf("客户","医院","日期","月份","类型","金额","服务说明","依据","备注"),
@@ -57,10 +58,16 @@ class Exchange @Inject constructor(val db:MedTrackDatabase) {
                 if(e.recipient==null)add(c.name,dir[c.hospital],p.name,p.spec,p.unit,e.date,e.method,amount(e.cents,2),e.note)
                 else add(c.name,people[e.recipient]?.name,p.name,p.spec,p.unit,e.date,amount(e.cents,2),e.note,e.id)
             }
+            "进货"->sales.purchases.first().filter {inside(it.date)}.forEach {o->
+                val p=products[o.product]
+                add(if(o.monthly)o.month else o.date,dir[o.hospital],p?.name,p?.spec,p?.unit,
+                    if(o.outlet==null)"院内" else "院外",o.outlet,if(o.monthly)"整月" else "逐笔",
+                    amount(o.quantity),if(o.counted)"已计入" else "留档",o.note)
+            }
             "销量"->sales.lines.first().filter {inside(it.sale.month)}.forEach {l->
                 val s=l.sale
                 add(people[s.customer]?.name,s.hospitalName,products[s.product]?.name,products[s.product]?.spec,s.unit,
-                    s.day?:s.month,s.through,amount(s.quantity),s.lockedPrice?.let {amount(it,2)},s.note,when {s.voided->"已作废";l.counted->"已计入";else->"未计入"},s.batch)}
+                    s.day?:s.month,s.through,amount(s.quantity),s.lockedPrice?.let {amount(it,2)},s.note,if(s.shop==null)"院内" else "院外",s.shop,when {s.voided->"已作废";l.counted->"已计入";else->"未计入"},s.batch)}
             "抵扣"->book.links.filter {inside(it.date)}.forEach {a->
                 add(people[book.byId[a.payment]?.customer]?.name,a.payment,a.expense,a.date,amount(a.cents,2),if(a.cancelled==null) "有效" else "已撤销")}
             else->book.docs.filter {it.payment==(kind=="付款") && inside(it.month)}.forEach {v->
@@ -73,7 +80,7 @@ class Exchange @Inject constructor(val db:MedTrackDatabase) {
     }
 
     suspend fun importRows(kind:String,grid:Grid,mapping:Map<String,String>,commit:Boolean) {
-        require(grid.size in 2..5001 && kind!="抵扣" && kind!="余额转账") {"仅支持 1 至 5000 行新增记录"}
+        require(grid.size in 2..5001 && kind!="进货" && kind!="抵扣" && kind!="余额转账") {"仅支持 1 至 5000 行新增记录"}
         val header=grid.first()
         require(header.distinct().size==header.size) {"列名不能重复"}
         val indexes=mapping.mapValues {header.indexOf(it.value)}
@@ -140,12 +147,14 @@ class Exchange @Inject constructor(val db:MedTrackDatabase) {
                                     val channel=if(enabled && cell("渠道").isNotBlank()) opts.singleOrNull {it.channel && it.name==cell("渠道")}?.id.orEmpty() else "_"
                                     require(enabled || cell("渠道") in listOf("","未分类")) {"请先启用渠道"}
                                     val date=required("日期或月份")
+                                    require(cell("院内外") in listOf("","院内","院外") && (cell("药店").isBlank() || cell("院内外")=="院外")) {"请核对院内外和药店"}
+                                    val outlet=if(cell("院内外")=="院外")cell("药店").trim() else null
                                     val input=SaleInput(c.id,p.id,channel,date,date.length==7,parseAmount(required("数量")),note,
-                                        through=cell("结束日期").ifBlank {null},requirePrice=channel=="_")
+                                        through=cell("结束日期").ifBlank {null},requirePrice=channel=="_",outlet=outlet)
                                     require(input.quantity>0) {"数量须大于零"}
                                     if(channel=="_"){
                                         sales.recordRange(listOf(input),emptySet())
-                                        optional("结算价",2)?.let {price->require(db.sales().bucket(listOf(c.id,p.id,channel,date.take(7)).joinToString("/")).first {it.batch==input.batch}.lockedPrice==price) {"结算价不符，请核对历史价格"}}
+                                        optional("结算价",2)?.let {price->require(db.sales().existing(p.id,c.id,date.take(7)).first {it.batch==input.batch}.lockedPrice==price) {"结算价不符，请核对历史价格"}}
                                     }else sales.record(input)
                                 } else {
                                     val pay=kind=="付款"

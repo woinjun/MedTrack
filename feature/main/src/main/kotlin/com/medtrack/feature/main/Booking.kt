@@ -11,23 +11,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.medtrack.data.*
 import com.medtrack.database.*
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.*
 import kotlinx.coroutines.*
-
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
-
 
 @Composable
 private fun Methods(repo:SalesRepository,selected:String,close:()->Unit,pick:(String)->Unit){
@@ -68,7 +59,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
     val ctx=androidx.compose.ui.platform.LocalContext.current
     val sale=route=="sales"
     val move=route=="move"
-    val title=if(sale)"销量录入" else if(move)"余额转账" else "结算录入"
+    val title=if(sale)"纯销录入" else if(move)"余额转账" else "结算录入"
     if(p==null || !p.active){
         Page(title,back){item {if(p==null)EmptyProducts(go) else InfoCard("该产品已停用","请在看板切换至启用的产品。")}}
         return
@@ -76,6 +67,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
     var customer by rememberSaveable {mutableStateOf(id)}
     var recipient by rememberSaveable {mutableStateOf("")}
     var pick by remember {mutableStateOf(false)}
+    var outlet by rememberSaveable {mutableStateOf<String?>(null)}
     var monthly by rememberSaveable {mutableStateOf(false)}
     var start by rememberSaveable {mutableStateOf(LocalDate.now().toString())}
     var end by rememberSaveable {mutableStateOf(start)}
@@ -103,7 +95,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
         val until=minOf(end,m.atEndOfMonth().toString())
         val count=if(months.size==1)q else runCatching {parseAmount(split[m.toString()].orEmpty())}.getOrNull()?:-1L
         SaleInput(customer,p.id,"_",if(monthly)month else from,monthly,count,note,batch+"-"+m,
-            through=if(monthly || from==until)null else until,requirePrice=true)
+            through=if(monthly || from==until)null else until,requirePrice=true,outlet=outlet?.trim())
     }
     fun price(part:SaleInput):Long? {
         val a=if(part.monthly)first.atDay(1).toString() else part.date
@@ -134,7 +126,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
     if(pick){
         BackHandler {pick=false}
         CustomerDirectory(d.people.filter {!move || it.id!=customer},d.directory,true,{pick=false}){
-            if(move)recipient=it else customer=it
+            if(move)recipient=it else {customer=it;if(outlet!=null)outlet=""}
             pick=false
         }
         return
@@ -161,6 +153,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
         }}
         if(sale){
             item {Paper {
+                Channel(d.doctors[customer]?.hospital,outlet){outlet=it}
                 Input("销量 "+p.unit,value){value=it}
                 if(months.size>1)Caption("按月分配本次销量，分别按当月价格结算。")
                 if(months.size>120 || !monthly && end<start)Caption("请检查日期范围")

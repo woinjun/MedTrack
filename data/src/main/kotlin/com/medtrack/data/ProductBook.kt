@@ -39,11 +39,12 @@ fun replacePeriod(old:List<ProductRate>,rate:ProductRate):List<ProductRate> {
     }
     return result.sortedBy {it.start}
 }
-suspend fun SalesRepository.saveProfile(p:Product,prices:List<ProductRate>)=db.withTransaction {
+suspend fun SalesRepository.saveProfile(p:Product,prices:List<ProductRate>,rule:PerformanceRule?=null)=db.withTransaction {
     val dao=db.sales()
     require(p.unit.isNotBlank()) {"请填写单位"}
     if(options.first().none {!it.channel && it.name==p.unit}) option(SalesOption(name=p.unit,channel=false))
     product(p)
+    if(rule!=null){require(rule.product==p.id);saveRule(rule)}
     val old=dao.prices(p.id)
     require(prices.isNotEmpty() && prices.all {it.product==p.id && it.start<=it.end && it.cents>=0} &&
         prices.zipWithNext().all {it.first.end<it.second.start}) {"请设置有效结算价格"}
@@ -81,7 +82,7 @@ suspend fun SalesRepository.recordRange(parts:List<SaleInput>,accepted:Set<Strin
         val m=if(input.monthly)YearMonth.parse(input.date) else YearMonth.from(LocalDate.parse(input.date))
         input.through?.let {require(!input.monthly && it>=input.date && YearMonth.from(LocalDate.parse(it))==m) {"请按月拆分日期"}}
         val old=db.sales().existing(input.product,input.customer,m.toString())
-        require(old.none {it.channel!="_" && (input.monthly || it.day==null)}) {"本月已有旧渠道记录，请核对后按区间补录"}
+        require(old.none {it.shop==input.outlet && it.channel!="_" && (input.monthly || it.day==null)}) {"本月已有旧渠道记录，请核对后按区间补录"}
         try {record(input)} catch(e:ReviewSale) {
             if(e.signature !in accepted)throw ReviewSale("$m\n"+e.summary+if(e.conflict)"\n确认后按本次录入的来源统计。" else "",e.conflict,e.signature)
             record(input,e.signature,input.monthly)

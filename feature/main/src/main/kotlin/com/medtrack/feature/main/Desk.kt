@@ -1,6 +1,5 @@
 package com.medtrack.feature.main
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -17,18 +16,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.medtrack.data.*
 import com.medtrack.database.*
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.*
 import kotlinx.coroutines.*
-
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.SpanStyle
-
-
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -36,9 +27,11 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 internal val glyphs=listOf(Icons.Outlined.Vaccines,Icons.Outlined.Medication,Icons.Outlined.Adjust,Icons.Outlined.Science,Icons.Outlined.WaterDrop)
 internal val Product.symbol get()=glyphs.getOrNull(glyph?:0)?:glyphs.first()
 internal val Product.full get()=listOf(name,spec).filter {it.isNotBlank()}.joinToString(" · ")+(if(active)"" else "（已停用）")
-internal class Desk(selected:String,val products:List<Product>,val all:List<Sale>,val rates:List<ProductRate>,val entries:List<BookEntry>,val people:List<Customer>,val directory:List<DirectoryItem>,val select:(String)->Unit) {
+internal class Desk(selected:String,val products:List<Product>,val all:List<Sale>,val rates:List<ProductRate>,val entries:List<BookEntry>,val people:List<Customer>,val directory:List<DirectoryItem>,val rules:List<PerformanceRule>,val orders:List<Purchase>,val select:(String)->Unit) {
     val current=products.find {it.id==selected}?:products.firstOrNull {it.active}?:products.firstOrNull()
     val rows=all.filter {it.product==current?.id}
+    val activity=activityRows(current?.id.orEmpty(),rows,orders)
+    val performance=activity.performance(current?.id.orEmpty(),rules)
     val bills=entries.filter {it.product==current?.id}
     val balances=positions(current?.id.orEmpty(),rows,rates,bills)
     val missing=rows.count {it.earned(rates)==null}
@@ -59,11 +52,11 @@ internal fun Paper(content:@Composable ColumnScope.()->Unit){
 }
 @Composable
 internal fun Line(title:String,subtitle:String,value:String,icon:ImageVector,action:()->Unit){
-    Row(Modifier.fillMaxWidth().clip(paperShape).background(MaterialTheme.colorScheme.surface).clickable(onClick=action).padding(14.dp),
+    Row(Modifier.fillMaxWidth().clip(paperShape).background(MaterialTheme.colorScheme.surface).clickable(onClick=action).padding(horizontal=14.dp,vertical=if(subtitle.isBlank())10.dp else 13.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         BadgeIcon(icon)
-        Column(Modifier.weight(1f)){
-            Text(title,fontWeight=FontWeight.Bold)
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+            Text(title,fontWeight=FontWeight.SemiBold)
             if(subtitle.isNotBlank())Caption(subtitle)
         }
         if(value.isNotEmpty())Text(value,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary,modifier=Modifier.widthIn(max=150.dp))
@@ -75,7 +68,7 @@ internal fun BigNumber(value:String){Text(value,fontWeight=FontWeight.Bold,fontS
 @Composable
 internal fun Strip(title:String,action:@Composable ()->Unit){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-        Text(title,Modifier.weight(1f),fontWeight=FontWeight.Bold)
+        Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
         action()
     }
 }
@@ -110,7 +103,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
     val goals=repo?.goals?.collectAsState(emptyList())?.value.orEmpty()
     val key="product:"+p?.id
     val target=goals.firstOrNull {it.month==now.toString() && it.unit==key}?.quantity
-    val amounts=d.rows.groupBy {it.month}.mapValues {it.value.sumOf {s->s.quantity}}
+    val amounts=d.performance.groupBy {it.month}.mapValues {it.value.sumOf {s->s.quantity}}
     val q=amounts[now.toString()]?:0L
     val ratio=target?.takeIf {it>0}?.let {q.toFloat()/it}
     var choosing by remember {mutableStateOf(false)}
@@ -118,12 +111,15 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
     var edit by remember(p?.id) {mutableStateOf<String?>(null)}
     var year by rememberSaveable {mutableIntStateOf(now.year)}
     val scope=rememberCoroutineScope()
-    LazyColumn(contentPadding=inset15,verticalArrangement=gaps15) {
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing) {
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
         item {Line(p.name,p.spec,"切换产品",p.symbol){choosing=true}}
         item {Hero {
-            Strip("本月销量"){Text(now.cn(),color=hint,fontSize=13.sp)}
+            Strip("本月业绩  ·  "+now.monthValue+"月"){
+                Text("考核设置",Modifier.clip(paperShape).background(Color.White.copy(.15f)).clickable {go("rules/"+p.id)}.padding(12.dp,9.dp),fontSize=14.sp)
+            }
             BigNumber(d.qty(q))
+            Sources(d.rules.policy(p.id,now.toString()),d.performance.filter {it.month==now.toString()})
             Rail(ratio?.coerceIn(0f,1f)?:0f,true)
             Row {
                 Column(Modifier.weight(1f).testTag("editGoal").clickable {failed=false;edit=target?.let {amount(it)}.orEmpty()}){
@@ -150,14 +146,14 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
         }}
         item {Paper {Totals(go,false)}}
         item {Paper {
-            Strip("月度销量"){Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.height(34.dp)){
+            Strip("月度业绩"){Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.height(34.dp)){
                 IconButton({year--},enabled=year>1900){Icon(Icons.Outlined.Remove,"上一年")}
                 Text(year.toString()+"年")
                 IconButton({year++},enabled=year<9999){Icon(Icons.Outlined.Add,"下一年")}
             }}
             val data=(1..12).map {amounts[YearMonth.of(year,it).toString()]?:0L}
             val high=data.max().coerceAtLeast(1)
-            Row(verticalAlignment=Alignment.Bottom){
+            Row(Modifier.padding(end=48.dp),verticalAlignment=Alignment.Bottom){
                 data.forEachIndexed {i,v->
                     val m=YearMonth.of(year,i+1)
                     Column(Modifier.weight(1f).clickable {monthClick(m.toString())},horizontalAlignment=Alignment.CenterHorizontally){
@@ -177,11 +173,11 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
 internal fun Settlement(go:(String)->Unit){
     val d=LocalDesk.current
     val groups=d.balances.keys.groupBy {d.doctors[it]?.hospital?:"unknown"}
-    LazyColumn(contentPadding=inset15,verticalArrangement=gaps15){
+    LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing){
         val p=d.current
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
         item {Hero {Text(p.full,color=hint);Totals(go,true)}}
-        item {Text("各医院未结算",fontWeight=FontWeight.Bold)}
+        item {Text("各医院未结算",style=MaterialTheme.typography.titleMedium)}
         if(groups.isEmpty())item {Caption("暂无记录")}
         items(groups.toList().sortedByDescending {it.second.sumOf {k->d.left(k).coerceAtLeast(0)}}){(id,ids)->
             val over=ids.sumOf {(-d.left(it)).coerceAtLeast(0)}

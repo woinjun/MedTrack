@@ -40,7 +40,7 @@ private val defaults=listOf("盒","支","瓶","套","院内渠道","院外渠道
 }
 private fun merge(rows:List<SalesOption>)=(defaults+rows).associateBy { it.id }.values.toList()
 data class SaleInput(val customer:String,val product:String,val channel:String,val date:String,
-    val monthly:Boolean,val quantity:Long,val note:String="",val batch:String=newId(),val split:Map<String,Long> = emptyMap(),val through:String?=null,val requirePrice:Boolean=false)
+    val monthly:Boolean,val quantity:Long,val note:String="",val batch:String=newId(),val split:Map<String,Long> = emptyMap(),val through:String?=null,val requirePrice:Boolean=false,val outlet:String?=null)
 class ReviewSale(val summary:String,val conflict:Boolean,val signature:String):Exception()
 
 fun matchingHistory(history:List<Affiliation>,month:YearMonth,day:LocalDate?):List<Affiliation> {
@@ -55,6 +55,8 @@ fun matchingHistory(history:List<Affiliation>,month:YearMonth,day:LocalDate?):Li
 class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
     private val dao=db.sales()
     val products=dao.products()
+    val purchases=dao.purchases()
+    val rules=dao.rules()
     val options=dao.options().map(::merge)
     val config=dao.config().map { it?:SalesConfig() }
     val lines=dao.lines()
@@ -102,11 +104,11 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
         }
         val old=dao.product(p.id)
         require(old?.unit==p.unit || merge(dao.optionRows()).any { !it.channel && it.active && it.name==p.unit }) { "请选择有效单位" }
-        if(old!=null && (dao.used(p.id)||dao.prices(p.id).isNotEmpty())) require(old.unit==p.unit && old.spec==p.spec) { "已有历史销量，变更规格或单位请新建产品" }
+        if(old!=null && (dao.used(p.id)||dao.prices(p.id).isNotEmpty())) require(old.unit==p.unit && old.spec==p.spec) { "已有业务记录，变更规格或单位请新建产品" }
         dao.save(p.copy(name=p.name.trim(),spec=p.spec.trim()))
     }
     suspend fun delete(p:Product)=db.withTransaction {
-        require(!dao.used(p.id)) { "已有销量记录，请停用产品" }
+        require(!dao.used(p.id)) { "已有业务记录，请停用产品" }
         dao.remove(p)
     }
     suspend fun switchSource(key:String,monthly:Boolean)=db.withTransaction {
@@ -131,7 +133,8 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
         val rate=dao.prices(p.id).singleOrNull {it.start<=(day?:month.atDay(1)).toString() && it.end>=(input.through?:(day?:month.atEndOfMonth()).toString())}
         if(rate!=null)require(input.quantity.toBigDecimal()*rate.cents.toBigDecimal()<=100000000000000000L.toBigDecimal()) {"结算金额过大"}
         if(input.requirePrice)require(rate!=null) {"所选期间没有统一结算价，请先设置单价或分段录入"}
-        val key=listOf(c.id,p.id,channel,month).joinToString("/")
+        val outlet=input.outlet?.trim()
+        val key=listOf(c.id,p.id,outlet?.let {"outside:"+it}?:channel,month).joinToString("/")
         val prior=dao.bucket(key)
         val history=matchingHistory(dao.affiliations(c.id),month,day)
         require(history.isNotEmpty()) { "客户缺少归属信息" }
@@ -155,7 +158,7 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
             if(q==0L && (input.quantity>0 || id!=split.keys.first())) continue
             dao.add(Sale(batch=input.batch,bucket=key,customer=c.id,product=p.id,channel=channel,month=month.toString(),
                 day=day?.toString(),hospital=a.hospital,department=a.department,hospitalName=a.snapshot.substringBefore(" · "),
-                departmentName=a.snapshot.substringAfter(" · ",""),quantity=q,unit=p.unit,description=p.name+" "+p.spec,note=input.note,through=input.through,lockedPrice=rate?.cents))
+                departmentName=a.snapshot.substringAfter(" · ",""),quantity=q,unit=p.unit,description=p.name+" "+p.spec,note=input.note,through=input.through,lockedPrice=rate?.cents,outlet=outlet))
         }
         dao.decide(SourceChoice(bucket=key,monthly=if(conflict) requireNotNull(useMonth) else input.monthly))
     }

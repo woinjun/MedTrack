@@ -32,7 +32,7 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
     var message by remember {mutableStateOf("")}
     var busy by remember {mutableStateOf(false)}
     val scope=rememberCoroutineScope()
-    val submit:Post={action->
+    val submit:Submit={action->
         if(!busy) {
             busy=true
             scope.launch(Dispatchers.Main.immediate) {
@@ -64,10 +64,10 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
             LaunchedEffect(Unit) {footprint()}
             val desk=LocalDesk.current
             var reset by remember {mutableStateOf<String?>(null)}
-            val counts="客户 ${desk.people.size} · 产品 ${desk.products.size} · 有效销量 ${desk.all.size} 笔 · 结算与转账 ${desk.entries.size} 笔"
+            val counts="客户 ${desk.people.size} · 产品 ${desk.products.size} · 进货 ${desk.orders.size} 笔 · 有效纯销 ${desk.all.size} 笔 · 结算与转账 ${desk.entries.size} 笔"
             reset?.let {raw->AlertDialog({reset=null},title={Text("清空全部业务数据？")},text={Column {
                 Text(counts)
-                Text("将永久删除全部客户、产品、价格、销量、结算、转账、旧账、本机恢复点、附件和业务设置，关闭自动备份。保留外观和外部备份。请先备份。")
+                Text("将永久删除全部客户、产品、价格、考核规则、进货、销量、结算、转账、旧账、本机恢复点、附件和业务设置，关闭自动备份。保留外观和外部备份。请先备份。")
                 Input("输入「清空」确认",raw){reset=it}
             }},confirmButton={TextButton({reset=null;submit {
                 withContext(Dispatchers.IO+NonCancellable){
@@ -98,7 +98,7 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
 }
 
 @Composable
-private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:Post,back:()->Unit,notify:(String)->Unit) {
+private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:Submit,back:()->Unit,notify:(String)->Unit) {
     val ctx=LocalContext.current
     val r=ctx.contentResolver
     var key by remember {mutableStateOf("")}
@@ -168,7 +168,7 @@ private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:P
 }
 
 @Composable
-private fun SheetPage(exchange:Exchange,submit:Post,back:()->Unit,notify:(String)->Unit) {
+private fun SheetPage(exchange:Exchange,submit:Submit,back:()->Unit,notify:(String)->Unit) {
     val r=LocalContext.current.contentResolver
     var kind by rememberSaveable {mutableStateOf("客户")}
     var excel by rememberSaveable {mutableStateOf(true)}
@@ -200,8 +200,8 @@ private fun SheetPage(exchange:Exchange,submit:Post,back:()->Unit,notify:(String
         }
     }
     Page("Excel 与 CSV",back) {
-        item {Choice("数据类型",kind,listOf("客户","产品","销量","结算","余额转账").map {it to it}) {kind=it;table=emptyList();map=emptyMap()}}
-        if(kind!="余额转账") {
+        item {Choice("数据类型",kind,listOf("客户","产品","销量","进货","结算","余额转账").map {it to it}) {kind=it;table=emptyList();map=emptyMap()}}
+        if(kind!="余额转账" && kind!="进货") {
             item {Text("按第一张工作表或 UTF-8 CSV 读取，日期请用文本。上限 8 MB、5000 行。仅新增，销量按生效价核算。")}
             item {OutlinedButton({input.launch(arrayOf("*/*"))}) {Text("选择文件并映射字段")}}
         } else item {Text("转账仅供导出对账。完整迁移请使用加密备份。")}

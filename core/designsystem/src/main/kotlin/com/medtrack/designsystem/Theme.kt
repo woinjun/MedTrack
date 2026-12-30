@@ -11,6 +11,19 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+
+private val type=Typography(
+    titleLarge=TextStyle(fontSize=21.sp,lineHeight=28.sp,fontWeight=FontWeight.Bold),
+    titleMedium=TextStyle(fontSize=17.sp,lineHeight=24.sp,fontWeight=FontWeight.SemiBold),
+    bodyLarge=TextStyle(fontSize=15.sp,lineHeight=22.sp),
+    bodyMedium=TextStyle(fontSize=14.sp,lineHeight=21.sp),
+    bodySmall=TextStyle(fontSize=13.sp,lineHeight=19.sp),
+    labelLarge=TextStyle(fontSize=15.sp,lineHeight=21.sp,fontWeight=FontWeight.SemiBold)
+)
 private val Light = lightColorScheme(
     primary=Color(0xFF007479), onPrimary=Color.White,
     primaryContainer=Color(0xFFDBF2ED), onPrimaryContainer=Color(0xFF006468),
@@ -34,5 +47,5 @@ private val rounded=Shapes(small=RoundedCornerShape(12.dp),medium=RoundedCornerS
 @Composable
 fun MedTrackTheme(mode:ThemeMode, content:@Composable ()->Unit) {
     val dark=when(mode){ThemeMode.SYSTEM->isSystemInDarkTheme();ThemeMode.DARK->true;ThemeMode.LIGHT->false}
-    MaterialTheme(colorScheme=if(dark) Dark else Light,shapes=rounded,content=content)
+    MaterialTheme(colorScheme=if(dark) Dark else Light,typography=type,shapes=rounded,content=content)
 }

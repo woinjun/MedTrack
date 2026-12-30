@@ -1,3 +1,10 @@
+# Medtrack 1.6.1 本地验收
+
+- 版本检查、assembleRelease、testDebugUnitTest、core:model:test、lintDebug 通过。92 项测试通过，0 失败、0 跳过。data 模块保留 3 条 UseKtx 建议。
+- Room 1 至 7 升级到 8 测试通过。验证旧版销量与单价保留、四种考核组合、单渠道不考核、产品与月份隔离、进货重复核对、整月切回逐笔、进货导出、加密备份恢复和清空。
+- Robolectric API 29、35 验证由整月进货形成业绩但不影响结算、按医院和科室查看纯销等操作。API 35 用虚构数据渲染 14 张页面图。未做实体手机覆盖安装。
+- 正式包 com.medtrack.app，versionCode 14。v3 签名与 1.6.0 一致，zipalign 通过。APK SHA-256 为 `2c068dae3732b2fe2a5c354f1767fb35d7102cf9c58eb126a8442107f4bbf8d8`。
+
 # Medtrack 1.6.0 本地验收
 
 - 版本检查、assembleRelease、testDebugUnitTest、core:model:test、lintDebug 通过。86 项测试通过，0 失败、0 跳过。data 模块保留 3 条 UseKtx 建议。
