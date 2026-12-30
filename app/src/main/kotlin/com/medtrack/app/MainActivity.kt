@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by viewModel.state.collectAsStateWithLifecycle()
             MedTrackTheme(state.preferences.theme) {
-                MedTrackApp(state, viewModel::updatePreferences, viewModel.contacts, viewModel.sales, viewModel.finance,viewModel.exchange,BuildConfig.REPOSITORY)
+                MedTrackApp(state, viewModel::updatePreferences, viewModel.contacts, viewModel.sales, viewModel.exchange,BuildConfig.REPOSITORY)
             }
         }
     }
