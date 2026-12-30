@@ -15,9 +15,9 @@ internal val mainInsets=PaddingValues(16.dp,4.dp,16.dp,110.dp)
 internal val sectionSpacing=Arrangement.spacedBy(12.dp)
 
 @Composable
-internal fun Hero(content:@Composable ColumnScope.()->Unit) {
+internal fun Hero(blue:Boolean=false,content:@Composable ColumnScope.()->Unit) {
     CompositionLocalProvider(LocalContentColor provides Color.White) {
-        Column(Modifier.fillMaxWidth().clip(paperShape).background(Brush.linearGradient(listOf(Color(0xFF006468),Color(0xFF087E82)))).padding(horizontal=18.dp,vertical=15.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
+        Column(Modifier.fillMaxWidth().clip(paperShape).background(Brush.linearGradient(if(blue)listOf(Color(0xFF264B85),Color(0xFF406AB0)) else listOf(Color(0xFF006468),Color(0xFF087E82)))).padding(horizontal=18.dp,vertical=15.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
     }
 }
 

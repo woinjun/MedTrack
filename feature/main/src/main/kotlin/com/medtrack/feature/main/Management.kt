@@ -3,53 +3,63 @@ package com.medtrack.feature.main
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.medtrack.data.*
-import com.medtrack.database.*
-import java.time.*
 import kotlinx.coroutines.*
 
 @Composable
-internal fun BatchContacts(exchange:Exchange,contacts:ContactRepository,back:()->Unit) {
+internal fun BatchContacts(contacts:ContactRepository,back:()->Unit) {
     val scope=rememberCoroutineScope()
     var raw by remember {mutableStateOf("")}
-    var preview by remember {mutableStateOf<List<List<String>>>(emptyList())}
+    var preview by remember {mutableStateOf<ContactBatch?>(null)}
     var message by remember {mutableStateOf("")}
     var busy by remember {mutableStateOf(false)}
-    val people by contacts.people.collectAsState(emptyList())
-    val header=columns.getValue("客户")
-    fun run(commit:Boolean) {
+    var generation by remember {mutableIntStateOf(0)}
+    fun run() {
         if(busy)return
+        val approved=preview
+        val input=raw
         busy=true
-        scope.launch {
+        scope.launch(Dispatchers.Main.immediate) {
             try {
-                val names=people.map {it.name}.toMutableSet()
-                val phones=people.map {it.phone}.filter {it.isNotBlank()}.toMutableSet()
-                val list=raw.lines().filter {it.isNotBlank()}.map {it.split('，',',','\t').map(String::trim)}
-                require(list.size in 1..5000){"请输入 1 至 5000 行"}
-                val valid=if(commit)preview else list.filter {row->
-                    val phone=row.getOrNull(4).orEmpty()
-                    require(row.size in 2..6 && row[0]!="" && row[1]!=""){"请核对姓名、医院和列数"}
-                    if(row[0] in names || phone!="" && phone in phones) false
-                    else {names.add(row[0]);phones.add(phone);true}
+                val result=contacts.batch(input,approved)
+                if(approved==null){
+                    preview=result
+                    message="可新增 "+result.rows.size+" 人，跳过 "+result.skipped.size+" 行"
+                } else {
+                    raw=""
+                    generation++
+                    preview=null
+                    message="已新增 "+result.rows.size+" 位客户"
                 }
-                if(valid.isNotEmpty())exchange.importRows("客户",listOf(header)+valid,header.associateWith {it},commit)
-                if(commit){raw="";preview=emptyList();message="已新增 "+valid.size+" 位客户"}
-                else {preview=valid;message="可新增 "+valid.size+" 人，跳过同名或重复手机号 "+(list.size-valid.size)+" 人"}
             } catch(e:CancellationException){throw e}
-            catch(e:Exception){message=e.message?:"请检查名单"}
+            catch(e:Exception){preview=null;message=(if(e is IllegalArgumentException)e.message else "请核对资料或存储空间").orEmpty()+"，本批未写入"}
             finally {busy=false}
         }
     }
     Page("批量新增客户",back) {
-        item {InfoCard("粘贴名单","一行一人，姓名和医院必填。用逗号或制表符分隔各列。")}
-        item {OutlinedTextField(raw,{raw=it;preview=emptyList();message=""},Modifier.fillMaxWidth(),enabled=!busy,minLines=4,maxLines=8,label={Text(header.joinToString("、"))})}
-        item {Text(message);Button({run(preview.isNotEmpty())},Modifier.fillMaxWidth(),shape=paperShape,enabled=!busy && raw.isNotBlank()){
-            Text(if(preview.isEmpty())"检查并预览" else "确认新增 "+preview.size+" 人")
+        item {Paper {
+            Text("粘贴名单",style=MaterialTheme.typography.titleMedium)
+            Caption("每行一人，姓名和医院必填。可用逗号、制表符或空格分隔。")
+            Caption("示例  林一，明湖医院，内科，主任")
+            key(generation){
+                OutlinedTextField(raw,{raw=it;preview=null;message=""},Modifier.fillMaxWidth(),enabled=!busy,minLines=4,maxLines=8,
+                    label={Text("姓名、医院、科室、职称、手机号、备注")})
+            }
         }}
-        items(preview){Text(it.take(4).joinToString(" · "))}
+        item {Column(verticalArrangement=sectionSpacing){
+            if(message.isNotEmpty())Text(message,style=MaterialTheme.typography.titleMedium)
+            val n=preview?.rows?.size?:0
+            if((preview?.sameNames?:0)>0)Caption("有 ${preview?.sameNames} 位同名客户的医院或科室不同，请核对后确认。")
+            Button({run()},Modifier.fillMaxWidth(),shape=paperShape,enabled=!busy && raw.isNotBlank() && (preview==null || n>0)){
+                Text(if(busy)"处理中…" else if(preview==null)"检查并预览" else if(n==0)"请修改名单" else "确认新增 $n 人")
+            }
+        }}
+        preview?.let {result->
+            items(result.skipped){Text(it,color=MaterialTheme.colorScheme.error)}
+            items(result.rows){Text(it.take(4).filter(String::isNotBlank).joinToString(" · "))}
+        }
     }
 }

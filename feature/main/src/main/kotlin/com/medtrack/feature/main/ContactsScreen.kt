@@ -116,7 +116,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                     }
                     item {MenuRow("个人账本",androidx.compose.material.icons.Icons.Outlined.AccountBalanceWallet){go("account/"+c.id)}}
                     if(!c.archived)item {Row {
-                        TextButton({go("sales/"+c.id)}){Text("纯销录入")}
+                        TextButton({go("sales/"+c.id)}){Text(if(LocalDesk.current.mode.purchases)"纯销录入" else "销量录入")}
                         TextButton({go("payment/"+c.id)}){Text("结算录入")}
                     }}
                     item { Text("备注　"+c.note.ifBlank { "—" }) }

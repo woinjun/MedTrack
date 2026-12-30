@@ -21,16 +21,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 
 private val sources=listOf("进货","纯销","不考核")
-internal fun PerformanceRule.label()=listOfNotNull(
+internal fun PerformanceRule.label(channels:Boolean=true)=if(!channels)"按"+sources[inside]+"考核" else listOfNotNull(
     if(inside==2)null else "院内"+sources[inside],
     if(outside==2)null else "院外"+sources[outside]).joinToString(" ＋ ")
 
 @Composable
 internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>){
     val d=LocalDesk.current
+    if(!d.mode.channels)return
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
         listOf("院内","院外").forEachIndexed {i,side->
-            val mode=if(i==0)rule?.inside else rule?.outside
+            val mode=if(!d.mode.purchases)null else if(i==0)rule?.inside else rule?.outside
             Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(Color.White.copy(.1f)).padding(10.dp,7.dp)){
                 Text(side+(mode?.let {sources[it]}?:""),color=hint,fontSize=13.sp)
                 Text(if(mode==2)"—" else d.qty(rows.filter {(it.shop==null)==(i==0)}.sumOf {it.quantity}),fontWeight=FontWeight.Bold)
@@ -62,33 +63,38 @@ internal fun RuleEditor(p:Product,draft:PerformanceRule?,back:()->Unit,enabled:B
     val d=LocalDesk.current
     val rules=d.rules.filter {it.product==p.id}
     var month by rememberSaveable {mutableStateOf(draft?.start?:YearMonth.now().toString())}
-    val base=draft?.takeIf {it.start==month}?:rules.policy(p.id,month)
+    val base=d.mode.resolve(draft?.takeIf {it.start==month}?:rules.policy(p.id,month))
     var inside by rememberSaveable(month,base){mutableIntStateOf(base.inside)}
     var outside by rememberSaveable(month,base){mutableIntStateOf(base.outside)}
     var calendar by remember {mutableStateOf(false)}
-    val rule=PerformanceRule(p.id,month,inside,outside)
+    val rule=PerformanceRule(p.id,month,inside,if(d.mode.channels)outside else inside)
     val rows=activityRows(p.id,d.all,d.orders).filter {it.month==month && it.matches(rule)}
     BackHandler {back()}
     Page("考核设置",back){
         item {Paper {
             Text(p.full.ifBlank {"新产品"},style=MaterialTheme.typography.titleMedium)
             Selector("生效月份",YearMonth.parse(month).cn(),Icons.Outlined.CalendarMonth){calendar=true}
-            Caption(if(rules.any {it.start==month})"保存后替换该月规则，沿用至下一条规则生效。" else "从所选月份起生效，之前的月份保持原规则。")
+            Caption(if(month<d.mode.start)"该月份属于历史业务模式，无法在此修改。" else if(rules.any {it.start==month})"保存后替换该月规则，沿用至下一条规则生效。" else "从所选月份起生效，之前的月份保持原规则。")
         }}
         item {Paper {
+            if(!d.mode.channels){
+                Text("统一考核",fontWeight=FontWeight.Bold)
+                Segments(listOf("按进货","按纯销"),inside){inside=it}
+            } else {
             Text("院内考核",fontWeight=FontWeight.Bold)
             Segments(sources,inside){inside=it}
             Text("院外考核",fontWeight=FontWeight.Bold)
             Segments(sources,outside){outside=it}
+            }
         }}
         item {Paper {
             Strip("当月试算"){Text(amount(rows.sumOf {it.quantity})+" "+p.unit,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)}
-            Caption(rule.label().ifBlank {"请至少选择一个考核来源"})
+            Caption(rule.label(d.mode.channels).ifBlank {"请至少选择一个考核来源"})
             Caption("医生结算只按纯销量和对应结算价计算。")
         }}
-        item {Button({apply(rule)},Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=enabled && rule.label().isNotBlank()){Text("应用考核规则")}}
+        item {Button({apply(rule)},Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=enabled && month>=d.mode.start && rule.label(d.mode.channels).isNotBlank()){Text("应用考核规则")}}
         if(rules.isNotEmpty())item {Caption("历史与计划 · 点击月份调整")}
-        items(rules.sortedByDescending {it.start}){r->Line(r.label(),r.start+" 起","",Icons.Outlined.Event){month=r.start}}
+        items(rules.filter {it.start>=d.mode.start}.sortedByDescending {it.start}){r->Line(d.mode.resolve(r).label(d.mode.channels),r.start+" 起","",Icons.Outlined.Event){month=r.start}}
     }
     if(calendar)Months(month,close={calendar=false}){month=it;calendar=false}
 }
@@ -138,7 +144,7 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
         scope.launch(Dispatchers.Main.immediate){
             try {
                 require(hospitals.any {it.id==hospital}) {"请选择归属医院"}
-                repo.buy(Purchase(id,p.id,hospital,if(monthly)month+"-01" else date,monthly,parseAmount(quantity),shop?.trim(),note),check?.signature,use)
+                repo.buy(Purchase(id,p.id,hospital,if(monthly)month+"-01" else date,monthly,parseAmount(quantity),shop?.trim()?.takeIf {d.mode.channels && d.modes.mode(if(monthly)month else date.take(7)).channels},note),check?.signature,use)
                 back()
             } catch(e:ReviewPurchase){review=e}
             catch(e:CancellationException){throw e}
@@ -156,7 +162,7 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
             Text(p.full,style=MaterialTheme.typography.titleMedium)
             Selector("归属医院",d.names[hospital].orEmpty(),Icons.Outlined.Domain){pick=true}
             if(hospitals.isEmpty())TextButton({go("customer")}){Text("新增客户与医院")}
-            Channel(hospital,shop,monthly){shop=it}
+            if(d.mode.channels && d.modes.mode(if(monthly)month else date.take(7)).channels)Channel(hospital,shop,monthly){shop=it}
         }}
         item {Paper {
             if(monthly)Selector("进货月份",YearMonth.parse(month).cn(),Icons.Outlined.DateRange){calendar=true}
@@ -193,4 +199,58 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
         }
     }
     Failure(error){error=""}
+}
+
+@Composable
+internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
+    val d=LocalDesk.current
+    var channels by rememberSaveable {mutableStateOf(d.mode.channels)}
+    var purchases by rememberSaveable {mutableStateOf(d.mode.purchases)}
+    var busy by remember {mutableStateOf(false)}
+    var error by remember {mutableStateOf("")}
+    val scope=rememberCoroutineScope()
+    Page("业务管理",back){
+        item {Caption("全局开关 · 对全部产品生效")}
+        item {Paper {
+            ModeToggle("区分院内外","分别记录院内、院外，可细分院边药店。",channels){channels=it}
+            HorizontalDivider()
+            ModeToggle("进货管理","启用进货录入、进货报表和产品考核设置。",purchases){purchases=it}
+        }}
+        item {Hero {
+            Text("调整后的界面",style=MaterialTheme.typography.titleMedium)
+            Text(if(purchases)"业绩  /  纯销  /  进货" else "仅显示业绩")
+            Text(if(purchases)"进货录入、纯销录入、结算录入" else "销量录入、结算录入",color=hint)
+            Text(if(channels)"分别显示院内和院外" else "统一统计，不再选择渠道",color=hint)
+        }}
+        item {Paper {
+            Text(YearMonth.now().cn()+" 起生效",fontWeight=FontWeight.Bold)
+            Caption("保存后重新计算本月业绩。之前月份、原始记录和医生结算保持不变。")
+            Caption(when {
+                !purchases->"统一按销量考核。重新启用后按产品规则计算。"
+                !channels->"双进货产品沿用进货，其余默认按纯销，可在产品中调整。"
+                else->"每个产品可独立设置院内和院外的考核方式。"
+            })
+        }}
+        item {Button({
+            busy=true
+            scope.launch(Dispatchers.Main.immediate){
+                try {repo.setBusiness(channels,purchases);back()}
+                catch(e:CancellationException){throw e}
+                catch(_:Exception){error="保存失败，请重试"}
+                finally {busy=false}
+            }
+        },Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=!busy && (channels!=d.mode.channels || purchases!=d.mode.purchases)){Text("保存设置")}}
+    }
+    Failure(error){error=""}
+}
+
+@Composable
+private fun ModeToggle(title:String,detail:String,checked:Boolean,change:(Boolean)->Unit){
+    Row(Modifier.fillMaxWidth().clickable {change(!checked)},verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+        Column(Modifier.weight(1f).padding(end=12.dp,top=8.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+            Text(title,style=MaterialTheme.typography.titleMedium)
+            Caption(detail)
+        }
+        Switch(checked,change)
+    }
 }

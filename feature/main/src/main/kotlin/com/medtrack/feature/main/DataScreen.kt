@@ -64,7 +64,7 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
             LaunchedEffect(Unit) {footprint()}
             val desk=LocalDesk.current
             var reset by remember {mutableStateOf<String?>(null)}
-            val counts="客户 ${desk.people.size} · 产品 ${desk.products.size} · 进货 ${desk.orders.size} 笔 · 有效纯销 ${desk.all.size} 笔 · 结算与转账 ${desk.entries.size} 笔"
+            val counts="客户 ${desk.people.size} · 产品 ${desk.products.size} · 结算与转账 ${desk.entries.size} 笔"
             reset?.let {raw->AlertDialog({reset=null},title={Text("清空全部业务数据？")},text={Column {
                 Text(counts)
                 Text("将永久删除全部客户、产品、价格、考核规则、进货、销量、结算、转账、旧账、本机恢复点、附件和业务设置，关闭自动备份。保留外观和外部备份。请先备份。")
@@ -80,12 +80,12 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
             }},enabled=raw=="清空"){Text("永久删除",color=MaterialTheme.colorScheme.error)}},
                 dismissButton={TextButton({reset=null}){Text("取消")}})}
             Page("数据管理",back) {
-                item {Hero {Text("本机数据");Text(counts,color=hint)}}
+                item {LocalCounts(desk)}
+                item {Caption("数据迁移与维护")}
                 item {Line("导入与导出","Excel、CSV · 选择数据和字段","",Icons.Outlined.SwapVert){go("sheet")}}
                 item {Line("加密备份与恢复",if(lock.auto)"每日自动备份已开启" else "创建备份、恢复与自动备份","",Icons.Outlined.Backup){go("backup")}}
                 item {Line("数据安全检查","核对档案、价格和账目","",Icons.Outlined.VerifiedUser){submit {message=withContext(Dispatchers.IO){vault.audit()}}}}
                 item {Line("存储空间",size+" · 清理过期临时文件","",Icons.Outlined.Storage){clean=true}}
-                item {Line("旧版账本","核对未关联产品的历史单据","",Icons.Outlined.History){go("ledger")}}
                 item {OutlinedButton({reset=""},Modifier.fillMaxWidth()){Text("清空全部业务数据",color=MaterialTheme.colorScheme.error)}}
             }
             if(clean) AlertDialog({clean=false},title={Text("清理过期临时凭证？")},text={Text("只清理超过一天的未保存临时文件。")},confirmButton={TextButton({
@@ -174,7 +174,8 @@ private fun SheetPage(exchange:Exchange,submit:Submit,back:()->Unit,notify:(Stri
     var excel by rememberSaveable {mutableStateOf(true)}
     var start by rememberSaveable {mutableStateOf("")}
     var end by rememberSaveable {mutableStateOf("")}
-    val names=columns.getValue(kind)
+    val mode=LocalDesk.current.mode
+    val names=columns.getValue(kind).filter {mode.channels || it !in listOf("院内外","药店")}
     var selected by remember(kind) {mutableStateOf(names-"手机号")}
     var table by remember {mutableStateOf<Grid>(emptyList())}
     var map by remember {mutableStateOf<Map<String,String>>(emptyMap())}
@@ -200,11 +201,11 @@ private fun SheetPage(exchange:Exchange,submit:Submit,back:()->Unit,notify:(Stri
         }
     }
     Page("Excel 与 CSV",back) {
-        item {Choice("数据类型",kind,listOf("客户","产品","销量","进货","结算","余额转账").map {it to it}) {kind=it;table=emptyList();map=emptyMap()}}
+        item {Choice("数据类型",kind,listOf("客户","产品","销量","进货","结算","余额转账").filter {mode.purchases || it!="进货"}.map {it to it}) {kind=it;table=emptyList();map=emptyMap()}}
         if(kind!="余额转账" && kind!="进货") {
             item {Text("按第一张工作表或 UTF-8 CSV 读取，日期请用文本。上限 8 MB、5000 行。仅新增，销量按生效价核算。")}
             item {OutlinedButton({input.launch(arrayOf("*/*"))}) {Text("选择文件并映射字段")}}
-        } else item {Text("转账仅供导出对账。完整迁移请使用加密备份。")}
+        } else item {Text("该类型仅供导出对账。完整迁移请使用加密备份。")}
         if(table.isNotEmpty()) {
             item {Text("已读取 ${table.size-1} 行，选择来源列")}
             items(names) {name->Choice(name,map[name].orEmpty().ifEmpty {"忽略"},listOf("" to "忽略")+table.first().map {it to it}) {map=map+(name to it)}}
@@ -236,4 +237,33 @@ private fun SheetPage(exchange:Exchange,submit:Submit,back:()->Unit,notify:(Stri
     }},confirmButton={Button({preview=false;submit {
         exchange.importRows(kind,table,map,true);table=emptyList();map=emptyMap();notify("整批导入成功")
     }}) {Text("确认导入")}},dismissButton={TextButton({preview=false}) {Text("返回修改")}})
+}
+
+@Composable
+private fun LocalCounts(d:Desk){
+    val transfers=d.entries.count {it.recipient!=null}
+    val stats=buildList {
+        add(Triple("客户",d.people.size.toString()+" 位",Icons.Outlined.People))
+        add(Triple("产品",d.products.size.toString()+" 个",Icons.Outlined.Medication))
+        add(Triple(if(d.mode.purchases)"有效纯销" else "有效销量",d.all.size.toString()+" 笔",Icons.Outlined.BarChart))
+        if(d.mode.purchases)add(Triple("有效进货",d.orders.count {it.counted}.toString()+" 笔",Icons.Outlined.Inventory2))
+        add(Triple("结算",(d.entries.size-transfers).toString()+" 笔",Icons.Outlined.AccountBalanceWallet))
+        add(Triple("转账",transfers.toString()+" 笔",Icons.Outlined.SwapHoriz))
+    }
+    Paper {
+        Strip("本机数据"){Caption("全部产品")}
+        stats.chunked(2).forEach {pair->
+            Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                pair.forEach {(label,value,icon)->
+                    val colors=MaterialTheme.colorScheme
+                    Row(Modifier.weight(1f).background(colors.background,MaterialTheme.shapes.medium).padding(12.dp),
+                        horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                        Icon(icon,null,tint=colors.primary,modifier=Modifier.size(22.dp))
+                        Column {Caption(label);Text(value,style=MaterialTheme.typography.titleMedium)}
+                    }
+                }
+            }
+        }
+        Caption("档案含已归档和停用项。业务笔数仅统计有效记录。")
+    }
 }
