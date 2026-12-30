@@ -37,8 +37,13 @@ import kotlinx.coroutines.launch
 import com.medtrack.data.*
 import java.time.*
 
-private val tabs = listOf("看板", "业绩", "结算")
-private val tabIcons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.BarChart, Icons.Outlined.AccountBalanceWallet)
+private enum class MainTab(val label:String,val icon:ImageVector){
+    Board("看板",Icons.Outlined.Dashboard),
+    Sales("纯销",Icons.Outlined.BarChart),
+    VolumeOnly("销量",Icons.Outlined.BarChart),
+    Orders("进货",Icons.Outlined.Inventory2),
+    Balance("结算",Icons.Outlined.AccountBalanceWallet)
+}
 
 @Composable
 fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, exchange:Exchange?=null, repository:String="") {
@@ -64,6 +69,10 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     CompositionLocalProvider(LocalDesk provides desk) {
     NavHost(navController = nav, startDestination = "main") {
         composable("main") { MainPages(sales, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
+        composable("performance/{month}"){entry->
+            val month=requireNotNull(entry.arguments?.getString("month"))
+            Volume(Report.Performance,month,{nav.navigate(it)},back={nav.popBackStack()})
+        }
         listOf("customer","customers","fields","detail/{id}","edit/{id}").forEach { path ->
             composable(path) { entry ->
                 if (contacts != null) ContactsScreen(contacts,path,entry.arguments?.getString("id"),{ nav.navigate(it) },{ nav.popBackStack() })
@@ -117,36 +126,36 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: (String) -> Unit) {
-    var period by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
-    var volumeReset by rememberSaveable {mutableIntStateOf(0)}
     val mode=LocalDesk.current.mode
     val entryLabels=buildMap {
         if(mode.purchases)put("purchase","进货录入")
         put("sales",if(mode.purchases)"纯销录入" else "销量录入")
         put("payment","结算录入")
     }
-    val pager = rememberPagerState(pageCount = { 3 })
+    val tabs=if(mode.purchases)listOf(MainTab.Board,MainTab.Sales,MainTab.Orders,MainTab.Balance)
+        else listOf(MainTab.Board,MainTab.VolumeOnly,MainTab.Balance)
+    val pager = key(mode.purchases){rememberPagerState(pageCount = { tabs.size })}
     val scope = rememberCoroutineScope()
     var showEntries by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(tabs[pager.currentPage], fontWeight = FontWeight.Bold) }, actions = {
+        topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(tabs[pager.currentPage.coerceAtMost(tabs.lastIndex)].label, fontWeight = FontWeight.Bold) }, actions = {
             IconButton(onClick = onSettings, modifier = Modifier.testTag("settings")) { Icon(Icons.Outlined.Settings, "设置") }
         }) },
         bottomBar = {
             val colors=MaterialTheme.colorScheme
             Row(Modifier.fillMaxWidth().background(colors.surface).navigationBarsPadding()
                 .selectableGroup().padding(horizontal=16.dp,vertical=9.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                tabs.forEachIndexed { i,label ->
+                tabs.forEachIndexed { i,tab ->
                     val active=pager.currentPage==i
                     val ink=if(active)colors.primary else colors.onSurfaceVariant
                     Column(Modifier.weight(1f).testTag("tab_"+i).clip(RoundedCornerShape(12.dp))
                         .background(if(active)colors.primaryContainer else Color.Transparent)
                         .selectable(selected=active,role=Role.Tab,onClick={scope.launch {pager.animateScrollToPage(i)}})
                         .padding(vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Icon(tabIcons[i],null,Modifier.size(22.dp),tint=ink)
+                        Icon(tab.icon,null,Modifier.size(22.dp),tint=ink)
                         Spacer(Modifier.height(3.dp))
-                        Text(label,color=ink,fontSize=13.sp,lineHeight=18.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
+                        Text(tab.label,color=ink,fontSize=13.sp,lineHeight=18.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
                     }
                 }
             }
@@ -159,10 +168,14 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
         },
     ) { padding ->
         HorizontalPager(verticalAlignment=Alignment.Top, state = pager, modifier = Modifier.padding(padding).fillMaxSize().testTag("main_pager")) { index ->
-            when(index) {
-                0 -> Dashboard(sales,onEntry){period=it;volumeReset++;scope.launch {pager.animateScrollToPage(1)}}
-                1 -> key(volumeReset,mode){Volume(period,{period=it},onEntry)}
-                else -> Settlement(onEntry)
+            val tab=tabs.getOrNull(index)?:return@HorizontalPager
+            key(tab,mode){
+                when(tab) {
+                    MainTab.Board -> Dashboard(sales,onEntry){onEntry("performance/"+it)}
+                    MainTab.Sales,MainTab.VolumeOnly -> Volume(Report.Sales,YearMonth.now().toString(),onEntry,active=pager.currentPage==index)
+                    MainTab.Orders -> Volume(Report.Purchases,YearMonth.now().toString(),onEntry,active=pager.currentPage==index)
+                    MainTab.Balance -> Settlement(onEntry)
+                }
             }
         }
     }

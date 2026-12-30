@@ -115,11 +115,14 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing) {
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
         item {Line(p.name,p.spec,"切换产品",p.symbol){choosing=true}}
-        item {Hero {
+        item {Hero(modifier=Modifier.clip(paperShape).testTag("performanceCard").clickable(onClickLabel="查看业绩详情"){monthClick(now.toString())}) {
             Strip("本月业绩  ·  "+now.monthValue+"月"){
                 if(d.mode.purchases)Text("考核设置",Modifier.clip(paperShape).background(Color.White.copy(.15f)).clickable {go("rules/"+p.id)}.padding(12.dp,9.dp),fontSize=14.sp)
             }
-            BigNumber(d.qty(q))
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Box(Modifier.weight(1f)){BigNumber(d.qty(q))}
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,"业绩详情",tint=hint)
+            }
             Sources(d.mode.resolve(d.rules.policy(p.id,now.toString())),d.performance.filter {it.month==now.toString()})
             Rail(ratio?.coerceIn(0f,1f)?:0f,true)
             Row {
