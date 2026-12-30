@@ -22,7 +22,7 @@ data class Sale(@PrimaryKey val id:String=newId(),val batch:String,val bucket:St
     val hospital:String,val department:String?,val hospitalName:String,val departmentName:String,
     val quantity:Long,val unit:String,val description:String,val note:String,
     val voided:Boolean=false,val created:Long=System.currentTimeMillis(),val through:String?=null,val lockedPrice:Long?=null,
-    val outlet:String?=null)
+    val outlet:String?=null,val pharmacyId:String?=null)
 
 @Entity(indices=[Index("bucket")])
 data class SourceChoice(@PrimaryKey(autoGenerate=true) val seq:Long=0,val bucket:String,
@@ -51,6 +51,7 @@ data class PerformanceRule(val product:String,val start:String,val inside:Int=1,
 @Entity(indices=[Index("product","hospital","date"),Index("hospital")],foreignKeys=[
     ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"]),
     ForeignKey(entity=DirectoryItem::class,parentColumns=["id"],childColumns=["hospital"])])
+// The existing hospital column references DirectoryItem.id for either type of terminal.
 data class Purchase(@PrimaryKey val id:String=newId(),val product:String,val hospital:String,
     val date:String,val monthly:Boolean,val quantity:Long,val outlet:String?=null,val note:String="",
     val counted:Boolean=true,val created:Long=System.currentTimeMillis(),

@@ -56,13 +56,49 @@ class LaunchTest {
         back();back()
     }
 
+    @Test fun pharmacyAsTerminalAndOptionalSalesLocation(){
+        addCustomer()
+        createProduct()
+        settings();click("终端管理")
+        compose.onNodeWithText("星河医院").assertIsDisplayed()
+        click("药店");click("新增药店")
+        compose.waitUntil(10000){compose.onNodeWithTag("药店名称").isDisplayed()}
+        compose.onNodeWithTag("药店名称").performTextReplacement("示例药店")
+        click("保存药店")
+        compose.waitUntil(10000){compose.onNodeWithText("示例药店").isDisplayed()}
+        back();back()
+        compose.onNodeWithTag("add").performClick()
+        click("进货录入");click("归属终端");click("示例药店")
+        compose.onNodeWithTag("进货量 支").performTextReplacement("50")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存进货"))
+        click("保存进货")
+        compose.waitUntil(10000){compose.onNodeWithTag("tab_2").isDisplayed()}
+        compose.onNodeWithTag("tab_2").performClick()
+        compose.waitUntil(10000){compose.onNodeWithText("示例药店").isDisplayed()}
+        compose.onNodeWithTag("add").performClick()
+        click("纯销录入");click("客户");click("林示例")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("院外"))
+        click("院外")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("药店（选填）"))
+        click("药店（选填）");click("示例药店")
+        compose.waitUntil(10000){compose.onNodeWithText("示例药店").isDisplayed()}
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("销量 支"))
+        compose.onNodeWithTag("销量 支").performTextReplacement("10")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存销量"))
+        click("保存销量")
+        compose.waitUntil(10000){compose.onNodeWithTag("tab_1").isDisplayed()}
+        compose.onNodeWithTag("tab_1").performClick()
+        compose.waitUntil(10000){compose.onNodeWithText("星河医院").isDisplayed()}
+        compose.onNodeWithText("示例药店").assertDoesNotExist()
+    }
+
     @Test fun purchaseFeedsPerformanceOnly(){
         addCustomer();createProduct()
         compose.onNodeWithTag("add").performClick()
         compose.onNodeWithTag("entry_purchase").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         click("整月进货")
         compose.onNodeWithText("院外").assertDoesNotExist()
-        click("归属医院")
+        click("归属终端")
         click("星河医院")
         compose.onNodeWithTag("进货量 支").performTextReplacement("200")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存进货"))
@@ -146,7 +182,7 @@ class LaunchTest {
 
     @Test fun streamlinedSettings(){
         settings()
-        listOf("客户管理","产品管理","数据管理","版本与关于").forEach {compose.onNodeWithText(it).assertIsDisplayed()}
+        listOf("客户管理","终端管理","产品管理","业务管理","数据管理","版本与关于").forEach {compose.onNodeWithText(it).assertIsDisplayed()}
         listOf("费用管理","业务设置","统计设置").forEach {compose.onNodeWithText(it).assertDoesNotExist()}
     }
 

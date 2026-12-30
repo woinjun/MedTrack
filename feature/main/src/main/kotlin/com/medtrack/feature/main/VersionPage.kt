@@ -91,7 +91,7 @@ internal fun VersionPage(defaultRepo:String,go:(String)->Unit,back:()->Unit) {
         BackHandler {close()}
         Column(Modifier.fillMaxSize().safeDrawingPadding()){
             TextButton(close){Text("‹  返回")}
-            Text("GitHub · 私有仓库需要登录有访问权限的账号",Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.bodySmall)
+            Text("GitHub · 正在访问 Medtrack 发布页",Modifier.padding(horizontal=16.dp),style=MaterialTheme.typography.bodySmall)
             ReleaseBrowser(repo, next, {version->
                 checking=false
                 if(isNewRelease(installed,version))next=version else message="已是最新版本"

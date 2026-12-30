@@ -84,7 +84,7 @@ suspend fun SalesRepository.recordRange(parts:List<SaleInput>,accepted:Set<Strin
         input.through?.let {require(!input.monthly && it>=input.date && YearMonth.from(LocalDate.parse(it))==m) {"请按月拆分日期"}}
         val old=db.sales().existing(input.product,input.customer,m.toString())
         if(!history.mode().channels || !history.mode(m.toString()).channels){
-            require(input.outlet==null) {"该月份不区分渠道"}
+            require(input.outlet==null && input.pharmacyId==null) {"该月份不区分渠道"}
             require(old.none {it.shop!=null && (input.monthly || it.day==null)}) {"该月已有分渠道记录，请先核对，避免整月重复入账"}
         }
         require(old.none {it.shop==input.outlet && it.channel!="_" && (input.monthly || it.day==null)}) {"本月已有旧渠道记录，请核对后按区间补录"}

@@ -11,7 +11,7 @@ val columns=linkedMapOf(
     "客户" to listOf("姓名","医院","科室","职称","手机号","备注"),
     "产品" to listOf("产品","规格","单位","结算价","生效日期","截止日期","备注"),
     "销量" to listOf("客户","医院","产品","规格","单位","日期或月份","结束日期","数量","结算价","备注","院内外","药店"),
-    "进货" to listOf("日期","医院","产品","规格","单位","录入方式","数量","统计状态","备注"),
+    "进货" to listOf("日期","终端类型","归属终端","产品","规格","单位","录入方式","数量","统计状态","备注"),
     "结算" to listOf("客户","医院","产品","规格","单位","日期","结算方式","金额","备注"),
     "余额转账" to listOf("转出医生","接收医生","产品","规格","单位","日期","金额","备注","编号"),
     "费用" to listOf("客户","医院","日期","月份","类型","金额","服务说明","依据","备注"),
@@ -30,7 +30,8 @@ class Exchange @Inject constructor(val db:MedTrackDatabase) {
         fun inside(s:String)=YearMonth.parse(s.take(7)) in start..end
         fun created(ms:Long)=YearMonth.from(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())) in start..end
         val people=contacts.people.first().associateBy {it.id}
-        val dir=contacts.directory.first().associate {it.id to it.name}
+        val directory=contacts.directory.first().associateBy {it.id}
+        val dir=directory.mapValues {it.value.name}
         val products=sales.products.first().associateBy {it.id}
         val prices=sales.rates.first().groupBy {it.product}
         val book=finance.ledger.first()
@@ -60,7 +61,7 @@ class Exchange @Inject constructor(val db:MedTrackDatabase) {
             }
             "进货"->sales.purchases.first().filter {inside(it.date)}.forEach {o->
                 val p=products[o.product]
-                add(if(o.monthly)o.month else o.date,dir[o.hospital],p?.name,p?.spec,p?.unit,
+                add(if(o.monthly)o.month else o.date,if(directory[o.hospital]?.kind==Kind.PHARMACY)"药店" else "医院",dir[o.hospital],p?.name,p?.spec,p?.unit,
                     if(o.monthly)"整月" else "逐笔",
                     amount(o.quantity),if(o.counted)"已计入" else "留档",o.note)
             }

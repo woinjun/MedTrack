@@ -90,12 +90,14 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
     val first=YearMonth.parse(if(monthly)month else start.take(7))
     val last=if(monthly)first else YearMonth.parse(end.take(7))
     val months=generateSequence(first){it.plusMonths(1)}.takeWhile {it<=last}.take(121).toList()
+    val splitChannels=d.mode.channels && months.all {d.modes.mode(it.toString()).channels}
+    val store=outlet?.takeIf {splitChannels && it.isNotEmpty()}
     val parts=if(!sale)emptyList() else months.map {m->
         val from=maxOf(start,m.atDay(1).toString())
         val until=minOf(end,m.atEndOfMonth().toString())
         val count=if(months.size==1)q else runCatching {parseAmount(split[m.toString()].orEmpty())}.getOrNull()?:-1L
         SaleInput(customer,p.id,"_",if(monthly)month else from,monthly,count,note,batch+"-"+m,
-            through=if(monthly || from==until)null else until,requirePrice=true,outlet=outlet?.trim()?.takeIf {d.mode.channels && d.modes.mode(m.toString()).channels})
+            through=if(monthly || from==until)null else until,requirePrice=true,outlet=if(splitChannels && outlet!=null)d.names[store].orEmpty() else null,pharmacyId=store)
     }
     fun price(part:SaleInput):Long? {
         val a=if(part.monthly)first.atDay(1).toString() else part.date
@@ -154,7 +156,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
         }}
         if(sale){
             item {Paper {
-                if(d.mode.channels && months.all {d.modes.mode(it.toString()).channels})Channel(d.doctors[customer]?.hospital,outlet){outlet=it}
+                if(splitChannels)Channel(outlet,go){outlet=it}
                 Input("销量 "+p.unit,value){value=it}
                 if(months.size>1)Caption("按月分配本次销量，分别按当月价格结算。")
                 if(months.size>120 || !monthly && end<start)Caption("请检查日期范围")

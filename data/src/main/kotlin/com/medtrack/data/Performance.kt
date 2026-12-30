@@ -55,7 +55,9 @@ class ReviewPurchase(val signature:String,val overlap:List<Purchase>,val restore
 
 suspend fun SalesRepository.buy(row:Purchase,review:String?=null,useNew:Boolean=true)=db.withTransaction {
     val dao=db.sales()
-    require(dao.product(row.product)?.active==true && row.hospital.isNotBlank()) {"请选择产品与医院"}
+    require(dao.product(row.product)?.active==true) {"请选择启用的产品"}
+    val terminal=db.contacts().item(row.hospital)
+    require(terminal!=null && terminal.active && terminal.kind in setOf(Kind.HOSPITAL,Kind.PHARMACY)) {"请选择启用的归属终端"}
     val date=java.time.LocalDate.parse(row.date)
     require(!row.monthly || date.dayOfMonth==1)
     require(row.quantity in 1000L..1000000000000L && row.quantity%1000L==0L) {"请输入有效的正整数进货量"}
@@ -63,11 +65,11 @@ suspend fun SalesRepository.buy(row:Purchase,review:String?=null,useNew:Boolean=
     val current=modes.mode()
     val period=modes.mode(row.month)
     require(current.purchases && period.purchases) {"该月份未启用进货管理"}
-    require(row.outlet==null) {"进货只按医院记录"}
+    require(row.outlet==null) {"进货只按归属终端记录"}
     val all=dao.orders(row.product,row.hospital,row.month+"%")
     if(all.any {it.id==row.id})return@withTransaction
     val active=all.filter {it.counted}
-    // A monthly purchase replaces all counted rows for the hospital, including legacy pharmacy rows.
+    // A monthly purchase replaces all counted rows for the terminal, including legacy pharmacy rows.
     val overlap=active.filter {it.monthly || row.monthly}
     val restore=if(row.monthly || overlap.isEmpty())emptyList() else all.filter {old->
         old.restorable && !old.counted && !old.monthly && overlap.any {total->

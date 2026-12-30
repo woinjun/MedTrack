@@ -124,6 +124,7 @@ class VisualCheckTest {
             shot("settings")
             tap("数据管理");shot("data");back()
             tap("业务管理");shot("business");back()
+            tap("终端管理");shot("terminals");tap("药店");shot("pharmacies");back()
             tap("客户管理")
             shot("manage")
             tap("客户档案")

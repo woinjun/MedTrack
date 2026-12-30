@@ -40,7 +40,7 @@ private val defaults=listOf("盒","支","瓶","套","院内渠道","院外渠道
 }
 private fun merge(rows:List<SalesOption>)=(defaults+rows).associateBy { it.id }.values.toList()
 data class SaleInput(val customer:String,val product:String,val channel:String,val date:String,
-    val monthly:Boolean,val quantity:Long,val note:String="",val batch:String=newId(),val split:Map<String,Long> = emptyMap(),val through:String?=null,val requirePrice:Boolean=false,val outlet:String?=null)
+    val monthly:Boolean,val quantity:Long,val note:String="",val batch:String=newId(),val split:Map<String,Long> = emptyMap(),val through:String?=null,val requirePrice:Boolean=false,val outlet:String?=null,val pharmacyId:String?=null)
 class ReviewSale(val summary:String,val conflict:Boolean,val signature:String):Exception()
 
 fun matchingHistory(history:List<Affiliation>,month:YearMonth,day:LocalDate?):List<Affiliation> {
@@ -139,8 +139,19 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
         val rate=dao.prices(p.id).singleOrNull {it.start<=(day?:month.atDay(1)).toString() && it.end>=(input.through?:(day?:month.atEndOfMonth()).toString())}
         if(rate!=null)require(input.quantity.toBigDecimal()*rate.cents.toBigDecimal()<=100000000000000000L.toBigDecimal()) {"结算金额过大"}
         if(input.requirePrice)require(rate!=null) {"所选期间没有统一结算价，请先设置单价或分段录入"}
-        val outlet=input.outlet?.trim()
-        val key=listOf(c.id,p.id,outlet?.let {"outside:"+it}?:channel,month).joinToString("/")
+        val contacts=db.contacts()
+        val name=input.outlet?.trim()
+        val pharmacy=when {
+            input.pharmacyId!=null->requireNotNull(contacts.item(input.pharmacyId)) {"药店不存在"}
+            name.isNullOrEmpty()->null
+            else->contacts.byName(Kind.PHARMACY,name) ?: DirectoryItem(kind=Kind.PHARMACY,name=name).also {contacts.save(it)}
+        }
+        require(pharmacy==null || pharmacy.kind==Kind.PHARMACY && pharmacy.active) {"请选择启用的药店"}
+        val outlet=pharmacy?.name ?: name
+        // Continue using an old month's bucket after upgrading or renaming a pharmacy.
+        val original=pharmacy?.let {store->dao.existing(p.id,c.id,month.toString()).firstOrNull {it.pharmacyId==store.id}?.bucket}
+        val source=pharmacy?.let {"pharmacy:"+it.id} ?: if(outlet==null)channel else "outside:"
+        val key=original ?: listOf(c.id,p.id,source,month).joinToString("/")
         val prior=dao.bucket(key)
         val history=matchingHistory(dao.affiliations(c.id),month,day)
         require(history.isNotEmpty()) { "客户缺少归属信息" }
@@ -164,7 +175,7 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
             if(q==0L && (input.quantity>0 || id!=split.keys.first())) continue
             dao.add(Sale(batch=input.batch,bucket=key,customer=c.id,product=p.id,channel=channel,month=month.toString(),
                 day=day?.toString(),hospital=a.hospital,department=a.department,hospitalName=a.snapshot.substringBefore(" · "),
-                departmentName=a.snapshot.substringAfter(" · ",""),quantity=q,unit=p.unit,description=p.name+" "+p.spec,note=input.note,through=input.through,lockedPrice=rate?.cents,outlet=outlet))
+                departmentName=a.snapshot.substringAfter(" · ",""),quantity=q,unit=p.unit,description=p.name+" "+p.spec,note=input.note,through=input.through,lockedPrice=rate?.cents,outlet=outlet,pharmacyId=pharmacy?.id))
         }
         dao.decide(SourceChoice(bucket=key,monthly=if(conflict) requireNotNull(useMonth) else input.monthly))
     }

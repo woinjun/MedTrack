@@ -1,9 +1,11 @@
 package com.medtrack.feature.main
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.core.content.edit
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -35,6 +37,7 @@ import com.medtrack.model.AppPreferences
 import com.medtrack.model.ThemeMode
 import kotlinx.coroutines.launch
 import com.medtrack.data.*
+import com.medtrack.database.Kind
 import java.time.*
 
 private enum class MainTab(val label:String,val icon:ImageVector){
@@ -101,6 +104,8 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
             }
         }
         composable("business"){if(sales!=null)BusinessPage(sales){nav.popBackStack()}}
+        composable("terminals") {if(contacts!=null)TerminalManager(contacts,Kind.HOSPITAL){nav.popBackStack()}}
+        composable("pharmacies") {if(contacts!=null)TerminalManager(contacts,Kind.PHARMACY){nav.popBackStack()}}
         composable("manage") {
             Page("客户管理",{nav.popBackStack()}) {
                 item {Line("新增客户","单个填写或批量粘贴名单","",Icons.Outlined.PersonAdd){nav.navigate("customer")}}
@@ -155,8 +160,8 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
     val mode=LocalDesk.current.mode
     val readOnly=LocalDesk.current.current?.active==false
     val entryLabels=buildMap {
-        if(mode.purchases)put("purchase","进货录入")
         put("sales",if(mode.purchases)"纯销录入" else "销量录入")
+        if(mode.purchases)put("purchase","进货录入")
         put("payment","结算录入")
     }
     val tabs=mainTabs(mode.purchases)
@@ -198,24 +203,40 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
                     Text("新增录入",Modifier.weight(1f),fontWeight=FontWeight.Bold)
                     IconButton({showEntries=false}){Icon(Icons.Outlined.Close,"关闭")}
                 }
-                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                    entryLabels.forEach { (route,label) ->
-                        Card({showEntries=false;onEntry(route)},Modifier.weight(1f).testTag("entry_"+route),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.background)) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal=3.dp,vertical=17.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                                val colors=MaterialTheme.colorScheme
-                                val ink=when(route){"purchase"->colors.secondary;"sales"->colors.primary;else->colors.error}
-                                val icon=when(route){"purchase"->Icons.Outlined.Inventory2;"sales"->Icons.Outlined.BarChart;else->Icons.Outlined.AccountBalanceWallet}
-                                Box(Modifier.size(46.dp).background(ink.copy(alpha=.1f),RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center) {
-                                    Icon(icon,null,Modifier.size(25.dp),tint=ink)
-                                }
-                                Spacer(Modifier.height(8.dp))
-                                Text(label,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.SemiBold)
+                LocalDesk.current.current?.let {Caption(it.full)}
+                entryLabels.forEach { (route,label) ->
+                    val colors=MaterialTheme.colorScheme
+                    val ink=when(route){"purchase"->if(colors.background.luminance()>.5f)Color(0xff00766b) else Color(0xff6cd9c0);"sales"->colors.primary;else->if(colors.background.luminance()>.5f)Color(0xff6951bc) else Color(0xffcabaff)}
+                    val icon=when(route){"purchase"->Icons.Outlined.Inventory2;"sales"->Icons.Outlined.BarChart;else->Icons.Outlined.AccountBalanceWallet}
+                    val detail=when(route){"purchase"->"医院或药店 · 逐笔或整月";"sales"->"选择客户 · 区间或整月";else->"选择客户 · 金额与结算方式"}
+                    Card({showEntries=false;onEntry(route)},Modifier.fillMaxWidth().testTag("entry_"+route),shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=ink.copy(.07f))) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                            Box(Modifier.size(44.dp).background(ink.copy(.12f),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){
+                                Icon(icon,null,Modifier.size(24.dp),tint=ink)
                             }
+                            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                                Text(label,fontWeight=FontWeight.SemiBold,fontSize=16.sp,color=colors.onSurface)
+                                Caption(detail)
+                            }
+                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,tint=ink)
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingLink(title:String,hint:String,icon:ImageVector,open:()->Unit){
+    Row(Modifier.fillMaxWidth().clip(paperShape).background(MaterialTheme.colorScheme.surface)
+        .clickable(onClick=open).padding(horizontal=14.dp,vertical=11.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+        BadgeIcon(icon)
+        Text(title,fontWeight=FontWeight.SemiBold)
+        Spacer(Modifier.weight(1f))
+        Caption(hint)
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -231,17 +252,21 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
             }
             state.error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
         }
-        item {Caption("管理与设置")}
+        item {Caption("基础资料")}
         item { MenuGroup {
-            Line("客户管理","新增、批量新增与客户档案","",Icons.Outlined.People){onNavigate("manage")}
+            SettingLink("客户管理","档案与新增",Icons.Outlined.People){onNavigate("manage")}
             HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
-            Line("产品管理",if(LocalDesk.current.mode.purchases)"纯销、考核规则与结算价" else "产品资料与结算价","",Icons.Outlined.Inventory2){onNavigate("products")}
+            SettingLink("终端管理","医院与药店",Icons.Outlined.Storefront){onNavigate("terminals")}
             HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
-            Line("业务管理","区分院内外与进货管理","",Icons.Outlined.Tune){onNavigate("business")}
-            HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
-            Line("数据管理","导入、导出与备份","",Icons.Outlined.Storage){onNavigate("data")}
+            SettingLink("产品管理","资料与定价",Icons.Outlined.Inventory2){onNavigate("products")}
         }}
-        item { Line("版本与关于","检查更新与查看更新日志","",Icons.Outlined.Info){onNavigate("about")} }
+        item {Caption("业务与数据")}
+        item {MenuGroup {
+            SettingLink("业务管理","渠道与进货",Icons.Outlined.Tune){onNavigate("business")}
+            HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
+            SettingLink("数据管理","备份与导出",Icons.Outlined.Storage){onNavigate("data")}
+        }}
+        item { SettingLink("版本与关于","检查更新",Icons.Outlined.Info){onNavigate("about")} }
     }
 }
 

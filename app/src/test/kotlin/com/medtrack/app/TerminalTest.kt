@@ -1,0 +1,66 @@
+package com.medtrack.app
+
+import android.app.Application
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import com.medtrack.database.*
+import com.medtrack.data.*
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk=[29,35],application=Application::class)
+class TerminalTest {
+    @Test fun pharmacySalesStayWithTheDoctorAndPurchasesStaySeparate()=runBlocking {
+        val ctx=ApplicationProvider.getApplicationContext<Application>()
+        val db=Room.inMemoryDatabaseBuilder(ctx,MedTrackDatabase::class.java).build()
+        val dir=java.io.File(ctx.filesDir,newId()).apply {mkdirs()}
+        try {
+            val contacts=ContactRepository(db)
+            val repo=SalesRepository(db)
+            val doctor=Customer(name="王医生")
+            contacts.saveNamed(doctor,"明湖医院","内科","",emptyMap(),false)
+            val customer=requireNotNull(db.contacts().customer(doctor.id))
+            val h=requireNotNull(customer.hospital)
+            val store=DirectoryItem(kind=Kind.PHARMACY,name="康宁药店")
+            contacts.saveItem(store)
+            assertTrue(runCatching {contacts.saveItem(store.copy(id=newId()))}.isFailure)
+            val p=Product(name="产品 A")
+            repo.saveProfile(p,listOf(ProductRate(product=p.id,start="2026-01-01",end="9999-12-31",cents=8000)))
+            val s=SaleInput(doctor.id,p.id,"_","2026-12",true,10000,requirePrice=true,outlet=store.name,pharmacyId=store.id)
+            repo.recordRange(listOf(s,s.copy(batch=newId(),quantity=3000,outlet="",pharmacyId=null)),emptySet())
+            val o=Purchase(product=p.id,hospital=h,date="2026-12-01",monthly=true,quantity=20000)
+            val drug=o.copy(id=newId(),hospital=store.id,quantity=50000)
+            repo.buy(o);repo.buy(drug)
+            val review=runCatching {repo.buy(drug.copy(id=newId()))}.exceptionOrNull() as ReviewPurchase
+            assertEquals(listOf(drug.id),review.overlap.map {it.id})
+            assertTrue(runCatching {repo.buy(o.copy(id=newId(),hospital=requireNotNull(customer.department)))}.isFailure)
+            val sales=repo.lines.first().filter {it.counted}.map {it.sale}
+            assertTrue(sales.all {it.hospital==h && it.customer==doctor.id})
+            assertEquals(104000L,positions(p.id,sales,repo.rates.first(),emptyList()).getValue(doctor.id).due)
+            val rows=activityRows(p.id,sales,repo.purchases.first())
+            val grouped=rows.performance(p.id,listOf(PerformanceRule(p.id,"2026-12",0,1))).groupBy {it.hospital}
+            assertEquals(33000L,grouped.getValue(h).sumOf {it.quantity})
+            assertEquals(50000L,grouped.getValue(store.id).sumOf {it.quantity})
+            val table=Exchange(db).export("进货",columns.getValue("进货"))
+            assertTrue(table.any {it.contains("药店") && it.contains(store.name)})
+            val renamed=store.copy(name="康宁一店")
+            contacts.saveItem(renamed)
+            assertTrue(runCatching {repo.record(s.copy(batch=newId(),outlet=renamed.name))}.exceptionOrNull() is ReviewSale)
+            contacts.saveItem(renamed.copy(active=false))
+            assertTrue(runCatching {repo.buy(drug.copy(id=newId(),date="2027-01-01"))}.isFailure)
+            val vault=Portable(db,dir)
+            val bytes=vault.create("testing-188")
+            vault.clearBusiness()
+            vault.restore(bytes.inputStream(),"testing-188",java.io.File(dir,"point"))
+            assertEquals(store.id,repo.lines.first().single {it.sale.quantity==10000L}.sale.pharmacyId)
+            assertEquals(renamed.name,db.contacts().item(store.id)?.name)
+            assertEquals(2,repo.purchases.first().size)
+        }finally {db.close();dir.listFiles()?.forEach {it.delete()};dir.delete()}
+    }
+}
