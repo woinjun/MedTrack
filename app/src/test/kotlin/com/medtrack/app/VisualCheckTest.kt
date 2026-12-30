@@ -127,6 +127,28 @@ class VisualCheckTest {
             ui.onNodeWithText("共 3 位客户").assertIsDisplayed()
             tap("全部科室");tap("心内科")
             ui.onNodeWithText("共 1 位客户").assertIsDisplayed()
+            fun confirm(label:String){
+                ui.onNodeWithText(label).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+                ui.waitForIdle()
+            }
+            tap("林悦");tap("删除医生");shot("remove-doctor");confirm("确认删除")
+            tap("已删除");tap("林悦");tap("恢复医生");confirm("确认恢复")
+            ui.waitUntil(10000){ui.onNodeWithText("在册").isDisplayed()}
+            back();back();tap("产品管理")
+            shot("products")
+            ui.onNodeWithText("产品 A ·",substring=true).performClick()
+            ui.waitForIdle()
+            ui.waitUntil(10000){ui.onNodeWithText("编辑产品").isDisplayed()}
+            ui.onNode(hasScrollToIndexAction(),useUnmergedTree=true).performScrollToNode(hasText("删除产品"))
+            tap("删除产品");shot("remove-product");confirm("确认删除")
+            ui.waitUntil(10000){ui.onNodeWithText("产品管理").isDisplayed()}
+            tap("已删除")
+            ui.waitUntil(10000){ui.onNodeWithText("产品 A（已删除）",substring=true).isDisplayed()}
+            shot("deleted-products")
+            ui.onNodeWithText("产品 A（已删除）",substring=true).performClick()
+            tap("恢复产品");confirm("确认恢复")
+            tap("在用")
+            ui.waitUntil(10000){ui.onNodeWithText("产品 A ·",substring=true).isDisplayed()}
         } finally {db.close()}
     }
 }
