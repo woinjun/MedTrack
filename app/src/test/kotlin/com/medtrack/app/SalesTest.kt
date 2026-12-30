@@ -16,6 +16,17 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[29,35],application=Application::class)
 class SalesTest {
+    @Test fun rangeIncludesTransferAfterFirstDay(){
+        val month=java.time.YearMonth.of(2026,5)
+        val transfer=month.atDay(4).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val a=Affiliation(customerId="c",hospital="a",department=null,since=0,until=transfer,snapshot="A")
+        val b=a.copy(id=newId(),hospital="b",since=transfer,until=null,snapshot="B")
+        val history=listOf(a,b)
+        assertEquals(listOf(a),matchingHistory(history,month,month.atDay(1),month.atDay(3)))
+        assertEquals(history,matchingHistory(history,month,month.atDay(1),month.atDay(4)))
+        assertEquals(listOf(b),matchingHistory(history,month,month.atDay(4)))
+    }
+
     @Test fun archiveAndRestorePreserveProductBook()=runBlocking {
         val db=Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),MedTrackDatabase::class.java).build()
         try {
@@ -130,8 +141,12 @@ class SalesTest {
             repo.record(day)
             assertEquals("30 盒",counted().totals())
             val review=runCatching {repo.record(month)}.exceptionOrNull() as ReviewSale
-            assertTrue(review.conflict)
+            assertTrue(review.conflict && review.canAppend)
+            assertTrue(review.summary.contains("30 盒") && review.summary.contains("65 盒"))
             assertEquals(1,repo.lines.first().size)
+            // This fixture uses a legacy named channel. The new range form must not merge it.
+            val legacy=runCatching {repo.recordRange(listOf(month),setOf(review.signature))}.exceptionOrNull()
+            assertTrue(legacy?.message.orEmpty().contains("旧渠道"))
             repo.record(month,review.signature,true)
             val m=counted().single()
             assertEquals("35 盒",counted().totals())
@@ -158,7 +173,10 @@ class SalesTest {
             val current=java.time.YearMonth.now().toString()
             val moved=month.copy(batch=newId(),date=current)
             val history=contacts.history(c.id).first()
-            assertTrue(runCatching {repo.record(moved)}.isFailure)
+            val prompt=runCatching {repo.recordRange(listOf(moved),emptySet())}.exceptionOrNull() as AllocateSale
+            assertEquals(2,prompt.choices.size)
+            assertFalse(counted().any {it.batch==moved.batch})
+            assertTrue(runCatching {repo.record(moved.copy(split=mapOf(history.first().id to 5000L)))}.isFailure)
             repo.record(moved.copy(split=mapOf(history.first().id to 5000L,history.last().id to 30000L)))
             val split=counted().filter {it.batch==moved.batch}
             assertEquals(2,split.distinctBy {it.hospital}.size)

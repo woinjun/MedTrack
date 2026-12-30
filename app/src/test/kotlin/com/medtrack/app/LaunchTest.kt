@@ -68,6 +68,33 @@ class LaunchTest {
         back();back()
     }
 
+    @Test fun saleAfterTransferCanBeAllocated(){
+        addCustomer()
+        createProduct()
+        settings();click("客户管理");click("林示例");click("编辑")
+        compose.waitUntil(10000){compose.onNodeWithTag("医院名称").isDisplayed()}
+        compose.onNodeWithTag("医院名称").performTextReplacement("新医院")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存客户"))
+        click("保存客户")
+        compose.waitUntil(10000){compose.onNodeWithText("客户详情").isDisplayed()}
+        back();back();back()
+        compose.onNodeWithTag("add").performClick()
+        click("纯销录入");click("客户");click("林示例")
+        compose.onNodeWithText("林示例").assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("销量 支"))
+        compose.onNodeWithTag("销量 支").performTextReplacement("10")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存销量"))
+        click("保存销量")
+        compose.waitUntil(10000){compose.onNodeWithText("分配销量").isDisplayed()}
+        compose.onNodeWithText("确认分配").assertIsNotEnabled()
+        compose.onAllNodesWithText("全部计入")[0].performClick()
+        click("确认分配")
+        compose.waitUntil(10000){compose.onNodeWithTag("tab_1").isDisplayed()}
+        val log=compose.activity.getSharedPreferences("diagnostics",0).getString("recent","").orEmpty()
+        org.junit.Assert.assertTrue(log.contains("allocation_required choices=2") && log.contains("sales.range saved"))
+        org.junit.Assert.assertFalse(log.contains("新医院") || log.contains("林示例"))
+    }
+
     @Test fun pharmacyAsTerminalAndOptionalSalesLocation(){
         addCustomer()
         createProduct()
@@ -129,12 +156,33 @@ class LaunchTest {
         compose.onNodeWithText("暂无记录").assertIsDisplayed()
     }
 
+    @Test fun monthReviewSeparatesAppendAndReplace(){
+        addCustomer()
+        createProduct()
+        fun enter(value:String,whole:Boolean){
+            compose.waitUntil(10000){compose.onNodeWithTag("add").isDisplayed()}
+            compose.onNodeWithTag("add").performClick()
+            click("纯销录入");click("客户");click("林示例")
+            if(whole){click("销售日期");click("本月")}
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("销量 支"))
+            compose.onNodeWithTag("销量 支").performTextReplacement(value)
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存销量"))
+            click("保存销量")
+        }
+        fun checkTotal(total:String){
+            compose.waitUntil(10000){compose.onAllNodesWithText(total+" 支").fetchSemanticsNodes().isNotEmpty()}
+        }
+        enter("30",false);checkTotal("30")
+        enter("5",true);click("补录一笔");checkTotal("35")
+        enter("40",true);click("按整月总量核对");checkTotal("40")
+    }
+
     @Test fun recordSalesFromDashboard() {
         addCustomer()
         createProduct()
         compose.onNodeWithTag("add").performClick()
         compose.onNodeWithTag("entry_sales").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        compose.waitUntil(10000) { compose.onNodeWithText("区间销量").isDisplayed() }
+        compose.waitUntil(10000) { compose.onNodeWithText("销售日期").isDisplayed() }
         fun pick(field:String,choice:String) {
             compose.onNodeWithText(field).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             compose.waitUntil(6000) { compose.onNodeWithText(choice).isDisplayed() }

@@ -23,12 +23,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 
 @Composable
-internal fun Months(period:String,range:Boolean=false,close:()->Unit,choose:(String)->Unit){
+internal fun Months(period:String,range:Boolean=false,sale:Boolean=false,close:()->Unit,choose:(String)->Unit){
     val m=YearMonth.parse(period.take(7))
     var year by remember {mutableIntStateOf(m.year)}
     var start by remember {mutableStateOf(if(period.length==7)m.atDay(1).toString() else period.take(10))}
     var end by remember {mutableStateOf(if(period.length==7)m.atEndOfMonth().toString() else period.takeLast(10))}
-    AlertDialog(close,title={Strip("选择月份"){TextButton({choose(YearMonth.now().toString())}){Text("本月")}}},
+    AlertDialog(close,title={Strip(if(sale)"选择整月" else "选择月份"){TextButton({choose(YearMonth.now().toString())}){Text("本月")}}},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
                 IconButton({year--},enabled=year>1900){Icon(Icons.Outlined.Remove,"上一年")}
@@ -46,7 +46,7 @@ internal fun Months(period:String,range:Boolean=false,close:()->Unit,choose:(Str
                 }
             }}
             if(range){
-                Spacer(Modifier.height(6.dp));Caption("或自定义区间")
+                Spacer(Modifier.height(6.dp));Strip("自定义区间"){if(sale)TextButton({val today=java.time.LocalDate.now().toString();choose(today+"/"+today)}){Text("今天")}}
                 DateButton("开始日期",start){start=it}
                 DateButton("结束日期",end){end=it}
                 if(start>end)Text("结束日期不能早于开始日期")
@@ -178,7 +178,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
             colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),
             navigationIcon={IconButton({up()}){Icon(Icons.AutoMirrored.Outlined.ArrowBack,"返回")}})}
     ){padding->content(Modifier.padding(padding))}
-    if(choosing)Months(period,true,{choosing=false}){period=it;choosing=false;side=0;mode=0;dept=null}
+    if(choosing)Months(period,true,close={choosing=false}){period=it;choosing=false;side=0;mode=0;dept=null}
 }
 
 private data class Event(val date:String,val time:Long,val kind:Int,val label:String,val change:Long?,val detail:String,val note:String)

@@ -113,9 +113,9 @@ class VisualCheckTest {
             back()
             ui.onNodeWithTag("add").performClick()
             ui.onNodeWithTag("entry_sales").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-            ui.waitUntil(10000){ui.onNodeWithText("区间销量").isDisplayed()}
+            ui.waitUntil(10000){ui.onNodeWithText("销售日期").isDisplayed()}
             shot("entry")
-            tap("月销量")
+            tap("销售日期");shot("sales-calendar");tap("本月")
             tap("客户")
             shot("picker")
             tap("林悦")

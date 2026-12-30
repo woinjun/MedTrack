@@ -82,6 +82,8 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
     var error by remember {mutableStateOf("")}
     var confirm by remember {mutableStateOf(false)}
     var review by remember {mutableStateOf<ReviewSale?>(null)}
+    var allocation by remember {mutableStateOf<AllocateSale?>(null)}
+    val allocated=remember {mutableMapOf<String,Map<String,Long>>()}
     val accepted=remember {mutableSetOf<String>()}
     var busy by remember {mutableStateOf(false)}
     val scope=rememberCoroutineScope()
@@ -104,9 +106,11 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
         val b=if(part.monthly)first.atEndOfMonth().toString() else part.through?:a
         return d.rates.singleOrNull {it.product==p.id && it.start<=a && it.end>=b}?.cents
     }
-    fun submit(){
+    fun submit(append:Boolean=false){
         if(busy)return
         busy=true
+        val event=route+if(sale){if(monthly)".monthly" else ".range"}else ""
+        Diagnostics.record(ctx,event+" submit parts="+parts.size)
         scope.launch(Dispatchers.Main.immediate) {
             try {
                 require(customer in d.doctors) {"请选择客户"}
@@ -115,14 +119,28 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
                     require(monthly || (start<=end && months.size<=120)) {"请检查日期，单次最多 120 个月"}
                     require(!d.mode.channels || months.map {d.modes.mode(it.toString()).channels}.distinct().size<=1) {"跨渠道设置变更月份，请分段录入"}
                     require(parts.all {it.quantity>=0} && parts.sumOf {it.quantity.toBigDecimal()}==q.toBigDecimal()) {"各月分配之和必须等于总销量"}
-                    repo.recordRange(parts.filter {it.quantity>0},accepted)
+                    val entries=if(append){
+                        val period=YearMonth.parse(month)
+                        start=period.atDay(1).toString()
+                        end=period.atEndOfMonth().toString()
+                        monthly=false
+                        listOf(parts.single().copy(monthly=false,date=start,through=end))
+                    }else parts
+                    repo.recordRange(entries.filter {it.quantity>0}.map {part->
+                        part.copy(split=allocated[part.batch].orEmpty())
+                    },accepted)
                 }else repo.post(BookEntry(batch,p.id,customer,q,start,if(move)"" else method,note,if(move)recipient else null))
+                Diagnostics.record(ctx,event+" saved")
                 android.widget.Toast.makeText(ctx,if(sale)"销量已保存" else if(move)"余额已转账" else "结算已保存",android.widget.Toast.LENGTH_SHORT).show()
                 back()
-            } catch(e:ReviewSale){review=e}
-            catch(e:IllegalArgumentException){error=e.message?:"请检查内容"}
+            } catch(e:AllocateSale){
+                Diagnostics.record(ctx,event+" allocation_required choices="+e.choices.size,e)
+                allocation=e
+            }
+            catch(e:ReviewSale){Diagnostics.record(ctx,event+" review conflict="+e.conflict);review=e}
+            catch(e:IllegalArgumentException){Diagnostics.record(ctx,event+" validation",e);error=e.message?:"请检查内容"}
             catch(e:CancellationException){throw e}
-            catch(_:Exception){error="未保存，请检查录入内容及设备存储"}
+            catch(e:Exception){Diagnostics.record(ctx,event+" failed",e);error="未保存，请检查录入内容及设备存储"}
             finally {busy=false}
         }
     }
@@ -134,11 +152,16 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
         }
         return
     }
+    allocation?.let {request->
+        AllocationPage(request,p.unit,{allocation=null;Diagnostics.record(ctx,"sales.allocation.cancel")}){result->
+            allocated[request.input.batch]=result
+            Diagnostics.record(ctx,"sales.allocation.confirm selected="+result.size)
+            allocation=null
+            submit()
+        }
+        return
+    }
     Page(title,{if(!busy)back()}){
-        if(sale)item {Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
-            ActionTile("区间销量",Icons.Outlined.DateRange,!monthly){monthly=false}
-            ActionTile("月销量",Icons.Outlined.CalendarMonth,monthly){monthly=true}
-        }}
         item {Paper {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                 BadgeIcon(p.symbol);Text(p.full,fontWeight=FontWeight.Bold)
@@ -146,13 +169,16 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
             HorizontalDivider()
             if(move)Text("转出  "+d.name(customer)+" · "+d.info(customer))
             val who=if(move)recipient else customer
-            Selector(if(move)"接收医生" else "客户",if(who=="")"" else d.name(who)+" · "+d.info(who),Icons.Outlined.Person){pick=true}
+            Selector(if(move)"接收医生" else "客户",if(who=="")"" else if(sale)d.name(who) else d.name(who)+" · "+d.info(who),Icons.Outlined.Person){pick=true}
             if(d.people.none {!it.archived})TextButton({go("customer")}){Text("新增客户")}
-            if(monthly)Selector("销量月份",first.cn(),Icons.Outlined.DateRange){calendar=true}
-            else {
-                DateButton(if(sale)"开始日期" else if(move)"转账日期" else "结算日期",start){start=it;if(end<it)end=it}
-                if(sale)DateButton("结束日期",end){end=it}
-            }
+            if(sale){
+                val period=when {
+                    monthly->first.cn()+" · 整月"
+                    start==end->start
+                    else->start+" 至 "+end
+                }
+                Selector("销售日期",period,Icons.Outlined.DateRange){calendar=true}
+            }else DateButton(if(move)"转账日期" else "结算日期",start){start=it}
         }}
         if(sale){
             item {Paper {
@@ -183,17 +209,71 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
         }}
         item {Input("备注",note){note=it}}
         item {Button({
+            allocated.clear()
             accepted.clear()
             if(move)confirm=true else submit()
         },Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=!busy && (!move || recipient!="" && q in 1..left)){
             Text(if(sale)"保存销量" else if(move)"确认转账" else "保存结算")
         }}
     }
-    if(calendar)Months(month,close={calendar=false}){month=it;calendar=false}
+    if(calendar)Months(if(monthly)month else start+"/"+end,range=true,sale=true,close={calendar=false}){period->
+        monthly=period.length==7
+        if(monthly)month=period else {
+            start=period.take(10)
+            end=period.takeLast(10)
+        }
+        calendar=false
+    }
     if(methods)Methods(repo,method,{methods=false}){method=it;methods=false}
     if(confirm || review!=null)AlertDialog({confirm=false;review=null},title={Text(if(move)"确认转账" else "核对销量")},
         text={Text(review?.summary?:p.full+"\n"+d.name(customer)+" → "+d.name(recipient)+"\n"+displayMoney(q))},
-        confirmButton={TextButton({review?.let {accepted.add(it.signature)};confirm=false;review=null;submit()}){Text("确认")}},
+        confirmButton={Column(Modifier.fillMaxWidth()){
+            if(review?.canAppend==true)OutlinedButton({review=null;submit(append=true)},Modifier.fillMaxWidth()){Text("补录一笔")}
+            Button({review?.let {accepted.add(it.signature)};confirm=false;review=null;submit()},Modifier.fillMaxWidth()){
+                Text(if(review?.canAppend==true)"按整月总量核对" else "确认")
+            }
+        }},
         dismissButton={TextButton({confirm=false;review=null}){Text("取消")}})
     Failure(error){error=""}
+}
+
+@Composable
+private fun AllocationPage(request:AllocateSale,unit:String,cancel:()->Unit,apply:(Map<String,Long>)->Unit){
+    val input=request.input
+    val values=remember(request){mutableStateMapOf<String,String>()}
+    val rows=request.choices.asReversed()
+    val parsed=rows.associate {row->
+        val raw=values[row.id].orEmpty()
+        row.id to if(raw.isBlank())0L else runCatching {parseAmount(raw)}.getOrNull()
+    }
+    val total=parsed.values.filterNotNull().sumOf {it.toBigDecimal()}
+    val left=(input.quantity.toBigDecimal()-total).movePointLeft(3).stripTrailingZeros()
+    val valid=parsed.values.none {it==null}
+    BackHandler {cancel()}
+    Page("分配销量",cancel){
+        item {Paper {
+            Text(input.date+(input.through?.let {" 至 "+it}.orEmpty())+" · "+amount(input.quantity)+" "+unit)
+            Text(when {
+                !valid->"请填写非负数，最多 3 位小数"
+                left.signum()<0->"已超出 "+left.abs().toPlainString()+" "+unit
+                left.signum()>0->"待分配 "+left.toPlainString()+" "+unit
+                else->"已全部分配"
+            },color=if(!valid || left.signum()<0)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
+        }}
+        itemsIndexed(rows,key={_,row->row.id}){i,row->
+            Paper {
+                Text(row.snapshot,fontWeight=FontWeight.SemiBold)
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    OutlinedTextField(values[row.id].orEmpty(),{values[row.id]=it},Modifier.weight(1f),
+                        singleLine=true,label={Text(if(row.until==null)"当前归属" else "历史归属 "+(i+1))})
+                    TextButton({
+                        values.clear()
+                        values[row.id]=amount(input.quantity)
+                    }){Text("全部计入")}
+                }
+            }
+        }
+        item {Button({apply(parsed.mapValues {requireNotNull(it.value)}.filterValues {it>0})},
+            Modifier.fillMaxWidth(),enabled=valid && left.signum()==0){Text("确认分配")}}
+    }
 }

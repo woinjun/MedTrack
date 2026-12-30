@@ -88,9 +88,9 @@ suspend fun SalesRepository.recordRange(parts:List<SaleInput>,accepted:Set<Strin
             require(old.none {it.shop!=null && (input.monthly || it.day==null)}) {"该月已有分渠道记录，请先核对，避免整月重复入账"}
         }
         require(old.none {it.shop==input.outlet && it.channel!="_" && (input.monthly || it.day==null)}) {"本月已有旧渠道记录，请核对后按区间补录"}
-        try {record(input)} catch(e:ReviewSale) {
-            if(e.signature !in accepted)throw ReviewSale("$m\n"+e.summary+if(e.conflict)"\n确认后按本次录入的来源统计。" else "",e.conflict,e.signature)
-            record(input,e.signature,input.monthly)
+        // Do not catch and retry a failed nested Room transaction: it marks the entire range for rollback.
+        try {record(input,useMonth=input.monthly,accepted=accepted)} catch(e:ReviewSale) {
+            throw ReviewSale("$m\n"+e.summary,e.conflict,e.signature,e.canAppend)
         }
     }
 }
