@@ -70,8 +70,10 @@ class LaunchTest {
         compose.onAllNodesWithText("进货")[0].performClick()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("应用考核规则"))
         click("应用考核规则")
-        compose.waitUntil(10000){compose.onAllNodesWithText("200 支").fetchSemanticsNodes().size>=2}
+        compose.waitUntil(10000){compose.onAllNodesWithText("200 支",useUnmergedTree=true).fetchSemanticsNodes().size>=2}
         compose.onNodeWithTag("tab_2").performClick()
+        compose.onNodeWithText("期间进货").assertIsDisplayed()
+        compose.onNodeWithTag("tab_3").performClick()
         compose.onNodeWithText("暂无记录").assertIsDisplayed()
     }
 
@@ -93,9 +95,13 @@ class LaunchTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存销量"))
         compose.onNodeWithText("保存销量").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitUntil(10000) { compose.onAllNodesWithText("30 支").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("performanceCard").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        click("星河医院")
+        compose.onNodeWithTag("volumeList").performScrollToNode(hasText("林示例"))
+        compose.onNodeWithText("林示例").assertIsDisplayed()
+        back();back()
         compose.onNodeWithTag("tab_1").performClick()
         compose.waitUntil(10000){compose.onNodeWithText("星河医院").isDisplayed()}
-        click("纯销")
         click("星河医院")
         compose.onNodeWithTag("volumeList").performScrollToNode(hasText("林示例"))
         compose.onNodeWithText("林示例").assertIsDisplayed()
@@ -128,8 +134,8 @@ class LaunchTest {
         compose.waitUntil(6000){compose.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().size==1}
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存结算"))
         compose.onNodeWithText("保存结算").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        compose.waitUntil(10000) {compose.onNodeWithTag("tab_2").isDisplayed()}
-        compose.onNodeWithTag("tab_2").performClick()
+        compose.waitUntil(10000) {compose.onNodeWithTag("tab_3").isDisplayed()}
+        compose.onNodeWithTag("tab_3").performClick()
         openAccount()
         compose.waitUntil(10000) {compose.onNodeWithText("超兑 ¥ 2,000").isDisplayed()}
     }
@@ -187,6 +193,8 @@ class LaunchTest {
         back();back()
         compose.onNodeWithText("考核设置").assertDoesNotExist()
         compose.onNodeWithTag("tab_1").performClick()
+        compose.onNodeWithTag("tab_3").assertDoesNotExist()
+        compose.onNodeWithText("期间销量").assertIsDisplayed()
         compose.onNodeWithText("纯销").assertDoesNotExist()
         compose.onNodeWithText("进货").assertDoesNotExist()
         compose.onNodeWithTag("add").performClick()
