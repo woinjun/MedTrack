@@ -59,7 +59,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
     val ctx=androidx.compose.ui.platform.LocalContext.current
     val sale=route=="sales"
     val move=route=="move"
-    val title=if(sale)"纯销录入" else if(move)"余额转账" else "结算录入"
+    val title=if(sale)(if(d.mode.purchases)"纯销录入" else "销量录入") else if(move)"余额转账" else "结算录入"
     if(p==null || !p.active){
         Page(title,back){item {if(p==null)EmptyProducts(go) else InfoCard("该产品已停用","请在看板切换至启用的产品。")}}
         return
@@ -95,7 +95,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
         val until=minOf(end,m.atEndOfMonth().toString())
         val count=if(months.size==1)q else runCatching {parseAmount(split[m.toString()].orEmpty())}.getOrNull()?:-1L
         SaleInput(customer,p.id,"_",if(monthly)month else from,monthly,count,note,batch+"-"+m,
-            through=if(monthly || from==until)null else until,requirePrice=true,outlet=outlet?.trim())
+            through=if(monthly || from==until)null else until,requirePrice=true,outlet=outlet?.trim()?.takeIf {d.mode.channels && d.modes.mode(m.toString()).channels})
     }
     fun price(part:SaleInput):Long? {
         val a=if(part.monthly)first.atDay(1).toString() else part.date
@@ -111,6 +111,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
                 require(q>0) {"请输入有效的正数"}
                 if(sale){
                     require(monthly || (start<=end && months.size<=120)) {"请检查日期，单次最多 120 个月"}
+                    require(!d.mode.channels || months.map {d.modes.mode(it.toString()).channels}.distinct().size<=1) {"跨渠道设置变更月份，请分段录入"}
                     require(parts.all {it.quantity>=0} && parts.sumOf {it.quantity.toBigDecimal()}==q.toBigDecimal()) {"各月分配之和必须等于总销量"}
                     repo.recordRange(parts.filter {it.quantity>0},accepted)
                 }else repo.post(BookEntry(batch,p.id,customer,q,start,if(move)"" else method,note,if(move)recipient else null))
@@ -153,7 +154,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
         }}
         if(sale){
             item {Paper {
-                Channel(d.doctors[customer]?.hospital,outlet){outlet=it}
+                if(d.mode.channels && months.all {d.modes.mode(it.toString()).channels})Channel(d.doctors[customer]?.hospital,outlet){outlet=it}
                 Input("销量 "+p.unit,value){value=it}
                 if(months.size>1)Caption("按月分配本次销量，分别按当月价格结算。")
                 if(months.size>120 || !monthly && end<start)Caption("请检查日期范围")

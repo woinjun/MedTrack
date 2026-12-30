@@ -168,6 +168,33 @@ class LaunchTest {
         compose.onNodeWithText("Excel / CSV 导入").assertDoesNotExist()
         click("检查并预览");click("确认新增 2 人")
         compose.waitUntil(10000){compose.onNodeWithText("已新增 2 位客户").isDisplayed()}
+        compose.onNode(hasSetTextAction()).performTextReplacement("林一，星河医院，内科\n林一，南山医院，内科\n错误行")
+        click("检查并预览");click("确认新增 1 人")
+        compose.waitUntil(10000){compose.onNodeWithText("已新增 1 位客户").isDisplayed()}
+        back();click("批量新增客户")
+        compose.onNode(hasSetTextAction()).performTextReplacement("张三 星河医院 骨科")
+        click("检查并预览");click("确认新增 1 人")
+        compose.waitUntil(10000){compose.onNodeWithText("已新增 1 位客户").isDisplayed()}
+    }
+
+    @Test fun compactBusiness(){
+        createProduct()
+        settings();click("业务管理");click("区分院内外");click("进货管理")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存设置"))
+        click("保存设置");click("数据管理")
+        compose.onNodeWithText("旧版账本").assertDoesNotExist()
+        compose.onNodeWithText("有效销量").assertIsDisplayed()
+        back();back()
+        compose.onNodeWithText("考核设置").assertDoesNotExist()
+        compose.onNodeWithTag("tab_1").performClick()
+        compose.onNodeWithText("纯销").assertDoesNotExist()
+        compose.onNodeWithText("进货").assertDoesNotExist()
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("entry_purchase").assertDoesNotExist()
+        click("销量录入")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("销量 支"))
+        compose.onNodeWithText("院内").assertDoesNotExist()
+        compose.onNodeWithText("院外").assertDoesNotExist()
     }
 
     @Test fun versionAndReleaseNotes() {

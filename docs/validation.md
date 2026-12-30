@@ -1,3 +1,10 @@
+# Medtrack 1.7.0 本地验收
+
+- 版本号 15，包名 com.medtrack.app。正式 APK 使用与 1.6.1 一致的 v3 签名，zipalign 通过。SHA-256 为 `fe12b389ef51324ba77a1001778d834f942677a0ed60e5366560583d9deb1e08`。
+- assembleRelease、testDebugUnitTest、core:model:test、lintDebug 通过。98 项测试通过，0 失败、0 跳过。data 保留三条 UseKtx 建议。
+- 验证 Room 1 至 8 升级到 9、开关和历史规则、进货留档、账款核对、加密备份和恢复。
+- Robolectric API 29、35 验证同页连续粘贴、退出重进、异常行、同名跨医院和科室、重复号码与提交时复核。使用虚构数据，未在实体手机上覆盖安装。
+
 # Medtrack 1.6.1 本地验收
 
 - 版本检查、assembleRelease、testDebugUnitTest、core:model:test、lintDebug 通过。92 项测试通过，0 失败、0 跳过。data 模块保留 3 条 UseKtx 建议。

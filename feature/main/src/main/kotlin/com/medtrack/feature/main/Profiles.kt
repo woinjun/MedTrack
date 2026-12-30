@@ -53,7 +53,7 @@ internal fun Catalog(go:(String)->Unit,back:()->Unit){
     Page("产品管理",back){
         item {Strip("产品档案 · "+d.products.size){Button({go("product")}){Icon(Icons.Outlined.Add,null);Text("新增产品")}}}
         item {Input("搜索产品名称或规格",search){search=it}}
-        item {Strip("当月纯销"){TextButton({open=true}){Icon(Icons.Outlined.DateRange,null);Text("  "+YearMonth.parse(month).cn())}}}
+        item {Strip(if(d.mode.purchases)"当月纯销" else "当月销量"){TextButton({open=true}){Icon(Icons.Outlined.DateRange,null);Text("  "+YearMonth.parse(month).cn())}}}
         items(d.products.filter {it.full.contains(search.trim(),true)}){p->
             Line(p.full+" · "+p.unit,p.note.take(30),amount(totals[p.id]?:0L)+" "+p.unit,p.symbol){go("productEdit/"+p.id)}
         }
@@ -81,6 +81,7 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
     var error by remember {mutableStateOf("")}
     var draft by remember {mutableStateOf<PerformanceRule?>(null)}
     var policy by remember {mutableStateOf(false)}
+    val business=LocalDesk.current.mode
     val currentRule=draft?:LocalDesk.current.rules.policy(p.id,YearMonth.now().toString())
     if(policy){
         RuleEditor(p,draft,{policy=false}){draft=it;policy=false}
@@ -106,7 +107,7 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
             }
             Input("备注",p.note){p=p.copy(note=it)}
         }}
-        item {Line("考核设置",currentRule.label(),draft?.let {it.start+" 起"}.orEmpty(),Icons.Outlined.Tune){policy=true}}
+        if(business.purchases)item {Line("考核设置",business.resolve(currentRule).label(business.channels),draft?.let {it.start+" 起"}.orEmpty(),Icons.Outlined.Tune){policy=true}}
         item {Strip("结算价格"){TextButton({editing=ProductRate(product=p.id,start=YearMonth.now().atDay(1).toString(),end=if(prices.isEmpty())"9999-12-31" else YearMonth.now().atEndOfMonth().toString(),cents=0)}){Text("＋ 添加结算价")}}}
         if(prices.isEmpty())item {Caption("请设置每"+p.unit+"的结算价和生效月份。")}
         items(prices){r->

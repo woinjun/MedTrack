@@ -37,12 +37,11 @@ import kotlinx.coroutines.launch
 import com.medtrack.data.*
 import java.time.*
 
-private val tabs = listOf("看板", "销量", "结算")
+private val tabs = listOf("看板", "业绩", "结算")
 private val tabIcons = listOf(Icons.Outlined.Dashboard, Icons.Outlined.BarChart, Icons.Outlined.AccountBalanceWallet)
-private val entryLabels = linkedMapOf("purchase" to "进货录入","sales" to "纯销录入", "payment" to "结算录入")
 
 @Composable
-fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, finance: FinanceRepository? = null, exchange:Exchange?=null, repository:String="") {
+fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: com.medtrack.data.ContactRepository? = null, sales: SalesRepository? = null, exchange:Exchange?=null, repository:String="") {
     val nav = rememberNavController()
     val context=androidx.compose.ui.platform.LocalContext.current
     val prefs=remember {context.getSharedPreferences("medtrack.selection",android.content.Context.MODE_PRIVATE)}
@@ -55,8 +54,9 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     val directory=contacts?.directory?.collectAsState(emptyList())?.value.orEmpty()
     val rules=sales?.rules?.collectAsState(emptyList())?.value.orEmpty()
     val orders=sales?.purchases?.collectAsState(emptyList())?.value.orEmpty()
-    val desk=remember(selected,products,lines,rates,entries,people,directory,rules,orders) {
-        Desk(selected,products,lines.filter {it.counted}.map {it.sale},rates,entries,people,directory,rules,orders){selected=it;prefs.edit {putString("product",selected)}}
+    val modes=sales?.modes?.collectAsState(emptyList())?.value.orEmpty()
+    val desk=remember(selected,products,lines,rates,entries,people,directory,rules,orders,modes) {
+        Desk(selected,products,lines.filter {it.counted}.map {it.sale},rates,entries,people,directory,rules,orders,modes){selected=it;prefs.edit {putString("product",selected)}}
     }
     LaunchedEffect(desk.current?.id) {
         desk.current?.let {if(it.id!=selected)desk.select(it.id)}
@@ -86,18 +86,7 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                 }
             }
         }
-        composable("ledger"){
-            val book=finance?.ledger?.collectAsState(Ledger())?.value?:Ledger()
-            Page("旧版账本",{nav.popBackStack()}){
-                item {Caption("旧版单据没有关联产品，仅供核对。付款不会自动抵扣新账。")}
-                if(book.docs.isEmpty())item {Caption("暂无旧版单据")}
-                items(book.docs.size){i->
-                    val v=book.docs[i]
-                    InfoCard(LocalDesk.current.name(v.customer)+" · "+v.category+" · "+displayMoney(v.cents),
-                        listOf(v.date,if(v.payment)"付款" else "费用",book.status(v),"已抵扣 "+displayMoney(book.used(v)),v.description,v.basis,v.note).filter {it.isNotBlank()}.joinToString(" · "))
-                }
-            }
-        }
+        composable("business"){if(sales!=null)BusinessPage(sales){nav.popBackStack()}}
         composable("manage") {
             Page("客户管理",{nav.popBackStack()}) {
                 item {Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
@@ -111,7 +100,7 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                 }}
             }
         }
-        composable("batch") { if(exchange!=null && contacts!=null) BatchContacts(exchange,contacts,{nav.popBackStack()}) }
+        composable("batch") { if(contacts!=null) BatchContacts(contacts,{nav.popBackStack()}) }
         composable("settings") { SettingsPage(state, onSave, { nav.popBackStack() }, { nav.navigate(it) }) }
         listOf("data","sheet","backup").forEach {path->
             composable(path) {
@@ -130,6 +119,12 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
 private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: (String) -> Unit) {
     var period by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
     var volumeReset by rememberSaveable {mutableIntStateOf(0)}
+    val mode=LocalDesk.current.mode
+    val entryLabels=buildMap {
+        if(mode.purchases)put("purchase","进货录入")
+        put("sales",if(mode.purchases)"纯销录入" else "销量录入")
+        put("payment","结算录入")
+    }
     val pager = rememberPagerState(pageCount = { 3 })
     val scope = rememberCoroutineScope()
     var showEntries by rememberSaveable { mutableStateOf(false) }
@@ -166,7 +161,7 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
         HorizontalPager(verticalAlignment=Alignment.Top, state = pager, modifier = Modifier.padding(padding).fillMaxSize().testTag("main_pager")) { index ->
             when(index) {
                 0 -> Dashboard(sales,onEntry){period=it;volumeReset++;scope.launch {pager.animateScrollToPage(1)}}
-                1 -> key(volumeReset){Volume(period,{period=it},onEntry)}
+                1 -> key(volumeReset,mode){Volume(period,{period=it},onEntry)}
                 else -> Settlement(onEntry)
             }
         }
@@ -212,11 +207,13 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
             }
             state.error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
         }
-        item {Caption("业务管理")}
+        item {Caption("管理与设置")}
         item { MenuGroup {
             Line("客户管理","新增、批量新增与客户档案","",Icons.Outlined.People){onNavigate("manage")}
             HorizontalDivider(Modifier.padding(horizontal=16.dp))
-            Line("产品管理","纯销、考核规则与结算价","",Icons.Outlined.Inventory2){onNavigate("products")}
+            Line("产品管理",if(LocalDesk.current.mode.purchases)"纯销、考核规则与结算价" else "产品资料与结算价","",Icons.Outlined.Inventory2){onNavigate("products")}
+            HorizontalDivider(Modifier.padding(horizontal=16.dp))
+            Line("业务管理","区分院内外与进货管理","",Icons.Outlined.Tune){onNavigate("business")}
             HorizontalDivider(Modifier.padding(horizontal=16.dp))
             Line("数据管理","导入、导出与备份","",Icons.Outlined.Storage){onNavigate("data")}
         }}

@@ -50,9 +50,8 @@ class NavigationTest {
     }
     @Test fun paymentEntryNeedsProductAndReturnsToSales() {
         val db=androidx.room.Room.inMemoryDatabaseBuilder(androidx.test.core.app.ApplicationProvider.getApplicationContext(),com.medtrack.database.MedTrackDatabase::class.java).build()
-        val finance=com.medtrack.data.FinanceRepository(db)
         val contacts=com.medtrack.data.ContactRepository(db)
-        compose.setContent { MedTrackTheme(ThemeMode.LIGHT) { MedTrackApp(MainState(loaded = true), {},contacts,sales=com.medtrack.data.SalesRepository(db),finance=finance) } }
+        compose.setContent { MedTrackTheme(ThemeMode.LIGHT) { MedTrackApp(MainState(loaded = true), {},contacts,sales=com.medtrack.data.SalesRepository(db)) } }
         compose.onNodeWithTag("tab_1").performClick()
         compose.onNodeWithTag("add").performClick()
         compose.waitForIdle()

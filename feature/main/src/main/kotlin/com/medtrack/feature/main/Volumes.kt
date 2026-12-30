@@ -68,12 +68,14 @@ internal fun Volume(period:String,change:(String)->Unit,go:(String)->Unit){
     var view by rememberSaveable(p?.id){mutableIntStateOf(0)}
     var side by rememberSaveable(p?.id) {mutableIntStateOf(0)}
     var archive by rememberSaveable(p?.id) {mutableStateOf(false)}
-    val labels=listOf("业绩","进货","纯销")
-    val scopeRows=d.activity.filter {it.start>=a.toString() && it.end<=b.toString() && (hospital==null || hospital==it.hospital)}
+    val labels=listOf("业绩","纯销","进货")
+    val split=d.mode.channels && d.modes.mode(a.toString()).channels &&
+        d.modes.none {it.start in a.toString().take(7)..b.toString().take(7) && !it.channels}
+    val scopeRows=(if(view==0)d.performance else d.activity).filter {it.start>=a.toString() && it.end<=b.toString() && (hospital==null || hospital==it.hospital)}
     val rows=scopeRows.filter {
-        (when(view){0->it.matches(d.rules.policy(p?.id.orEmpty(),it.month));1->it.order!=null;else->it.sale!=null}) &&
+        (when(view){0->true;1->it.sale!=null;else->it.order!=null}) &&
         (dept==null || it.sale?.department.orEmpty()==dept) &&
-        (side==0 || (side==1)==(it.shop==null))
+        (!split || side==0 || (side==1)==(it.shop==null))
     }
     fun select(index:Int){view=index;dept=null;mode=0;side=0;archive=false}
     fun up(){when {archive->archive=false;dept!=null->dept=null;else->{hospital=null;select(view)}}}
@@ -89,54 +91,58 @@ internal fun Volume(period:String,change:(String)->Unit,go:(String)->Unit){
                 }
                 BigNumber(d.qty(rows.sumOf {it.quantity}))
                 Text(p.full,color=hint,fontSize=14.sp)
-                val rule=if(view==0 && YearMonth.from(a)==YearMonth.from(b))d.rules.policy(p.id,month.toString()) else null
-                Sources(rule,rows)
+                val rule=if(view==0 && YearMonth.from(a)==YearMonth.from(b))d.modes.mode(month.toString()).resolve(d.rules.policy(p.id,month.toString())) else null
+                if(split)Sources(rule,rows)
                 if(view==0 && rule==null)Text("跨月业绩按各月生效规则计算",color=hint,fontSize=13.sp)
             }}
             if(period.length!=7)item {Caption("仅统计完整落在所选日期内的区间和整月记录。")}
-            if(!archive)item {Segments(labels,view){select(it)}}
-            if(view==1 && !archive)item {Line("进货记录","含未计入的留档记录","",Icons.Outlined.Inventory2){archive=true}}
-            if(archive || hospital!=null && view==1){
-                item {Segments(listOf("全部","院内","院外"),side){side=it}}
+            if(d.mode.purchases && !archive)item {Segments(labels,view){select(it)}}
+            if(view==2 && !archive)item {Line("进货记录","含未计入的留档记录","",Icons.Outlined.Inventory2){archive=true}}
+            if(archive || hospital!=null && view==2){
+                if(split)item {Segments(listOf("全部","院内","院外"),side){side=it}}
                 val orders=d.orders.filter {it.product==p.id && (hospital==null || hospital==it.hospital) &&
                     (archive || it.counted) && it.date>=a.toString() &&
                     (if(it.monthly)YearMonth.parse(it.month).atEndOfMonth().toString() else it.date)<=b.toString() &&
-                    (side==0 || (side==1)==(it.outlet==null))}
+                    (!split || side==0 || (side==1)==(it.outlet==null))}
                 if(orders.isEmpty())item {Caption("暂无进货记录")}
                 items(orders){o->Paper {
                     Strip(d.names[o.hospital].orEmpty()){Text(d.qty(o.quantity),fontWeight=FontWeight.Bold)}
-                    Caption((if(o.monthly)o.month+" 整月" else o.date+" 逐笔")+" · "+(o.outlet?.ifBlank {if(o.monthly)"院外合计" else "院外未细分"}?:"院内")+" · "+if(o.counted)"已计入" else "留档")
+                    Caption((if(o.monthly)o.month+" 整月" else o.date+" 逐笔")+(if(split)" · "+(o.outlet?.ifBlank {if(o.monthly)"院外合计" else "院外未细分"}?:"院内") else "")+" · "+if(o.counted)"已计入" else "留档")
                     if(o.note.isNotEmpty())Text(o.note)
                 }}
-            } else if(hospital!=null && view==0){
+            } else if(hospital!=null && view==0 && d.mode.purchases){
                 item {Paper {
                     Text("进货与纯销对照",style=MaterialTheme.typography.titleMedium)
-                    Row {listOf("渠道","进货","纯销").forEach {Text(it,Modifier.weight(1f))}}
-                    listOf("院内","院外").forEachIndexed {i,title->
+                    Row {listOf(if(split)"渠道" else "范围","纯销","进货").forEach {Text(it,Modifier.weight(1f))}}
+                    (if(split)listOf("院内","院外") else listOf("合计")).forEachIndexed {i,title->
                         Row(verticalAlignment=Alignment.CenterVertically){
                             Text(title,Modifier.weight(1f))
                             repeat(2){j->
-                                val sum=scopeRows.filter {(it.shop==null)==(i==0) && (it.order!=null)==(j==0)}.sumOf {it.quantity}
-                                Text(d.qty(sum),Modifier.weight(1f).clickable {select(j+1);side=i+1}.padding(vertical=12.dp),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
+                                val sum=d.activity.filter {it.hospital==hospital && it.start>=a.toString() && it.end<=b.toString() && (!split || (it.shop==null)==(i==0)) && (it.sale!=null)==(j==0)}.sumOf {it.quantity}
+                                Text(d.qty(sum),Modifier.weight(1f).clickable {select(j+1);side=if(split)i+1 else 0}.padding(vertical=12.dp),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)
                             }
                         }
                     }
-                    Caption("点击数量查看对应渠道的记录")
+                    Caption("点击数量查看对应记录")
                 }}
             } else {
+                if(hospital!=null && rows.any {it.order!=null})item {Paper {
+                    Strip("历史业绩 · 医院部分"){Text(d.qty(rows.filter {it.order!=null}.sumOf {it.quantity}))}
+                    Caption("按原规则计入医院，未分配到医生。")
+                }}
                 if(hospital!=null && dept==null){
-                    item {Segments(listOf("全部","院内","院外"),side){side=it}}
-                    item {Segments(listOf("按医生","按科室","按药店"),mode){mode=it}}
+                    if(split)item {Segments(listOf("全部","院内","院外"),side){side=it}}
+                    item {Segments(if(split)listOf("按医生","按科室","按药店") else listOf("按医生","按科室"),if(split)mode else mode.coerceAtMost(1)){mode=it}}
                 }
                 val byDept=hospital!=null && mode==1 && dept==null
-                val shops=hospital!=null && mode==2
-                val grouped=rows.groupBy {when {
+                val shops=split && hospital!=null && mode==2
+                val grouped=rows.filter {hospital==null || it.sale!=null}.groupBy {when {
                     hospital==null->it.hospital
                     byDept->it.sale?.department.orEmpty()
                     shops->it.shop?.ifBlank {"院外未细分"}?:"院内"
                     else->it.sale!!.customer
                 }}
-                item {Text(when {hospital==null->"各医院"+labels[view];byDept->"科室纯销";shops->"渠道纯销";else->"医生纯销"},style=MaterialTheme.typography.titleMedium)}
+                item {Text(when {hospital==null->"各医院"+labels[view];byDept->"科室"+labels[view];shops->"渠道"+labels[view];else->"医生"+labels[view]},style=MaterialTheme.typography.titleMedium)}
                 if(grouped.isEmpty())item {Caption("暂无记录")}
                 items(grouped.toList().sortedByDescending {it.second.sumOf {r->r.quantity}}){(id,list)->
                     val s=list.first().sale
@@ -165,7 +171,7 @@ internal fun Doctor(id:String,go:(String)->Unit,back:()->Unit){
         val sales=d.rows.filter {it.customer==id}.map {
             val price=it.lockedPrice?:d.rates.find {r->r.product==it.product && r.start<=(it.day?:it.month+"-01") && r.end>=(it.day?:it.month+"-01")}?.cents
             Event(it.through?:it.day?:YearMonth.parse(it.month).atEndOfMonth().toString(),it.created,0,"销量",it.earned(d.rates),
-                (it.day?:it.month)+(it.through?.let {end->" 至 $end"}?:"")+" · "+(it.shop?.ifBlank {"院外"}?:"院内")+" · "+d.qty(it.quantity)+(price?.let {v->" × "+displayMoney(v)}?:""),it.note)
+                (it.day?:it.month)+(it.through?.let {end->" 至 $end"}?:"")+(if(d.mode.channels && d.modes.mode(it.month).channels)" · "+(it.shop?.ifBlank {"院外"}?:"院内") else "")+" · "+d.qty(it.quantity)+(price?.let {v->" × "+displayMoney(v)}?:""),it.note)
         }
         val bills=d.bills.filter {it.customer==id || it.recipient==id}.map {
             val inward=it.recipient==id

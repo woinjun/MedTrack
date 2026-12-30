@@ -53,10 +53,16 @@ data class PerformanceRule(val product:String,val start:String,val inside:Int=1,
     ForeignKey(entity=DirectoryItem::class,parentColumns=["id"],childColumns=["hospital"])])
 data class Purchase(@PrimaryKey val id:String=newId(),val product:String,val hospital:String,
     val date:String,val monthly:Boolean,val quantity:Long,val outlet:String?=null,val note:String="",
-    val counted:Boolean=true,val created:Long=System.currentTimeMillis())
+    val counted:Boolean=true,val created:Long=System.currentTimeMillis(),
+    @ColumnInfo(defaultValue="1") val restorable:Boolean=true)
+
+@Entity
+data class BusinessMode(@PrimaryKey val start:String,val channels:Boolean=true,val purchases:Boolean=true)
 
 @Dao
 interface SalesDao {
+    @Query("SELECT * FROM BusinessMode ORDER BY start") fun modes():Flow<List<BusinessMode>>
+    @Upsert suspend fun save(mode:BusinessMode)
     @Query("SELECT * FROM PerformanceRule ORDER BY start") fun rules():Flow<List<PerformanceRule>>
     @Query("SELECT * FROM Purchase ORDER BY date DESC, created DESC") fun purchases():Flow<List<Purchase>>
     @Query("SELECT * FROM Purchase WHERE product=:product AND hospital=:hospital AND date LIKE :period")

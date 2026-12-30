@@ -27,11 +27,12 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 internal val glyphs=listOf(Icons.Outlined.Vaccines,Icons.Outlined.Medication,Icons.Outlined.Adjust,Icons.Outlined.Science,Icons.Outlined.WaterDrop)
 internal val Product.symbol get()=glyphs.getOrNull(glyph?:0)?:glyphs.first()
 internal val Product.full get()=listOf(name,spec).filter {it.isNotBlank()}.joinToString(" · ")+(if(active)"" else "（已停用）")
-internal class Desk(selected:String,val products:List<Product>,val all:List<Sale>,val rates:List<ProductRate>,val entries:List<BookEntry>,val people:List<Customer>,val directory:List<DirectoryItem>,val rules:List<PerformanceRule>,val orders:List<Purchase>,val select:(String)->Unit) {
+internal class Desk(selected:String,val products:List<Product>,val all:List<Sale>,val rates:List<ProductRate>,val entries:List<BookEntry>,val people:List<Customer>,val directory:List<DirectoryItem>,val rules:List<PerformanceRule>,val orders:List<Purchase>,val modes:List<BusinessMode>,val select:(String)->Unit) {
+    val mode=modes.mode()
     val current=products.find {it.id==selected}?:products.firstOrNull {it.active}?:products.firstOrNull()
     val rows=all.filter {it.product==current?.id}
     val activity=activityRows(current?.id.orEmpty(),rows,orders)
-    val performance=activity.performance(current?.id.orEmpty(),rules)
+    val performance=activity.performance(current?.id.orEmpty(),rules,modes)
     val bills=entries.filter {it.product==current?.id}
     val balances=positions(current?.id.orEmpty(),rows,rates,bills)
     val missing=rows.count {it.earned(rates)==null}
@@ -78,12 +79,12 @@ internal fun EmptyProducts(go:(String)->Unit){
         Button({go("product")},Modifier.fillMaxWidth()){Text("新增产品")}}
 }
 @Composable
-private fun Totals(go:(String)->Unit,bright:Boolean){
+private fun Totals(go:(String)->Unit){
     val d=LocalDesk.current
     val a=d.balances.values
     val labels=listOf("应结算","已结算","未结算")
     val values=listOf(a.sumOf {it.due},a.sumOf {it.paid},a.sumOf {it.left.coerceAtLeast(0)})
-    val muted=if(bright)hint else MaterialTheme.colorScheme.onSurfaceVariant
+    val muted=Color.White.copy(alpha=.86f)
     Column(Modifier.fillMaxWidth().clickable {go("summary/2")}){
         Text(labels[2],color=muted)
         BigNumber(displayMoney(values[2]))
@@ -116,10 +117,10 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
         item {Line(p.name,p.spec,"切换产品",p.symbol){choosing=true}}
         item {Hero {
             Strip("本月业绩  ·  "+now.monthValue+"月"){
-                Text("考核设置",Modifier.clip(paperShape).background(Color.White.copy(.15f)).clickable {go("rules/"+p.id)}.padding(12.dp,9.dp),fontSize=14.sp)
+                if(d.mode.purchases)Text("考核设置",Modifier.clip(paperShape).background(Color.White.copy(.15f)).clickable {go("rules/"+p.id)}.padding(12.dp,9.dp),fontSize=14.sp)
             }
             BigNumber(d.qty(q))
-            Sources(d.rules.policy(p.id,now.toString()),d.performance.filter {it.month==now.toString()})
+            Sources(d.mode.resolve(d.rules.policy(p.id,now.toString())),d.performance.filter {it.month==now.toString()})
             Rail(ratio?.coerceIn(0f,1f)?:0f,true)
             Row {
                 Column(Modifier.weight(1f).testTag("editGoal").clickable {failed=false;edit=target?.let {amount(it)}.orEmpty()}){
@@ -144,7 +145,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
                 if(failed)Text("目标未保存，请检查存储空间",color=MaterialTheme.colorScheme.error)
             }
         }}
-        item {Paper {Totals(go,false)}}
+        item {Hero(blue=true) {Totals(go)}}
         item {Paper {
             Strip("月度业绩"){Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.height(34.dp)){
                 IconButton({year--},enabled=year>1900){Icon(Icons.Outlined.Remove,"上一年")}
@@ -176,7 +177,7 @@ internal fun Settlement(go:(String)->Unit){
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing){
         val p=d.current
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
-        item {Hero {Text(p.full,color=hint);Totals(go,true)}}
+        item {Hero(blue=true) {Text(p.full,color=Color.White.copy(.86f));Totals(go)}}
         item {Text("各医院未结算",style=MaterialTheme.typography.titleMedium)}
         if(groups.isEmpty())item {Caption("暂无记录")}
         items(groups.toList().sortedByDescending {it.second.sumOf {k->d.left(k).coerceAtLeast(0)}}){(id,ids)->
