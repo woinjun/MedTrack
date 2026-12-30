@@ -16,6 +16,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[29,35],application=Application::class)
 class CustomersTest {
+    @Test fun repeatedBatchesUseFreshDirectory()=runBlocking {
+        val db=Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),MedTrackDatabase::class.java).build()
+        try {
+            val r=ContactRepository(db)
+            val a="姓名,医院,科室,职称,手机号\n张三,明湖医院,内科,,138-0000-0000"
+            val first=r.batch(a)
+            assertTrue(r.people.first().isEmpty())
+            r.batch(a,first)
+            assertTrue(runCatching {r.batch(a,first)}.isFailure)
+            val b="张三 明湖医院 内科\n张三\t明湖医院\t外科\n张三，南山医院，内科\n李四,江湾医院,,,13800000000\n无医院\n赵五,江湾医院,,,123"
+            val second=r.batch(b)
+            assertEquals(2,second.rows.size)
+            assertEquals(4,second.skipped.size)
+            assertEquals(2,second.sameNames)
+            r.batch(b,second)
+            assertEquals(3,r.people.first().size)
+            assertTrue(r.batch(b).rows.isEmpty())
+        } finally {db.close()}
+    }
     @Test fun customerLifecycle() = runBlocking {
         val db=Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),MedTrackDatabase::class.java).build()
         try {

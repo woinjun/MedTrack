@@ -30,7 +30,6 @@ class VisualCheckTest {
         val db=Room.inMemoryDatabaseBuilder(ui.activity,MedTrackDatabase::class.java).build()
         val contacts=ContactRepository(db)
         val sales=SalesRepository(db)
-        val finance=FinanceRepository(db)
         val m=YearMonth.now()
         try {
             runBlocking {
@@ -55,7 +54,7 @@ class VisualCheckTest {
                     if(i==0)for(j in 1..minOf(11,m.monthValue-1))sales.record(SaleInput(c.id,p.id,"_",m.minusMonths(j.toLong()).toString(),true,(450L+j*379%670)*1000))
                 }
             }
-            ui.setContent {MedTrackTheme(ThemeMode.LIGHT){MedTrackApp(MainState(loaded=true),{},contacts,sales,finance)}}
+            ui.setContent {MedTrackTheme(ThemeMode.LIGHT){MedTrackApp(MainState(loaded=true),{},contacts,sales,Exchange(db))}}
             fun shot(name:String){
                 ui.waitForIdle()
                 ui.runOnIdle {
@@ -109,6 +108,8 @@ class VisualCheckTest {
             back()
             ui.onNodeWithTag("settings").performClick()
             shot("settings")
+            tap("数据管理");shot("data");back()
+            tap("业务管理");shot("business");back()
             tap("客户管理")
             shot("manage")
             tap("客户档案")
