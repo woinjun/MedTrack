@@ -64,7 +64,10 @@ fun List<ActivityRow>.performance(product:String,rules:List<PerformanceRule>,mod
     return filter {it.matches(policies.getOrPut(it.month){modes.mode(it.month).resolve(rules.policy(product,it.month))})}
 }
 
-class ReviewPurchase(val row:Purchase,val signature:String,val overlap:List<Purchase>,val restore:List<Purchase>):Exception()
+internal fun intersects(a:String,b:String?,c:String,d:String?)=a<=(d?:c) && c<=(b?:a)
+
+class ReviewPurchase(val row:Purchase,val signature:String,val overlap:List<Purchase>,val restore:List<Purchase>,
+    val crossing:List<Purchase> = emptyList()):Exception()
 
 suspend fun SalesRepository.buy(row:Purchase,review:String?=null,useNew:Boolean=true)=db.withTransaction {
     val dao=db.sales()
@@ -82,6 +85,7 @@ suspend fun SalesRepository.buy(row:Purchase,review:String?=null,useNew:Boolean=
     val period=modes.mode(row.month)
     require(terminal.kind!=Kind.PHARMACY || current.channels && period.channels) {"该月份未启用药店终端"}
     require(current.purchases && period.purchases) {"该月份未启用进货管理"}
+    require(!db.stock().excluded(row.product,row.hospital)) {"该终端未开启进货，请先在业务管理中勾选"}
     require(row.outlet==null) {"进货只按归属终端记录"}
     val all=dao.orders(row.product,row.hospital,row.month+"%")
     if(all.any {it.id==row.id})return@withTransaction
@@ -92,11 +96,19 @@ suspend fun SalesRepository.buy(row:Purchase,review:String?=null,useNew:Boolean=
         old.restorable && !old.counted && !old.monthly && overlap.any {total->
             total.unified || total.outlet==old.outlet || total.outlet=="" && old.outlet!=null
         }}
-    val duplicate=!row.monthly && (active+restore).any {!it.monthly && it.date==row.date && it.through==row.through &&
-        it.quantity==row.quantity}
-    val signature=row.id+"|"+row.date+"|"+row.through+"|"+row.quantity+"|"+row.monthly+"|"+all.sortedBy {it.id}.joinToString {it.id+it.counted}
-    if((overlap.isNotEmpty() || duplicate) && review!=signature)throw ReviewPurchase(row,signature,overlap,restore)
+    val crossing=if(row.monthly)emptyList() else (active+restore).filter {
+        !it.monthly && intersects(it.date,it.through,row.date,row.through)
+    }
+    if(overlap.isNotEmpty() || crossing.isNotEmpty()){
+        val signature=listOf(row.id,row.product,row.hospital,row.date,row.through,row.quantity,row.monthly,
+            all.sortedBy {it.id}.map {listOf(it.id,it.date,it.through,it.monthly,it.quantity,it.counted,it.restorable)}).toString()
+        if(review!=signature)throw ReviewPurchase(row,signature,overlap,restore,crossing)
+    }
     if(useNew){
+        for(o in restore+row){
+            val end=if(o.monthly)YearMonth.parse(o.month).atEndOfMonth().toString() else o.through?:o.date
+            db.stock().invalidateZero(o.product,o.hospital,o.date,end)
+        }
         overlap.forEach {dao.save(it.copy(counted=false))}
         restore.forEach {dao.save(it.copy(counted=true))}
     }

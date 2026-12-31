@@ -76,7 +76,7 @@ class VisualCheckTest {
                     val image=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
                     val canvas=Canvas(image)
                     view.draw(canvas)
-                    if(name=="sales-calendar"){
+                    if(name=="sales-calendar" || name=="purchase-terminals"){
                         val dialog=requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog().window).decorView
                         check(dialog.width>0 && dialog.height>0)
                         canvas.drawColor(0x50000000)
@@ -169,7 +169,7 @@ class VisualCheckTest {
             tap("导入与导出");shot("export");tap("导入");shot("import");back()
             tap("修改记录");shot("changes");back()
             tap("WebDAV 云备份");shot("webdav");back();back()
-            tap("业务管理");shot("business");back()
+            tap("业务管理");shot("business");tap("进货终端");tap("南山医院");shot("purchase-terminals");ui.onNodeWithContentDescription("关闭").performClick();ui.waitForIdle();back()
             tap("终端管理");shot("terminals");tap("药店");shot("pharmacies");back()
             tap("客户管理")
             shot("manage")

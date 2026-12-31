@@ -14,7 +14,7 @@ private const val LIMIT=32*1024*1024
 private val magic="MEDTRACK-5-01".toByteArray()
 private val tables=listOf("app_settings","dashboard_widgets","DirectoryItem","Customer","Affiliation",
     "FieldDefinition","FieldValue","Product","SalesOption","SalesConfig","Sale","SourceChoice",
-    "Voucher","Allocation","FinanceOption","Appearance","MonthlyGoal","ProductRate","BookEntry","Purchase","PerformanceRule","BusinessMode","ProductMode","Revision","StockProduct","StockLink","StockCount")
+    "Voucher","Allocation","FinanceOption","Appearance","MonthlyGoal","ProductRate","BookEntry","Purchase","PerformanceRule","BusinessMode","ProductMode","Revision","StockProduct","StockLink","StockCount","PurchaseExclusion")
 internal fun randomBytes(n:Int)=ByteArray(n).also {SecureRandom().nextBytes(it)}
 internal fun derive(password:String,salt:ByteArray):ByteArray {
     val spec=PBEKeySpec(password.toCharArray(),salt,600000,256)
@@ -76,7 +76,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         val buf=Bounded()
         try {
             val out=DataOutputStream(buf)
-            out.writeInt(15);out.writeLong(System.currentTimeMillis())
+            out.writeInt(16);out.writeLong(System.currentTimeMillis())
             val secrets=db.contacts().fields().filter {it.type==FieldType.SECRET}.map {it.id}.toSet()
             for(table in tables) {
                 val names=fields(table)
@@ -121,7 +121,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
     }
     suspend fun create(password:String)=db.withTransaction {snapshot(password)}
     private fun loadRows(src:DataInputStream,table:String,write:Boolean,version:Int) :Int {
-        val names=fields(table).filterNot {version<14 && table=="DirectoryItem" && it=="additionalHospitals" || version<13 && table=="Purchase" && it=="through" || version<12 && table=="PerformanceRule" && it=="paired" || version<11 && table=="Sale" && it=="pharmacyId" || version<10 && table=="Purchase" && it=="unified" || version<9 && table=="Purchase" && it=="restorable" || version<8 && table=="Sale" && it=="outlet" || version<7 && (table=="Product" && it=="glyph" || table=="Sale" && it in listOf("through","lockedPrice"))}
+        val names=fields(table).filterNot {version<16 && table=="StockCount" && it in setOf("zeroSince","manual") || version<14 && table=="DirectoryItem" && it=="additionalHospitals" || version<13 && table=="Purchase" && it=="through" || version<12 && table=="PerformanceRule" && it=="paired" || version<11 && table=="Sale" && it=="pharmacyId" || version<10 && table=="Purchase" && it=="unified" || version<9 && table=="Purchase" && it=="restorable" || version<8 && table=="Sale" && it=="outlet" || version<7 && (table=="Product" && it=="glyph" || table=="Sale" && it in listOf("through","lockedPrice"))}
         require(src.text()==table && src.text()==names.joinToString()) {"备份数据结构不匹配"}
         val count=src.readInt()
         require(count in 0..1000000)
@@ -146,10 +146,10 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
     private suspend fun unpack(bytes:ByteArray,files:MutableList<File>?):String {
         val src=DataInputStream(bytes.inputStream())
         val version=src.readInt()
-        require(version in 5..15) {"不支持的备份版本"}
+        require(version in 5..16) {"不支持的备份版本"}
         val time=Instant.ofEpochMilli(src.readLong()).atZone(ZoneId.systemDefault()).toLocalDateTime().withNano(0)
         if(files!=null) tables.reversed().forEach {sql.execSQL("DELETE FROM `$it`")}
-        val counts=tables.dropLast((if(version<15)3 else 0)+(if(version<14)2 else 0)+when(version){5->6;6->4;7->3;8->1;else->0}).associateWith {loadRows(src,it,files!=null,version)}
+        val counts=tables.dropLast((if(version<16)1 else 0)+(if(version<15)3 else 0)+(if(version<14)2 else 0)+when(version){5->6;6->4;7->3;8->1;else->0}).associateWith {loadRows(src,it,files!=null,version)}
         val n=src.readInt()
         require(n in 0..counts.getValue("Voucher"))
         val vouchers=if(files!=null) db.finance().documents().filter {it.receipt!=""}.associateBy {it.id}.toMutableMap() else null
@@ -182,11 +182,13 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         return "$time\n库存盘点 ${counts["StockCount"]?:0} 条 · 进货 ${counts["Purchase"]?:0} 笔 · 考核规则 ${counts["PerformanceRule"]?:0} 条\n结算及转账 ${counts["BookEntry"]?:0} 笔\n客户 ${counts["Customer"]} · 产品 ${counts["Product"]} · 销量行 ${counts["Sale"]}\n单据 ${counts["Voucher"]} · 抵扣 ${counts["Allocation"]} · 凭证 $n"
     }
     private suspend fun verify() {
-        for(table in listOf("StockProduct","StockLink","StockCount")){
+        for(table in listOf("StockProduct","StockLink","StockCount","PurchaseExclusion")){
             sql.query("SELECT 1 FROM $table s LEFT JOIN Product p ON s.product=p.id WHERE p.id IS NULL LIMIT 1").use {require(!it.moveToFirst()){"库存产品不存在"}}
             if(table!="StockProduct")sql.query("SELECT 1 FROM $table s LEFT JOIN DirectoryItem d ON s.terminal=d.id WHERE d.id IS NULL OR d.kind NOT IN ('HOSPITAL','PHARMACY') LIMIT 1").use {require(!it.moveToFirst()){"库存终端无效"}}
         }
-        sql.query("SELECT day,quantity FROM StockCount").use {while(it.moveToNext()){
+        sql.query("SELECT day,quantity,zeroSince,manual FROM StockCount").use {while(it.moveToNext()){
+            require(it.isNull(2) || java.time.LocalDate.parse(it.getString(2))<java.time.LocalDate.parse(it.getString(0))){"无进货确认日期无效"}
+            require(it.isNull(3) || it.getLong(3) in 0L..1L){"盘点模式无效"}
             require(java.time.LocalDate.parse(it.getString(0)).toString()==it.getString(0) && it.getLong(1) in 0..999999999999L){"盘点数据无效"}
         }}
         sql.query("SELECT 1 FROM DirectoryItem d LEFT JOIN DirectoryItem h ON h.id=d.parent WHERE d.kind='PHARMACY' AND d.parent!='' AND (h.id IS NULL OR h.kind!='HOSPITAL') LIMIT 1").use {require(!it.moveToFirst()) {"药店关联医院不存在"}}

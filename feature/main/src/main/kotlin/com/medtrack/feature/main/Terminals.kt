@@ -112,7 +112,7 @@ internal fun TerminalPicker(pharmacyOnly:Boolean,allowPharmacy:Boolean,selected:
     val d=LocalDesk.current
     var query by remember {mutableStateOf("")}
     var filter by remember {mutableIntStateOf(if(pharmacyOnly)2 else 0)}
-    val list=d.directory.filter {it.visibleTerminal && it.active && (!pharmacyOnly || hospital!=null && hospital in it.hospitalIds) && (allowPharmacy || it.kind==Kind.HOSPITAL) && it.kind in kinds && (filter==0 || it.kind==kinds[filter-1]) && it.name.contains(query.trim(),true)}
+    val list=d.directory.filter {it.visibleTerminal && it.active && (pharmacyOnly || it.id !in d.excluded) && (!pharmacyOnly || hospital!=null && hospital in it.hospitalIds) && (allowPharmacy || it.kind==Kind.HOSPITAL) && it.kind in kinds && (filter==0 || it.kind==kinds[filter-1]) && it.name.contains(query.trim(),true)}
     Sheet(if(pharmacyOnly)"选择药店" else "选择终端",close){
         if(pharmacyOnly)Caption(d.names[hospital]?:"请先选择客户")
         if(!pharmacyOnly && allowPharmacy)Segments(listOf("全部","医院","药店"),filter){filter=it}
@@ -122,7 +122,7 @@ internal fun TerminalPicker(pharmacyOnly:Boolean,allowPharmacy:Boolean,selected:
             TextButton({manage(if(filter==2)Kind.PHARMACY else Kind.HOSPITAL)}){Text(if(pharmacyOnly)"管理药店" else "管理终端")}
         }
         LazyColumn(Modifier.heightIn(max=360.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            if(list.isEmpty())item {Caption("暂无匹配结果，可在终端管理中新增。")}
+            if(list.isEmpty())item {Caption(if(!pharmacyOnly && d.excluded.isNotEmpty())"没有匹配的进货终端，可在业务管理中勾选。" else "暂无匹配结果，可在终端管理中新增。")}
             items(list,key={it.id}){row->
                 Line(row.name,if(pharmacyOnly)"" else row.kind.terminalLabel,if(row.id==selected)"已选" else "",row.kind.terminalIcon){pick(row.id)}
             }

@@ -63,6 +63,7 @@ internal class Desk(selected:String,val products:List<Product>,val all:List<Sale
     val modes=settings(current?.id.orEmpty())
     val mode=modes.mode()
     val tracking=current?.active==true && current.id in stock.products
+    val excluded=stock.excluded[current?.id].orEmpty()
     val linked=stock.terminals(current?.id.orEmpty())
     fun terminals(channels:Boolean)=directory.filter {it.active && (it.kind==Kind.HOSPITAL || channels && it.kind==Kind.PHARMACY && !isPharmacyHeader(it.name))}
     val tracked=if(tracking)terminals(mode.channels).filter {it.id in linked}.sortedBy {it.kind!=Kind.HOSPITAL} else emptyList()
@@ -70,11 +71,13 @@ internal class Desk(selected:String,val products:List<Product>,val all:List<Sale
     val latest=tracked.mapNotNull {counts[it.id]?.firstOrNull()}
     val rows=all.filter {it.product==current?.id}
     val pharmacies=directory.filter {it.kind==Kind.PHARMACY}.map {it.id}.toSet()
-    val activity=activityRows(current?.id.orEmpty(),rows,orders,pharmacies)
+    val productOrders=orders.filter {it.product==current?.id}
+    val activity=activityRows(current?.id.orEmpty(),rows,productOrders,pharmacies)
+    val stockActivity=if(tracking)activity.groupBy {it.stockTerminal()} else emptyMap()
     val performance=activity.performance(current?.id.orEmpty(),rules,modes)
     val bills=entries.filter {it.product==current?.id}
     val balances=positions(current?.id.orEmpty(),rows,rates,bills)
-    val missing=rows.count {it.earned(rates)==null}
+    val missing=rows.count {it.lockedPrice==null && it.earned(rates)==null}
     val doctors=people.associateBy {it.id}
     val names=directory.associate {it.id to it.name}
     fun name(id:String)=doctors[id]?.name?:"已归档"

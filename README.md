@@ -1,102 +1,103 @@
 <div align="center">
 
+<img src="docs/medtrack.svg" width="76" height="76" alt="Medtrack">
+
 # Medtrack
 
-**面向个人医药业务的 Android 账本**
+**一款离线可用的 Android 医药业务账本**
 
-按产品跟踪目标、医院与药店的纯销、进货和实盘库存，逐笔核对结算与余额。
+按产品跟踪医院与药店的纯销、进货和库存，按医生核对结算与转账。
 
-[![版本](https://img.shields.io/badge/Medtrack-2.2.0-2369d8)](https://github.com/woinjun/MedTrack/releases/latest)
-![平台](https://img.shields.io/badge/Android-10%2B-218455)
-![构建](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-6951bc)
+[![正式版](https://img.shields.io/github/v/release/woinjun/MedTrack?label=Medtrack&color=2463EB)](https://github.com/woinjun/MedTrack/releases/latest)
+![Android 10 及以上](https://img.shields.io/badge/Android-10%2B-15836C)
+[![Android checks](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml)
 
-**[下载正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v2.2.0/MedTrack-2.2.0.apk)**　·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　·　[反馈问题](https://github.com/woinjun/MedTrack/issues)
+**[下载 2.2.1 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v2.2.1/MedTrack-2.2.1.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)
 
 </div>
 
-## 应用预览
+> **升级前请先备份。** 在「设置 → 数据管理」导出加密备份，另存密码。保留原应用，下载正式 APK 覆盖安装，也可在「版本与关于」检查更新。
 
-| 终端库存 | 库存盘点 | 盘点历史 |
+| 看板 · 本月目标 | 纯销 · 医院明细 | 结算 · 未结余额 |
 | :---: | :---: | :---: |
-| ![终端库存](docs/screenshots/inventory.png) | ![库存盘点](docs/screenshots/stocktake.png) | ![盘点历史](docs/screenshots/stock-detail.png) |
+| ![产品看板](docs/screenshots/home.png) | ![按医院查看纯销](docs/screenshots/sales.png) | ![核对医院未结余额](docs/screenshots/balance.png) |
 
-| 看板 · 目标与趋势 | 纯销 · 医院与药店 | 进货 · 终端汇总 |
-|:---:|:---:|:---:|
-| ![看板](docs/screenshots/home.png) | ![纯销](docs/screenshots/sales.png) | ![进货](docs/screenshots/orders.png) |
+## 2.2.1 有什么变化
 
-| 结算 · 未结余额 | 个人账本 · 逐笔核对 | 备份 · WebDAV |
-|:---:|:---:|:---:|
-| ![按医院查看未结算金额](docs/screenshots/balance.png) | ![个人账本](docs/screenshots/personal.png) | ![WebDAV 设置](docs/screenshots/webdav.png) |
+- **分别选择进货和盘点终端。** 同一家医院可以只记纯销，也可以只做盘点。升级后保留原有进货权限，取消勾选不影响历史账目。
+- **保存前核对交叉日期。** 同一来源的分段纯销或进货日期交叉时，可查看已有记录。确认是额外发生的业务后再追加。
+- **更可靠的盘点核对。** 可以明确勾选「本期无进货」。缺少销售日期或某月进货信息时暂不计算差额。历史业绩试算也按所选月份的业务规则计算。
 
-| 版本与关于 | 数据管理 | 修改记录 |
-|:---:|:---:|:---:|
-| ![版本与更新](docs/screenshots/about.png) | ![本机数据与备份](docs/screenshots/data.png) | ![修改前后对照](docs/screenshots/changes.png) |
+| 业务管理 · 分别勾选 | 终端库存 · 最近实盘 | 盘点历史 · 账实差异 |
+| :---: | :---: | :---: |
+| ![独立设置进货和盘点](docs/screenshots/business.png) | ![按终端查看实盘](docs/screenshots/inventory.png) | ![核对盘点历史](docs/screenshots/stock-detail.png) |
 
-[查看录入、常用客户、日期选择及深色模式截图](docs/screens.md)
+以上截图来自 Android 界面测试，使用虚构的示例账本。
 
-截图由 Android 界面测试在示例账本中生成。机构、人物和金额均为虚构数据。
+## 从第一次录入到月底核对
 
-## 从第一笔记录开始
+1. **建立档案。** 在「终端管理」添加医院、药店及关联关系。客户可以手动填写，也可以粘贴名单，核对识别结果后保存。在「产品管理」设置规格、单位和分期结算价。
+2. **选择产品。** 在看板切换产品后，纯销、进货、结算与录入表单一起切换。在「设置 → 业务管理」决定是否使用药店销售、进货和库存。
+3. **录入业务。** 点右下角加号。纯销选医生，默认归入所属医院，选择关联药店后归入药店。进货直接选终端。跨月录入需要按月分配数量。
+4. **月底盘点。** 选盘点日期，在同一张表里填一家或多家。空白表示跳过，0 表示实盘为零。看板汇总的是各家最近一次实盘，日期可能不同。
+5. **核对账款。** 从结算页按医院查看医生余额。在个人账本查看纯销、付款和转账，在「数据管理 → 修改记录」核对更正前后的单据。
 
-1. **建立档案**　在设置中添加医院和药店。药店可以关联多家医院。客户支持手动填写、乱序名单识别、逐行校对和自定义字段。
-2. **设置产品**　填写名称、规格、单位和分期结算价。按产品决定是否启用药店销售和进货管理，再选择考核来源。
-3. **录入业务**　在看板选择产品、填写本月目标。点右下角的加号，选择纯销、进货或结算。选客户时会按当前产品的业务记录推荐最多三位常用客户。切换产品后，底栏各页和录入表单会一起切换。
-4. **核对数据**　点看板业绩数字进入详情。点来源卡片查看该项总量及各终端数量。进入纯销页的「各医院纯销」，选择一家医院，即可按客户或科室查看。
-5. **备份账本**　首次录入后建议创建一份加密备份并另存密码。日常记账无需注册账号，也无需持续联网。
+## 业绩、结算和库存怎么算
 
-## 业绩与结算怎么算
+### 业绩
 
-同一种产品，医院和药店可以各选一种考核来源。每类终端只计一次。假设本月医院纯销 120 盒、进货 150 盒，药店纯销 40 盒、进货 60 盒。
+每个产品分别为医院、药店各选一种考核来源。以下例子中，医院纯销 120 盒、进货 150 盒，药店纯销 40 盒、进货 60 盒。
 
-| 医院考核来源 | 药店考核来源 | 本月业绩 |
+| 医院来源 | 药店来源 | 月度业绩 |
 | --- | --- | ---: |
-| 纯销 | 纯销 | 160 盒 |
-| 纯销 | 进货 | 180 盒 |
-| 进货 | 纯销 | 190 盒 |
-| 进货 | 进货 | 210 盒 |
+| 纯销 | 纯销 | 120 + 40 = **160 盒** |
+| 纯销 | 进货 | 120 + 60 = **180 盒** |
+| 进货 | 纯销 | 150 + 40 = **190 盒** |
+| 进货 | 进货 | 150 + 60 = **210 盒** |
 
-- **纯销** 默认归入客户所属医院，选择关联药店后记入药店纯销。整月与分段记录重叠时，可按界面提示补录或核对整月数据。区间查询只包含完整落在所选期间内的记录。
-- **库存**　在「设置 → 业务管理」按产品开启库存管理并勾选盘点终端。从右下角加号进入库存盘点，同一张表可记一家或多家。看板和进货页可查看最近实盘。关闭后保留历史。详见[盘点与核对方法](docs/guide.md)。
-- **进货** 按医院或药店记录，不分摊给医生，也不计入结算。每个产品的业务开关按月生效，已结束月份保留当时的规则。
-- **结算** 按实际纯销量乘以对应期间的单价计算。例如 100 盒按每盒 80 元计，应结算 8,000 元。已有销量保留成交时的结算价，未结余额跨月延续。
-- **个人账本** 余额等于应结算减已结算，加转入、减转出。允许提前结算，负余额显示为「超兑」。医院和看板只汇总正余额。转账限同一产品，修改和删除可在数据管理中查看操作记录。
+勾选进货终端决定哪些终端可以录入进货。取消勾选不会将该终端的考核来源自动改为纯销。查询自定义日期时，仅统计完整落在区间内的记录。
 
-## 安装与升级
+### 结算
 
-支持 **Android 10 及以上**。从 [GitHub Releases](https://github.com/woinjun/MedTrack/releases/latest) 下载 APK，按系统提示安装。正式版包名为 `com.medtrack.app`。
+医生应结算金额按**实际纯销量 × 对应期间的结算单价**计算。100 盒按每盒 80 元计，应结算 8,000 元。进货不产生医生结算。遇到跨价期的销量，请分段录入。
 
-> 升级前先在「设置 → 数据管理」导出加密备份并妥善保存密码。保留旧应用，使用相同签名的正式包直接覆盖安装。调试版与正式版使用不同包名，迁移时请使用备份恢复。
+个人余额等于应结算减去已结算，再加转入、减转出。允许提前结算，负数显示为「超兑」。看板汇总各医生正余额，超兑不抵减其他医生的应付款。余额跨月保留，转账限同一产品。
 
-「设置 → 版本与关于」支持检查更新、下载和打开仓库。应用会检查下载文件的摘要、包名、版本和签名，再由 Android 系统请求安装确认。亦可使用发布页提供的 `SHA256SUMS` 手动核对。
+### 库存
 
-## 备份与隐私
+以盘点日营业结束为界。上次实盘 100 盒，期间进货 20 盒、纯销 30 盒，预计库存为 90 盒。若本次实盘 89 盒，差异为 **−1 盒**。补录会重算差异，实盘数量保持不变。详见[盘点方法与估算条件](docs/guide.md#终端库存)。
 
-| 方式 | 适用场景 | 使用说明 |
+## 备份、换机与隐私
+
+日常记账无需注册账号。普通业务表保存在手机上，未做整库加密，请设置设备锁屏。敏感自定义字段和保存的 WebDAV 凭据由设备密钥保护。
+
+| 方式 | 用途 | 注意事项 |
 | --- | --- | --- |
-| 本地加密备份 | 换机、手动留存 | 导出 `.mtb` 文件，可开启每日自动备份，保留最近 7 份自动备份 |
-| WebDAV 云备份 | 自选远端存储 | 手动上传或每天、每周自动上传，校验通过后保留当前配置下最近 10 份自动备份 |
-| 本机恢复点 | 升级或恢复前留存 | 依赖原安装环境，卸载前请另存外部备份 |
-| 表格交换 | 分析和对账 | 表格为明文，只导出所需字段。整库恢复请使用加密备份 |
+| 本地加密备份 | 手动导出或每日备份 | 保留最近 7 份自动备份，换机时请携带 .mtb 文件和密码 |
+| WebDAV 云备份 | 上传到自己的 HTTPS 服务 | 支持手动、每日或每周备份，保留当前配置下最近 10 份自动备份 |
+| 本机恢复点 | 升级或恢复前留存 | 依赖原安装环境，卸载前另存外部备份 |
+| 表格交换 | 分析和对账 | 导出内容为明文，无法恢复完整账本 |
 
-在「数据管理 → WebDAV 云备份」填写 HTTPS 服务地址、用户名、授权码和目录，测试连接，另设备份密码后保存。选择「立即备份」完成首次上传。换机后填写相同的服务信息和目录，在「查看云端备份」中选择文件，输入创建时的密码预览。**确认恢复会替换整个账本**，应用会先在本机建立恢复点。
+**恢复会替换当前账本。** WebDAV 用于备份，不会自动合并多台手机上的修改。备份加密前的数据上限为 32 MB。请妥善保管密码，操作前阅读[换机说明](docs/guide.md#webdav-备份与换机)。
 
-自动任务由 Android 调度，可能因省电策略或网络条件延后。WebDAV 用于保存备份，不能实时合并多台设备上的修改。手动上传的备份需自行管理。
+## 更新与反馈
 
-业务数据默认保存在本机。普通业务表没有整库加密，请设置设备锁屏。敏感自定义字段、保存的 WebDAV 凭据和备份密码使用设备密钥保护。备份加密前的数据上限为 32 MB。忘记备份密码可能导致无法恢复。
+正式版包名为 `com.medtrack.app`。应用内更新会核对安装包摘要、包名、版本与签名，最后由 Android 提示确认安装。所有正式版及 SHA256SUMS 见 [Releases](https://github.com/woinjun/MedTrack/releases)。
 
-## 问题反馈
+遇到问题请[提交反馈](https://github.com/woinjun/MedTrack/issues)，附应用版本、Android 版本、复现步骤和预期结果。在「版本与关于」连续点三次版本号可导出日志。**请先移除个人信息，不要公开客户资料、账本、备份或授权码。**
 
-请在 [Issues](https://github.com/woinjun/MedTrack/issues) 中说明应用版本、Android 版本、操作步骤和预期结果。连续点击版本号三次可导出诊断日志。提交前请检查并移除个人信息，切勿公开真实客户资料、备份文件、授权码或签名密钥。
+<details>
+<summary>开发环境与本地构建</summary>
 
-## 开发与构建
-
-使用 Kotlin、Jetpack Compose、Room 和 Hilt。构建环境需要 JDK 17、Android SDK 35、Build Tools 35.0.0。设置 `ANDROID_HOME` 或在本机 `local.properties` 指定 `sdk.dir`。
+使用 Kotlin、Jetpack Compose、Room 和 Hilt。准备 JDK 17、Android SDK 35 和 Build Tools 35.0.0，设置 `ANDROID_HOME` 或在本机 `local.properties` 指定 `sdk.dir`。
 
 ```sh
 ./gradlew :app:assembleDebug
 ./gradlew testDebugUnitTest :core:model:test lintDebug
 ```
 
-Windows 使用 `gradlew.bat`。调试包位于 `app/build/outputs/apk/debug/app-debug.apk`。正式签名由维护者在本地完成。
+Windows 使用 `gradlew.bat`。调试版位于 `app/build/outputs/apk/debug/app-debug.apk`，与正式版包名不同。正式签名密钥不随源码提供。
 
-[详细使用说明](docs/guide.md) · [更新记录](CHANGELOG.md) · [构建与发布](docs/release.md) · [验证记录](docs/validation.md)
+[构建与发布](docs/release.md) · [验证记录](docs/validation.md) · [更新记录](CHANGELOG.md)
+
+</details>

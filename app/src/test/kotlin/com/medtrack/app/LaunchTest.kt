@@ -16,6 +16,15 @@ class LaunchTest {
     @org.junit.Before fun waitForMainPage(){
         compose.waitUntil(10000){compose.onNodeWithTag("settings").isDisplayed()}
     }
+    // Close observers before Robolectric resets the native SQLite connections between cases.
+    @org.junit.After fun closeTestLedger(){
+        val db=compose.runOnIdle {
+            androidx.lifecycle.ViewModelProvider(compose.activity)[com.medtrack.feature.main.MainViewModel::class.java].exchange.db
+        }
+        compose.activityRule.scenario.close()
+        db.close()
+    }
+
     private fun click(text:String) {
         compose.waitUntil(10000){compose.onNodeWithText(text).isDisplayed()}
         compose.onNodeWithText(text).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
@@ -335,6 +344,19 @@ class LaunchTest {
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存客户"))
         click("保存客户")
         compose.waitUntil(10000){compose.onNodeWithText("张三").isDisplayed()}
+    }
+
+    @Test fun purchaseTerminalSelection(){
+        createProduct();addCustomer()
+        settings();click("业务管理");click("进货终端");click("星河医院");click("确定 · 0 家")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存设置"))
+        click("保存设置")
+        compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
+        back()
+        compose.onNodeWithTag("add").performClick()
+        click("进货录入");click("归属终端")
+        compose.onNodeWithText("星河医院").assertDoesNotExist()
+        compose.onNodeWithText("没有匹配的进货终端",substring=true).assertIsDisplayed()
     }
 
     @Test fun stockWithoutPurchase(){

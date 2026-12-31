@@ -232,6 +232,87 @@ class TransferTest {
         }finally {db.close()}
     }
 
+    @Test fun terminalPermissionAndZeroReceipt()=runBlocking {
+        val db=open()
+        try {
+            val repo=SalesRepository(db)
+            val hospital=DirectoryItem(kind=Kind.HOSPITAL,name="医院")
+            val h=hospital.id
+            ContactRepository(db).saveItem(hospital)
+            val a=Product(name="A")
+            val b=Product(name="B")
+            repo.product(a);repo.product(b)
+            val order=Purchase(product=a.id,hospital=h,date="2025-02-02",monthly=false,quantity=1000)
+            repo.buy(order)
+            repo.businessSettings(a.id,true,true,true,setOf(h),setOf(h))
+            assertTrue(runCatching {repo.buy(order.copy(id=newId(),date="2025-02-04"))}.isFailure)
+            assertEquals(1,repo.purchases.first().size)
+            repo.buy(order.copy(id=newId(),product=b.id))
+            repo.takeStock(a.id,"2025-02-28",mapOf(h to 11000L))
+            assertEquals(true,repo.inventory.first().counts.single().manual)
+            repo.businessSettings(a.id,true,true,true,setOf(h),emptySet())
+            val zero=mapOf(h to "2025-02-28")
+            repo.takeStock(a.id,"2025-03-31",mapOf(h to 0L),zeroSince=zero)
+            assertEquals(zero[h],repo.inventory.first().counts.first().zeroSince)
+            repo.buy(order.copy(id=newId(),date="2025-03-05"))
+            assertNull(repo.inventory.first().counts.first().zeroSince)
+            assertTrue(runCatching {repo.takeStock(a.id,"2025-03-31",mapOf(h to 1000L),mapOf(h to 0L),zero)}.isFailure)
+            assertEquals(0L,repo.inventory.first().counts.first().quantity)
+        }finally {db.close()}
+    }
+
+    @Test fun intervalReviewsAndRollback()=runBlocking {
+        val db=open()
+        try {
+            val repo=SalesRepository(db)
+            val p=Product(name="A")
+            repo.product(p)
+            val c=Customer(name="甲")
+            ContactRepository(db).saveNamed(c,"中心医院","内科","主任",emptyMap(),false)
+            val h=requireNotNull(db.contacts().customer(c.id)?.hospital)
+            val first=SaleInput(c.id,p.id,"_","2025-02-01",false,70000,through="2025-02-07")
+            val next=first.copy(batch=newId(),date="2025-02-05",through="2025-02-10",quantity=60000)
+            repo.recordRange(listOf(first),emptySet())
+            val batch=listOf(first.copy(batch=newId(),date="2025-01-31",through=null),next)
+            val review=runCatching {repo.recordRange(batch,emptySet())}.exceptionOrNull() as ReviewSale
+            assertEquals(1,review.crossing.size)
+            assertEquals(1,repo.lines.first().size)
+            repo.recordRange(batch,setOf(review.signature))
+            assertEquals(130000L,repo.lines.first().filter {it.counted && it.sale.month=="2025-02"}.sumOf {it.sale.quantity})
+            val order=Purchase(product=p.id,hospital=h,date=first.date,through=first.through,quantity=70000,monthly=false)
+            repo.buy(order)
+            val second=order.copy(id=newId(),date="2025-02-07",through="2025-02-10",quantity=50000)
+            val prompt=runCatching {repo.buy(second)}.exceptionOrNull() as ReviewPurchase
+            assertEquals(order.id,prompt.crossing.single().id)
+            assertEquals(1,repo.purchases.first().size)
+            repo.buy(second,prompt.signature)
+            repo.buy(second,prompt.signature)
+            repo.buy(order.copy(id=newId(),date="2025-02-11",through=null))
+            assertEquals(190000L,repo.purchases.first().filter {it.counted}.sumOf {it.quantity})
+        }finally {db.close()}
+    }
+
+    @Test fun largeStocktakeIsAtomic()=runBlocking {
+        val db=open()
+        try {
+            val repo=SalesRepository(db)
+            val p=Product(name="A")
+            repo.product(p)
+            val ids=(1..501).map {n->
+                val h=DirectoryItem(kind=Kind.HOSPITAL,name="医院"+n)
+                db.contacts().save(h)
+                h.id
+            }
+            repo.businessSettings(p.id,true,true,true,ids.toSet())
+            val values=ids.associateWith {1000L}
+            val day="2025-01-31"
+            assertTrue(runCatching {repo.takeStock(p.id,day,values+(ids.last() to -1L))}.isFailure)
+            assertTrue(repo.inventory.first().counts.isEmpty())
+            repo.takeStock(p.id,day,values)
+            assertEquals(501,repo.inventory.first().counts.size)
+        }finally {db.close()}
+    }
+
     @Test fun inventoryComparison(){
         val a=StockCount("p","h","2025-01-31",100000)
         val b=a.copy(day="2025-02-28",quantity=89000)
@@ -243,7 +324,16 @@ class TransferTest {
         assertNull(listOf(order,sale.copy(start=a.day)).reconcile(a,b))
         assertEquals(StockCheck(20000,30000,90000,-1000),listOf(order,store,sale).reconcile(a,b))
         assertNull(listOf(sale).supplyDays(b))
-        val quarterly=listOf(sale,sale.copy(month="2025-01"),sale.copy(month="2024-12"))
+        val quarterly=listOf(sale,sale.copy(month="2025-01",start="2025-01-01",end="2025-01-31"),
+            sale.copy(month="2024-12",start="2024-12-01",end="2024-12-31"))
+        assertNull(quarterly.map {it.copy(end=it.start)}.supplyDays(b))
+        assertNull(listOf(order,sale).reconcile(a,b.copy(day="2025-03-31")))
+        assertNull(listOf(order,sale.copy(start="2025-02-02")).reconcile(a,b))
+        assertNull(listOf(order,sale).reconcile(a,b.copy(manual=true)))
+        assertNull(listOf(sale).reconcile(a,b))
+        assertEquals(StockCheck(0,30000,70000,19000),listOf(sale).reconcile(a,b.copy(zeroSince=a.day)))
+        assertNull(listOf(sale).reconcile(a,b.copy(zeroSince="2025-01-30")))
+        assertEquals(90000L,listOf(order,sale).reconcile(a,b.copy(zeroSince=a.day))?.expected)
         assertEquals(89L,quarterly.supplyDays(b))
         assertNull(quarterly.supplyDays(b.copy(product="other")))
     }
@@ -278,6 +368,8 @@ class TransferTest {
             DashboardRepository(a).save(Board(look=Appearance(font=115),tiles=listOf(defaultTile("SALES"))))
             sales.businessSettings(product.id,true,true,true,setOf(h.id))
             sales.takeStock(product.id,"2025-01-31",mapOf(h.id to 125000L))
+            sales.takeStock(product.id,"2025-02-28",mapOf(h.id to 120000L),zeroSince=mapOf(h.id to "2025-01-31"))
+            sales.businessSettings(product.id,true,true,true,setOf(h.id),setOf(h.id))
             val bytes=Portable(a,dir).create("test-pass")
             val target=Portable(b,dir)
             b.settingsDao().save(AppSettingsEntity(spaceName="原账本"))

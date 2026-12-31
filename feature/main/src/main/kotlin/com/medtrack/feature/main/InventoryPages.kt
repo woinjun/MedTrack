@@ -2,6 +2,8 @@ package com.medtrack.feature.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -79,14 +81,14 @@ internal fun StockPage(go:(String)->Unit,back:(()->Unit)?=null){
 internal fun StockHistory(id:String,go:(String)->Unit,back:()->Unit){
     val d=LocalDesk.current
     val history=d.counts[id].orEmpty()
-    val rows=remember(d,id){d.activity.filter {it.stockTerminal()==id}}
+    val rows=d.stockActivity[id].orEmpty()
     Page("盘点历史",back){
         item {Paper {
             Text(d.names[id].orEmpty(),style=MaterialTheme.typography.titleMedium)
             Caption(d.current?.full.orEmpty())
             history.firstOrNull()?.let {last->
                 BigNumber(d.qty(last.quantity))
-                val days=rows.supplyDays(last)
+                val days=remember(rows,last){rows.supplyDays(last)}
                 Caption(last.day+" 实盘 · "+(days?.let {"当日预计可用约 "+it+" 天"}?:"暂无法估算可用天数"))
                 Caption("按盘点时最近三个完整月的日均纯销估算")
             }
@@ -95,10 +97,12 @@ internal fun StockHistory(id:String,go:(String)->Unit,back:()->Unit){
             Paper {
                 Strip(row.day){Text(d.qty(row.quantity),fontWeight=FontWeight.Bold)}
                 val prev=history.getOrNull(i+1)
-                val check=prev?.let {rows.reconcile(it,row)}
+                val check=remember(rows,prev,row){prev?.let {rows.reconcile(it,row)}}
                 if(prev==null)Caption("首次盘点")
-                else if(check==null)Caption("待核对 · 缺少进货或纯销，或记录跨越盘点日")
+                else if(row.manual==true)Caption("仅记录实盘")
+                else if(check==null)Caption("待补录 · 请核对纯销覆盖日期、进货和盘点边界")
                 else {
+                    Caption(if(row.zeroSince==prev.day && check.received==0L)"已核对 · 本期无进货" else "已核对")
                     Caption("上次 "+amount(prev.quantity)+" ＋ 进货 "+amount(check.received)+" − 纯销 "+amount(check.sold))
                     Text("预计 "+d.qty(check.expected)+"    实盘差异 "+(if(check.difference>0)"+" else "")+d.qty(check.difference))
                 }
@@ -124,6 +128,9 @@ internal fun StockForm(repo:SalesRepository,back:()->Unit,terminal:String?=null,
     )){mutableStateMapOf<String,String>().apply {
         if(terminal!=null)d.counts[terminal]?.find {it.day==date}?.let {put(terminal,amount(it.quantity))}
     }}
+    val zero=remember(p.id,day){mutableStateMapOf<String,String>().apply {
+        d.counts.forEach {(id,history)->if(d.mode.purchases && id !in d.excluded)history.find {it.day==day}?.zeroSince?.let {put(id,it)}}
+    }}
     val rows=d.tracked.filter {terminal==null || terminal==it.id}
     val filled=values.filterValues {it.isNotBlank()}
     val old=remember(d,day){d.stock.counts.filter {it.product==p.id && it.day==day}.associate {it.terminal to it.quantity}}
@@ -136,7 +143,7 @@ internal fun StockForm(repo:SalesRepository,back:()->Unit,terminal:String?=null,
         busy=true
         scope.launch(Dispatchers.Main.immediate) {
             try {
-                repo.takeStock(p.id,day,filled.mapValues {parseAmount(it.value)},approved.orEmpty())
+                repo.takeStock(p.id,day,filled.mapValues {parseAmount(it.value)},approved.orEmpty(),zero.filterKeys {it in filled})
                 back()
             }catch(e:CancellationException){throw e}
             catch(e:IllegalArgumentException){error=e.message.orEmpty()}
@@ -167,7 +174,13 @@ internal fun StockForm(repo:SalesRepository,back:()->Unit,terminal:String?=null,
         rows.filter {it.name.contains(query.trim(),true)}.groupBy {it.kind}.forEach {(kind,list)->
             item {Text(kind.terminalLabel+" · "+list.size+" 家",fontWeight=FontWeight.SemiBold)}
             items(list,key={it.id}){row->
-                Paper {Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                val previous=d.counts[row.id]?.firstOrNull {it.day<day}
+                val manual=!d.mode.purchases || row.id in d.excluded
+                val hasOrders=remember(d,day,row.id,previous){
+                    previous!=null && d.stockActivity[row.id].orEmpty().any {it.order!=null && it.end>previous.day && it.start<=day}
+                }
+                Paper {
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     Column(Modifier.weight(1f)){
                         Text(row.name,fontWeight=FontWeight.Medium)
                         val prev=d.counts[row.id]?.firstOrNull {it.day<=day}
@@ -175,7 +188,15 @@ internal fun StockForm(repo:SalesRepository,back:()->Unit,terminal:String?=null,
                     }
                     OutlinedTextField(values[row.id].orEmpty(),{values[row.id]=it},Modifier.width(126.dp).testTag("实盘"+row.name),
                         enabled=!busy,label={Text("实盘 / "+p.unit)},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
-                }}
+                }
+                if(manual)Caption("仅记录实盘")
+                else if(previous!=null && !hasOrders && row.id in filled){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(zero[row.id]==previous.day,{if(it)zero[row.id]=previous.day else zero.remove(row.id)},enabled=!busy)
+                        Column {Text("本期无进货");Caption("自 "+previous.day+" 盘点后至本次")}
+                    }
+                }
+                }
             }
         }
 
@@ -189,11 +210,11 @@ internal fun StockForm(repo:SalesRepository,back:()->Unit,terminal:String?=null,
 }
 
 @Composable
-internal fun StockChoices(rows:List<DirectoryItem>,selected:Set<String>,close:()->Unit,save:(Set<String>)->Unit){
+internal fun TerminalChoices(title:String,rows:List<DirectoryItem>,selected:Set<String>,close:()->Unit,save:(Set<String>)->Unit){
     var query by remember {mutableStateOf("")}
     var draft by remember {mutableStateOf(selected)}
     val list=rows.filter {it.name.contains(query.trim(),true)}.sortedBy {it.kind!=Kind.HOSPITAL}
-    Sheet("盘点终端",close){
+    Sheet(title,close){
         ManagementSearch("搜索终端",query){query=it}
         Row {
             TextButton({draft=draft+list.map {it.id}}){Text("全选当前")}
@@ -202,8 +223,14 @@ internal fun StockChoices(rows:List<DirectoryItem>,selected:Set<String>,close:()
         LazyColumn(Modifier.heightIn(max=300.dp)){
             if(list.isEmpty())item {Caption("没有可选终端")}
             items(list,key={it.id}){row->
-                Line(row.name,row.kind.terminalLabel,"",if(row.id in draft)Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked){
-                    draft=if(row.id in draft)draft-row.id else draft+row.id
+                val checked=row.id in draft
+                Row(Modifier.fillMaxWidth().toggleable(checked,role=Role.Checkbox){
+                    draft=if(it)draft+row.id else draft-row.id
+                }.padding(vertical=10.dp,horizontal=4.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    BadgeIcon(row.kind.terminalIcon)
+                    Text(row.name,Modifier.weight(1f))
+                    Checkbox(checked,null)
                 }
             }
         }

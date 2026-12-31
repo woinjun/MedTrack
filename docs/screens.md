@@ -2,7 +2,11 @@
 
 以下截图使用示例账本。点击图片可查看原图。
 
-## 2.2.0 终端库存
+## 2.2.1 终端与库存
+
+| 业务管理 | 进货终端 | 进货录入 |
+| :---: | :---: | :---: |
+| ![业务管理](screenshots/business.png) | ![勾选进货终端](screenshots/purchase-terminals.png) | ![归属终端](screenshots/purchase.png) |
 
 | 终端库存 | 库存盘点 | 盘点历史 |
 | :---: | :---: | :---: |
@@ -18,11 +22,11 @@
 | :---: | :---: | :---: |
 | ![常用客户](screenshots/picker.png) | ![底部快捷日期](screenshots/sales-calendar.png) | ![点选产品图标](screenshots/edit-product.png) |
 
-## 业务管理与客户
+## 客户管理
 
-| 按产品开启库存 | 粘贴客户名单 |
+| 客户档案 | 粘贴客户名单 |
 | :---: | :---: |
-| ![业务管理](screenshots/business.png) | ![识别客户](screenshots/batch-contacts.png) |
+| ![客户管理](screenshots/manage.png) | ![识别客户](screenshots/batch-contacts.png) |
 
 ## 版本与关于
 

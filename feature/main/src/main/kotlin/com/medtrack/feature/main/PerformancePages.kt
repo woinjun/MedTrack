@@ -119,7 +119,8 @@ internal fun RulePage(repo:SalesRepository,id:String,back:()->Unit){
 @Composable
 internal fun RuleEditor(p:Product,draft:PerformanceRule?,back:()->Unit,enabled:Boolean=true,apply:(PerformanceRule)->Unit){
     val d=LocalDesk.current
-    val business=d.settings(p.id).mode()
+    val modes=remember(d,p.id){d.settings(p.id)}
+    val business=modes.mode()
     val rules=d.rules.filter {it.product==p.id}
     var month by rememberSaveable {mutableStateOf(draft?.start?:YearMonth.now().toString())}
     val base=draft?.takeIf {it.start==month}?:rules.policy(p.id,month)
@@ -127,8 +128,13 @@ internal fun RuleEditor(p:Product,draft:PerformanceRule?,back:()->Unit,enabled:B
     var outside by rememberSaveable(month,base){mutableIntStateOf(if(base.outside==0)0 else 1)}
     var calendar by remember {mutableStateOf(false)}
     val rule=PerformanceRule(p.id,month,inside,outside)
-    val activeRule=business.resolve(rule)
-    val rows=activityRows(p.id,d.all,d.orders,d.pharmacies).filter {it.month==month && it.matches(activeRule)}
+    val historical=month<business.start
+    val periodMode=modes.mode(month)
+    val activeRule=periodMode.resolve(if(historical)rules.policy(p.id,month) else rule)
+    val rows=remember(d,p.id,month,activeRule){
+        val activity=if(d.current?.id==p.id)d.activity else activityRows(p.id,d.all,d.orders,d.pharmacies)
+        activity.filter {it.month==month && it.matches(activeRule)}
+    }
     BackHandler {back()}
     Page("考核设置",back){
         item {Paper {
@@ -138,17 +144,19 @@ internal fun RuleEditor(p:Product,draft:PerformanceRule?,back:()->Unit,enabled:B
         }}
         item {Paper {
             Text("考核来源",fontWeight=FontWeight.Bold)
+            if(historical)Text(activeRule.label(periodMode.channels)) else {
             SourceRow(false,inside){inside=it}
             if(business.channels){
                 HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f))
                 SourceRow(true,outside){outside=it}
             }
-            if(!base.paired)Caption("当前沿用旧规则。应用后按上方选择重新计算。")
+            }
+            if(!historical && !base.paired)Caption("当前沿用旧规则。应用后按上方选择重新计算。")
         }}
         item {Hero {
             Strip("当月试算"){Text(YearMonth.parse(month).cn(),color=hint)}
             BigNumber(amount(rows.sumOf {it.quantity})+" "+p.unit)
-            Text(activeRule.label(business.channels),color=hint,fontWeight=FontWeight.SemiBold)
+            Text(activeRule.label(periodMode.channels),color=hint,fontWeight=FontWeight.SemiBold)
             Text("医生结算只按纯销量和对应结算价计算。",color=hint,fontSize=13.sp)
         }}
         item {Button({apply(rule)},Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=enabled && month>=business.start && rule.label(business.channels).isNotBlank()){Text("应用考核规则")}}
@@ -187,7 +195,7 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit,o
     val amounts=remember(period){mutableStateMapOf<String,String>()}
     val decisions=remember {mutableMapOf<String,Pair<String,Boolean>>()}
     val allowPharmacy=d.mode.channels && months.all {d.modes.mode(it.toString()).channels}
-    val terminal=d.directory.find {it.id==hospital && it.active && (it.kind==Kind.HOSPITAL || allowPharmacy && it.kind==Kind.PHARMACY)}
+    val terminal=d.directory.find {it.id==hospital && it.active && (it.id !in d.excluded || old?.hospital==it.id) && (it.kind==Kind.HOSPITAL || allowPharmacy && it.kind==Kind.PHARMACY)}
     val ctx=androidx.compose.ui.platform.LocalContext.current
     fun submit(check:ReviewPurchase?=null,use:Boolean=true){
         if(busy)return
@@ -242,8 +250,17 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit,o
     review?.let {check->
         Sheet("核对进货",{review=null}){
             Caption(periodLabel(check.row.period)+" · 本次 "+amount(check.row.quantity)+" "+p.unit)
-            if(check.overlap.isEmpty())Text("同一时段已有相同数量，请确认这是一笔新的进货。")
-            else {
+            if(check.crossing.isNotEmpty()){
+                Text("进货日期交叉，继续将累计以下记录与本次进货。")
+                LazyColumn(Modifier.heightIn(max=150.dp)){
+                    items(check.crossing){o->
+                        Line(periodLabel(o.period),if(o.counted)"查看或修改原记录" else "将恢复的明细",d.qty(o.quantity),Icons.Outlined.Edit){
+                            review=null;go("record/order/"+o.id)
+                        }
+                    }
+                }
+            }
+            if(check.overlap.isNotEmpty()){
                 Text("已有重叠记录 · "+d.qty(check.overlap.sumOf {it.quantity}),fontWeight=FontWeight.Bold)
                 LazyColumn(Modifier.heightIn(max=190.dp)){
                     items(check.overlap){o->Caption(periodLabel(o.period)+"  "+d.qty(o.quantity))}
@@ -252,6 +269,7 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit,o
                 OutlinedButton({submit(check,false)},Modifier.fillMaxWidth()){Text("沿用原记录，本次仅留档")}
             }
             Button({submit(check)},Modifier.fillMaxWidth()){Text(if(check.overlap.isEmpty())"确认追加本笔" else "采用本次，重叠记录留档")}
+            TextButton({review=null},Modifier.fillMaxWidth()){Text("取消")}
         }
     }
     Failure(error){error=""}
@@ -267,7 +285,14 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
     var links by remember(p?.id,d.linked){mutableStateOf(d.linked)}
     var picking by remember {mutableStateOf(false)}
     val terminals=d.terminals(channels)
-    if(picking)StockChoices(terminals,links,{picking=false}){links=it;picking=false}
+    var excluded by remember(p?.id,d.excluded){mutableStateOf(d.excluded)}
+    var pickingOrders by remember {mutableStateOf(false)}
+    if(pickingOrders)TerminalChoices("进货终端",terminals,terminals.map {it.id}.toSet()-excluded,{pickingOrders=false}){selected->
+        val visible=terminals.map {it.id}.toSet()
+        excluded=(excluded-visible)+(visible-selected)
+        pickingOrders=false
+    }
+    if(picking)TerminalChoices("盘点终端",terminals,links,{picking=false}){links=it;picking=false}
     var purchases by rememberSaveable(p?.id,d.mode){mutableStateOf(d.mode.purchases)}
     var busy by remember {mutableStateOf(false)}
     var error by remember {mutableStateOf("")}
@@ -280,6 +305,7 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
             ModeToggle("药店销售",channels){channels=it}
             HorizontalDivider()
             ModeToggle("进货管理",purchases){purchases=it}
+            if(purchases)Selector("进货终端","已选 "+terminals.count {it.id !in excluded}+" 家",Icons.Outlined.Inventory2){pickingOrders=true}
             HorizontalDivider()
             ModeToggle("库存管理",tracking){tracking=it}
             if(tracking)Selector("盘点终端","已选 "+terminals.count {it.id in links}+" 家",Icons.Outlined.Inventory2){picking=true}
@@ -298,12 +324,12 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
         item {Button({
             busy=true
             scope.launch(Dispatchers.Main.immediate){
-                try {repo.businessSettings(p.id,channels,purchases,tracking,links);back()}
+                try {repo.businessSettings(p.id,channels,purchases,tracking,links,excluded.takeIf {purchases && it!=d.excluded});back()}
                 catch(e:CancellationException){throw e}
                 catch(_:Exception){error="保存失败，请重试"}
                 finally {busy=false}
             }
-        },Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=p.active && !busy && (channels!=d.mode.channels || purchases!=d.mode.purchases || tracking!=d.tracking || tracking && links!=d.linked)){Text("保存设置")}}
+        },Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=p.active && !busy && (channels!=d.mode.channels || purchases!=d.mode.purchases || tracking!=d.tracking || tracking && links!=d.linked || purchases && excluded!=d.excluded)){Text("保存设置")}}
     }
     Failure(error){error=""}
 }

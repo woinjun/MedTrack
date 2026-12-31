@@ -1,3 +1,12 @@
+# Medtrack 2.2.1 验证记录
+
+- Gradle 完成 testDebugUnitTest、:core:model:test、lintDebug、:app:assembleRelease。150 项测试通过，无失败、无跳过。数据模块仍有 3 条非阻断 Lint 建议。
+- 在 Android 10 和 15 的 Robolectric 环境验证结构 15 升级到 16，核对原有盘点开关、终端关联、实盘数和默认进货权限。加密备份恢复后核对终端排除项和无进货确认。
+- 测试勾选进货终端、跨产品隔离、交叉日期提示、整月与分段择一、重复提交及跨月失败回滚。501 家终端分批盘点时，最后一家数据非法会撤销整批写入。
+- 验证补录进货撤销无进货确认。用正式版计算代码复核四种来源组合、跨月缺失和三个月各仅一天记录的估算边界。
+- 首轮扩展测试发现 Robolectric 重置 SQLite 时仍有上个用例的 Room 刷新任务。界面测试现在先关闭页面与测试数据库，再结束用例，随后整套复测通过。
+- 截图和测试只使用虚构数据。未在实体手机上验证输入法与系统升级体验，未连接真实 WebDAV 服务，未测量真机性能增幅。
+
 # Medtrack 2.2.0 验证记录
 
 - Gradle 执行 testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease 成功。140 项通过，零跳过。数据模块仍有 3 条非阻断 Lint 建议。

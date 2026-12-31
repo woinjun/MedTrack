@@ -229,10 +229,26 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
         calendar=false
     }
     if(methods)Methods(repo,method,{methods=false}){method=it;methods=false}
-    if(confirm || review!=null)AlertDialog({confirm=false;review=null},title={Text(if(move)"确认转账" else "核对销量")},
+    val crossing=review?.crossing.orEmpty()
+    if(crossing.isNotEmpty()){
+        val check=requireNotNull(review)
+        Sheet("核对销量",{review=null}){
+            Text(check.summary)
+            LazyColumn(Modifier.heightIn(max=200.dp)){
+                items(crossing){row->
+                    val span=row.day.orEmpty()+(row.through?.let {" 至 "+it}?:"")
+                    if(d.rows.any {it.id==row.id})Line(span,"查看或修改原记录",d.qty(row.quantity),Icons.Outlined.Edit){
+                        review=null;go("record/sale/"+row.id)
+                    }else Caption(span+" · "+d.qty(row.quantity)+"（留档）")
+                }
+            }
+            Button({accepted.add(check.signature);review=null;submit()},Modifier.fillMaxWidth()){Text(if(editing)"确认修改并累计" else "确认追加本笔")}
+            TextButton({review=null},Modifier.fillMaxWidth()){Text("取消")}
+        }
+    }else if(confirm || review!=null)AlertDialog({confirm=false;review=null},title={Text(if(move)"确认转账" else "核对销量")},
         text={Text(review?.summary?:p.full+"\n"+d.name(customer)+" → "+d.name(recipient)+"\n"+displayMoney(q))},
         confirmButton={Column(Modifier.fillMaxWidth()){
-            if(review?.canAppend==true)OutlinedButton({review=null;submit(append=true)},Modifier.fillMaxWidth()){Text("补录一笔")}
+            if(review?.canAppend==true)OutlinedButton({review?.appendSignature?.let {accepted.add(it)};review=null;submit(append=true)},Modifier.fillMaxWidth()){Text("补录一笔")}
             Button({review?.let {accepted.add(it.signature)};confirm=false;review=null;submit()},Modifier.fillMaxWidth()){
                 Text(if(review?.canAppend==true)"按整月总量核对" else "确认")
             }
