@@ -46,9 +46,17 @@ internal fun Selector(label:String,value:String,icon:ImageVector,action:()->Unit
     Row(Modifier.fillMaxWidth().clickable(onClick=action).padding(horizontal=14.dp,vertical=13.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         Icon(icon,null,Modifier.size(21.dp),tint=MaterialTheme.colorScheme.primary)
-        Text(label,fontSize=15.sp)
-        Text(value.ifBlank {"请选择"},Modifier.weight(1f),fontSize=14.sp,
-            textAlign=androidx.compose.ui.text.style.TextAlign.End,color=if(value.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+        val stacked=value.length>9 && label !in listOf("销售日期","进货日期","生效月份")
+        if(stacked){
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                Caption(label)
+                Text(value,style=MaterialTheme.typography.labelLarge,maxLines=2,overflow=TextOverflow.Ellipsis)
+            }
+        }else{
+            Text(label,fontSize=15.sp)
+            Text(value.ifBlank {"请选择"},Modifier.weight(1f),fontSize=14.sp,maxLines=2,overflow=TextOverflow.Ellipsis,
+                textAlign=androidx.compose.ui.text.style.TextAlign.End,color=if(value.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+        }
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -85,6 +93,21 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
     val matches=scope.filter {p->(department=="" || labels[p.department]==department) &&
         listOfNotNull(p.name,p.phone,labels[p.hospital],labels[p.department],labels[p.title]).any {it.contains(query.trim(),true)}
     }.sortedBy {it.name}
+    val desk=LocalDesk.current
+    val frequent=remember(pick,desk,matches,query){
+        if(!pick || query.isNotBlank())emptyList() else {
+            val count=mutableMapOf<String,Int>()
+            val recent=mutableMapOf<String,Long>()
+            fun visit(id:String,created:Long){
+                count[id]=(count[id]?:0)+1
+                recent[id]=maxOf(recent[id]?:0L,created)
+            }
+            desk.rows.distinctBy {it.batch to it.customer}.forEach {visit(it.customer,it.created)}
+            desk.bills.forEach {b->visit(b.customer,b.created);b.recipient?.let {visit(it,b.created)}}
+            matches.filter {it.id in count}.sortedWith(compareByDescending<Customer>{count[it.id]}.thenByDescending {recent[it.id]}).take(3)
+        }
+    }
+    val other=matches.filterNot {it in frequent}
     Page(if(pick)"选择客户" else "客户管理",back){
         item {
             ManagementSearch(if(pick)"搜索姓名、医院、科室或手机" else "搜索客户",query,"customerSearch"){query=it}
@@ -97,7 +120,12 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
         if(add!=null)item {Strip("共 "+matches.size+" 位客户"){Button(add){Icon(Icons.Outlined.Add,null);Text("新增客户")}}}
         else item {Caption("共 "+matches.size+" 位客户")}
         if(matches.isEmpty())item {Text("没有符合条件的客户")}
-        items(matches,key={it.id}){p->
+        if(frequent.isNotEmpty())item {SectionLabel("常用客户")}
+        items(frequent+other,key={it.id}){p->
+            if(frequent.isNotEmpty() && p==other.firstOrNull()) {
+                SectionLabel("其他客户")
+                Spacer(Modifier.height(8.dp))
+            }
             Card({select(p.id)},Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
                 Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.primaryContainer,CircleShape),contentAlignment=Alignment.Center){

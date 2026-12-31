@@ -8,6 +8,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
 import com.medtrack.data.*
 import kotlinx.coroutines.*
 
@@ -18,10 +19,12 @@ internal fun BatchContacts(contacts:ContactRepository,raw:String,update:(String)
     var message by remember {mutableStateOf("")}
     var busy by remember {mutableStateOf(false)}
     var generation by remember {mutableIntStateOf(0)}
-    fun run() {
+    var editIndex by remember {mutableIntStateOf(-1)}
+    fun run(corrected:String?=null) {
         if(busy)return
-        val approved=preview
-        val input=raw
+        val approved=if(corrected==null)preview else null
+        val input=corrected?:raw
+        if(corrected!=null){generation++;update(corrected)}
         busy=true
         scope.launch(Dispatchers.Main.immediate) {
             try {
@@ -40,6 +43,20 @@ internal fun BatchContacts(contacts:ContactRepository,raw:String,update:(String)
             finally {busy=false}
         }
     }
+    val result=preview
+    if(result!=null && editIndex in result.drafts.indices){
+        val fields=remember(result,editIndex){result.drafts[editIndex].values.toMutableStateList()}
+        BackHandler {editIndex=-1}
+        Page("修改识别结果",{editIndex=-1}){
+            itemsIndexed(contactColumns){i,label->Input(label,fields[i]){fields[i]=it}}
+            item {Button({
+                val corrected=result.corrected(editIndex,fields)
+                editIndex=-1
+                run(corrected)
+            },Modifier.fillMaxWidth(),shape=paperShape,enabled=fields[0].isNotBlank() && fields[1].isNotBlank()){Text("确定并重新校验")}}
+        }
+        return
+    }
     BackHandler {if(!busy)back()}
     Page("新增客户",{if(!busy)back()}) {
         item {Segments(listOf("单个新增","批量新增"),1){if(it==0 && !busy)single()}}
@@ -47,7 +64,7 @@ internal fun BatchContacts(contacts:ContactRepository,raw:String,update:(String)
             Text("粘贴名单",style=MaterialTheme.typography.titleMedium)
             key(generation){
                 OutlinedTextField(raw,{update(it);preview=null;message=""},Modifier.fillMaxWidth(),enabled=!busy,minLines=4,maxLines=8,
-                    label={Text("客户名单")},placeholder={Text("姓名、医院、科室、职称、手机号、备注",fontSize=13.sp)})
+                    label={Text("客户名单")},placeholder={Text("每行一人，可粘贴乱序名单或带表头的表格",fontSize=13.sp)})
             }
         }}
         item {Column(verticalArrangement=sectionSpacing){
@@ -59,8 +76,17 @@ internal fun BatchContacts(contacts:ContactRepository,raw:String,update:(String)
             }
         }}
         preview?.let {result->
-            items(result.skipped){Text(it,color=MaterialTheme.colorScheme.error)}
-            items(result.rows){Text(it.take(4).filter(String::isNotBlank).joinToString(" · "))}
+            itemsIndexed(result.drafts){index,draft->
+                Paper {
+                    Strip(draft.values[0].ifBlank {"姓名待补充"}){
+                        TextButton({editIndex=index},enabled=!busy){Text("修改")}
+                    }
+                    Text(draft.values.drop(1).take(3).filter {it.isNotBlank()}.joinToString(" · ").ifBlank {"医院待补充"})
+                    draft.values[4].takeIf {it.isNotBlank()}?.let {Caption("手机号  "+it)}
+                    draft.values[5].takeIf {it.isNotBlank()}?.let {Caption("备注  "+it)}
+                    draft.error?.let {Text("跳过 · "+it,color=MaterialTheme.colorScheme.error)}
+                }
+            }
         }
     }
 }

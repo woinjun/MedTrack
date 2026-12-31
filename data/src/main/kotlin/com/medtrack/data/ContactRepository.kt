@@ -48,19 +48,6 @@ internal object Secrets {
 
 class DuplicateContact:Exception()
 
-data class ContactBatch(val rows:List<List<String>>,val skipped:List<String>,val sameNames:Int)
-private fun splitContact(line:String):List<String> {
-    val clean=line.trim(' ', '　', '\uFEFF').replace("\u200B","")
-    val cells=when {
-        '\t' in clean->clean.split('\t',limit=6)
-        ',' in clean || '，' in clean->clean.split(',', '，',limit=6)
-        else->clean.split(Regex("[\\s　]+"),limit=6)
-    }
-    return List(6){cells.getOrNull(it).orEmpty().trim().trim('"').trim()}.toMutableList().apply {
-        this[4]=this[4].removePrefix("'").replace(Regex("[\\s　-]"),"")
-    }
-}
-
 @Singleton
 class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
     private val dao=db.contacts()
@@ -83,14 +70,12 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
         val rows=mutableListOf<List<String>>()
         val skipped=mutableListOf<String>()
         var sameNames=0
-        var header=false
+        val parser=ContactParsing(dir.values,contactCells(lines.first().value))
+        val drafts=mutableListOf<ContactDraft>()
         for((i,line) in lines){
-            val row=splitContact(line)
+            if(i==lines.first().index && parser.header)continue
+            val row=parser.parse(contactCells(line))
             val (name,hospital,department)=row
-            if(i==lines.first().index && name in listOf("姓名","客户姓名","医生姓名") && hospital in listOf("医院","医院名称","所属医院")){
-                header=true
-                continue
-            }
             val number=row[4]
             val key=Triple(name,hospital,department)
             val why=when {
@@ -100,14 +85,15 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
                 key in keys->"同医院、同科室已有同名客户"
                 else->null
             }
+            drafts.add(ContactDraft(row,why))
             if(why!=null){skipped.add("第 ${i+1} 行  $name · $why");continue}
             if(!names.add(name))sameNames++
             keys.add(key)
             if(number.isNotBlank())phones.add(number)
             rows.add(row)
         }
-        require(lines.size-(if(header)1 else 0) in 1..5000) {"请在表头下填写 1 至 5000 位客户"}
-        val result=ContactBatch(rows,skipped,sameNames)
+        require(lines.size-(if(parser.header)1 else 0) in 1..5000) {"请在表头下填写 1 至 5000 位客户"}
+        val result=ContactBatch(rows,skipped,sameNames,drafts)
         if(approved!=null){
             require(result==approved) {"名单或档案已变化，请重新预览"}
             val dictionary=dir.values.associateBy {Triple(it.kind,it.parent,it.name)}.toMutableMap()
@@ -128,6 +114,7 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
     }
 
     suspend fun saveItem(item:DirectoryItem)=db.withTransaction {
+        require(item.kind!=Kind.PHARMACY || !isPharmacyHeader(item.name)) {"请填写实际药店名称，不能使用表头"}
         require(item.name.isNotBlank()) { "请填写名称" }
         if(item.kind==Kind.DEPARTMENT) require(dao.item(item.parent)?.kind==Kind.HOSPITAL) { "请选择所属医院" }
         if(item.kind==Kind.HOSPITAL || item.kind==Kind.PHARMACY){

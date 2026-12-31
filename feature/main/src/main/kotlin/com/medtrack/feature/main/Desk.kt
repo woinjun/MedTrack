@@ -21,10 +21,40 @@ import kotlinx.coroutines.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 
-internal val glyphs=listOf(Icons.Outlined.Vaccines,Icons.Outlined.Medication,Icons.Outlined.Adjust,Icons.Outlined.Science,Icons.Outlined.WaterDrop)
+// Stored glyph indices are shared by existing products and backups.
+private val capsule=ImageVector.Builder("Capsule",24.dp,24.dp,24f,24f).apply {
+    path(stroke=SolidColor(Color.Black),strokeLineWidth=1.9f,strokeLineCap=StrokeCap.Round){
+        moveTo(4.6f,12.4f)
+        lineTo(12.4f,4.6f)
+        curveTo(17.1f,-.1f,24.1f,6.9f,19.4f,11.6f)
+        lineTo(11.6f,19.4f)
+        curveTo(6.9f,24.1f,-.1f,17.1f,4.6f,12.4f)
+        close()
+        moveTo(8.5f,8.5f)
+        lineTo(15.5f,15.5f)
+        moveTo(13.6f,7.2f)
+        lineTo(14.6f,6.2f)
+    }
+}.build()
+private val tablet=ImageVector.Builder("Tablet",24.dp,24.dp,24f,24f).apply {
+    path(stroke=SolidColor(Color.Black),strokeLineWidth=1.9f,strokeLineCap=StrokeCap.Round){
+        moveTo(12f,3f)
+        curveTo(17f,3f,21f,7f,21f,12f)
+        curveTo(21f,17f,17f,21f,12f,21f)
+        curveTo(7f,21f,3f,17f,3f,12f)
+        curveTo(3f,7f,7f,3f,12f,3f)
+        close()
+        moveTo(8f,16f)
+        lineTo(16f,8f)
+    }
+}.build()
+internal val glyphs=listOf(Icons.Outlined.Vaccines,capsule,tablet,Icons.Outlined.Medication,Icons.Outlined.WaterDrop)
 internal val Product.symbol get()=glyphs.getOrNull(glyph?:0)?:glyphs.first()
 internal val Product.full get()=listOf(name,spec).filter {it.isNotBlank()}.joinToString(" · ")+(if(active)"" else "（已删除）")
 internal class Desk(selected:String,val products:List<Product>,val all:List<Sale>,val rates:List<ProductRate>,val entries:List<BookEntry>,val people:List<Customer>,val directory:List<DirectoryItem>,val rules:List<PerformanceRule>,val orders:List<Purchase>,val defaults:List<BusinessMode>,val overrides:List<ProductMode>,val select:(String)->Unit) {

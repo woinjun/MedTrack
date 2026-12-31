@@ -15,6 +15,7 @@ import kotlinx.coroutines.*
 
 internal val Kind.terminalLabel get()=if(this==Kind.PHARMACY)"药店" else "医院"
 internal val Kind.terminalIcon get()=if(this==Kind.PHARMACY)Icons.Outlined.LocalPharmacy else Icons.Outlined.Domain
+private val DirectoryItem.visibleTerminal get()=kind!=Kind.PHARMACY || !isPharmacyHeader(name)
 private val kinds=listOf(Kind.HOSPITAL,Kind.PHARMACY)
 
 @Composable
@@ -25,7 +26,7 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
     val label=kind.terminalLabel
     var query by rememberSaveable{mutableStateOf("")}
     var edit by remember {mutableStateOf<DirectoryItem?>(null)}
-    val list=d.directory.filter {it.kind==kind && (it.name.contains(query.trim(),true) || kind==Kind.PHARMACY && it.hospitalIds.any {id->d.names[id].orEmpty().contains(query.trim(),true)})}.sortedByDescending {it.active}
+    val list=d.directory.filter {it.visibleTerminal && it.kind==kind && (it.name.contains(query.trim(),true) || kind==Kind.PHARMACY && it.hospitalIds.any {id->d.names[id].orEmpty().contains(query.trim(),true)})}.sortedByDescending {it.active}
     Page("终端管理",back){
         item {ManagementSearch("搜索终端",query){query=it}}
         if(d.mode.channels)item {Segments(listOf("医院","药店"),type){type=it}}
@@ -38,7 +39,7 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
         items(list,key={it.id}){row->
             val info=if(kind==Kind.PHARMACY)row.hospitalIds.mapNotNull {d.names[it]}.joinToString("、").ifBlank {"未关联医院"} else {
                 val clients=d.people.count {!it.archived && it.hospital==row.id}
-                val stores=d.directory.count {it.kind==Kind.PHARMACY && it.active && row.id in it.hospitalIds}
+                val stores=d.directory.count {it.visibleTerminal && it.kind==Kind.PHARMACY && it.active && row.id in it.hospitalIds}
                 "$clients 位客户"+if(d.mode.channels)" · $stores 家药店" else ""
             }
             Line(row.name,listOfNotNull(info,if(!row.active)"已停用" else null).joinToString(" · "),"",kind.terminalIcon){edit=row}
@@ -97,7 +98,7 @@ internal fun TerminalPicker(pharmacyOnly:Boolean,allowPharmacy:Boolean,selected:
     val d=LocalDesk.current
     var query by remember {mutableStateOf("")}
     var filter by remember {mutableIntStateOf(if(pharmacyOnly)2 else 0)}
-    val list=d.directory.filter {it.active && (!pharmacyOnly || hospital!=null && hospital in it.hospitalIds) && (allowPharmacy || it.kind==Kind.HOSPITAL) && it.kind in kinds && (filter==0 || it.kind==kinds[filter-1]) && it.name.contains(query.trim(),true)}
+    val list=d.directory.filter {it.visibleTerminal && it.active && (!pharmacyOnly || hospital!=null && hospital in it.hospitalIds) && (allowPharmacy || it.kind==Kind.HOSPITAL) && it.kind in kinds && (filter==0 || it.kind==kinds[filter-1]) && it.name.contains(query.trim(),true)}
     Sheet(if(pharmacyOnly)"选择药店" else "选择终端",close){
         if(pharmacyOnly)Caption(d.names[hospital]?:"请先选择客户")
         if(!pharmacyOnly && allowPharmacy)Segments(listOf("全部","医院","药店"),filter){filter=it}

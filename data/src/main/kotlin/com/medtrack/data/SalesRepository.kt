@@ -146,6 +146,7 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
         if(input.requirePrice)require(rate!=null) {"所选期间没有统一结算价，请先设置单价或分段录入"}
         val contacts=db.contacts()
         val name=input.outlet?.trim()
+        require(name==null || !isPharmacyHeader(name)) {"药店列包含表头，请检查导入内容"}
         val pharmacy=when {
             input.pharmacyId!=null->requireNotNull(contacts.item(input.pharmacyId)) {"药店不存在"}
             name.isNullOrEmpty()->null

@@ -18,6 +18,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -38,8 +40,8 @@ private fun String.mask()=if(length>=7) take(3)+" **** "+takeLast(3) else "•�
 internal typealias Submit = (suspend ()->Unit)->Unit
 
 @Composable
-internal fun Input(label:String,v:String,secret:Boolean=false,multi:Boolean=false,change:(String)->Unit) {
-    OutlinedTextField(v,change,Modifier.fillMaxWidth().testTag(label),label={Text(label)},singleLine=!multi,
+internal fun Input(label:String,v:String,secret:Boolean=false,multi:Boolean=false,focus:((Boolean)->Unit)?=null,change:(String)->Unit) {
+    OutlinedTextField(v,change,Modifier.fillMaxWidth().testTag(label).onFocusChanged {focus?.invoke(it.isFocused)},label={Text(label)},singleLine=!multi,
         shape=paperShape,colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surface,focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant),minLines=if(multi) 3 else 1, visualTransformation=if(secret) PasswordVisualTransformation() else VisualTransformation.None)
 }
 
@@ -203,10 +205,12 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                     items(listOf(Kind.HOSPITAL,Kind.DEPARTMENT,Kind.TITLE)){k->
                         val i=when(k){Kind.HOSPITAL->0;Kind.DEPARTMENT->1;else->2}
                         val parent=if(i==1)dict.find {it.kind==Kind.HOSPITAL && it.name==labels[0].trim()}?.id else ""
+                        var focused by remember {mutableStateOf(false)}
+                        val manager=LocalFocusManager.current
                         val suggestions=dict.filter {it.active && it.kind==k && it.parent==parent && it.name.contains(labels[i]) && it.name!=labels[i]}
-                        Input(if(i==0)"医院名称" else if(k==Kind.DEPARTMENT)"科室" else "职称",labels[i]){labels[i]=it}
-                        if(suggestions.isNotEmpty())Row(Modifier.horizontalScroll(rememberScrollState())){
-                            suggestions.take(15).forEach {a->TextButton({labels[i]=a.name}){Text(a.name)}}
+                        Input(if(i==0)"医院名称" else if(k==Kind.DEPARTMENT)"科室" else "职称",labels[i],focus={focused=it}){labels[i]=it}
+                        if(focused && suggestions.isNotEmpty())Row(Modifier.horizontalScroll(rememberScrollState())){
+                            suggestions.take(15).forEach {a->TextButton({labels[i]=a.name;manager.clearFocus()}){Text(a.name)}}
                         }
                     }
                     item { Input("备注",person.note,multi=true) { person=person.copy(note=it) } }

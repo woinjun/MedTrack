@@ -6,11 +6,11 @@
 
 按产品跟踪目标、医院与药店的纯销和进货，逐笔核对结算与余额。
 
-[![版本](https://img.shields.io/badge/Medtrack-2.1.1-2369d8)](https://github.com/woinjun/MedTrack/releases/latest)
+[![版本](https://img.shields.io/badge/Medtrack-2.1.2-2369d8)](https://github.com/woinjun/MedTrack/releases/latest)
 ![平台](https://img.shields.io/badge/Android-10%2B-218455)
 ![构建](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-6951bc)
 
-**[下载正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v2.1.1/MedTrack-2.1.1.apk)**　·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　·　[反馈问题](https://github.com/woinjun/MedTrack/issues)
+**[下载正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v2.1.2/MedTrack-2.1.2.apk)**　·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　·　[反馈问题](https://github.com/woinjun/MedTrack/issues)
 
 </div>
 
@@ -28,15 +28,15 @@
 |:---:|:---:|:---:|
 | ![版本与更新](docs/screenshots/about.png) | ![本机数据与备份](docs/screenshots/data.png) | ![修改前后对照](docs/screenshots/changes.png) |
 
-[查看 2.1.1 设置页、导入导出与深色模式截图](docs/screens.md)
+[查看录入、常用客户、日期选择及深色模式截图](docs/screens.md)
 
 截图由 Android 界面测试在示例账本中生成。机构、人物和金额均为虚构数据。
 
 ## 从第一笔记录开始
 
-1. **建立档案**　在设置中添加医院和药店。药店可以关联多家医院。客户支持单个新增、粘贴名单批量新增和自定义字段。
+1. **建立档案**　在设置中添加医院和药店。药店可以关联多家医院。客户支持单个新增、乱序名单识别和逐行校对和自定义字段。
 2. **设置产品**　填写名称、规格、单位和分期结算价。按产品决定是否启用药店销售和进货管理，再选择考核来源。
-3. **录入业务**　在看板选择产品、填写本月目标。点右下角的加号，选择纯销、进货或结算。切换产品后，底栏各页和录入表单会一起切换。
+3. **录入业务**　在看板选择产品、填写本月目标。点右下角的加号，选择纯销、进货或结算。选客户时会按当前产品的业务记录推荐最多三位常用客户。切换产品后，底栏各页和录入表单会一起切换。
 4. **核对数据**　点看板业绩数字进入详情。点来源卡片查看该项总量及各终端数量。进入纯销页的「各医院纯销」，选择一家医院，即可按客户或科室查看。
 5. **备份账本**　首次录入后建议创建一份加密备份并另存密码。日常记账无需注册账号，也无需持续联网。
 

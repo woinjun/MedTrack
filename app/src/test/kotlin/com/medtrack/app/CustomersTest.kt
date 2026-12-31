@@ -16,6 +16,25 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[29,35],application=Application::class)
 class CustomersTest {
+    @Test fun reorderedAndCorrectedBatch()=runBlocking {
+        val db=Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),MedTrackDatabase::class.java).build()
+        try{
+            val repo=ContactRepository(db)
+            val rows=repo.batch("主治医师 心内科 明湖医院 林悦 13800000000\n南山医院 张三 骨科 副主任医师\n姓名：李四 医院：星河医院 职称：主任 科室：眼科")
+            assertEquals(listOf("林悦","明湖医院","心内科","主治医师","13800000000",""),rows.rows.first())
+            assertEquals("骨科",rows.rows[1][2])
+            assertEquals("主任",rows.rows[2][3])
+            val mapped=repo.batch("职称\t医院名称\t科室\t姓名\t备注\n教授\t南山医院\t骨科\t林一\t晚班")
+            assertEquals(listOf("林一","南山医院","骨科","教授","","晚班"),mapped.rows.single())
+            val edited=mapped.corrected(0,mapped.rows.single().toMutableList().apply {set(0,"林二")})
+            val checked=repo.batch(edited)
+            assertTrue(repo.people.first().isEmpty())
+            repo.batch(edited,checked)
+            assertEquals("林二",repo.people.first().single().name)
+            assertTrue(isPharmacyHeader(" 品规名称 "))
+            assertFalse(isPharmacyHeader("品规名称药房"))
+        }finally {db.close()}
+    }
     @Test fun repeatedBatchesUseFreshDirectory()=runBlocking {
         val db=Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(),MedTrackDatabase::class.java).build()
         try {

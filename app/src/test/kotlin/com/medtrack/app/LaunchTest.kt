@@ -302,6 +302,23 @@ class LaunchTest {
         compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
     }
 
+    @Test fun editParsedContactBeforeConfirm(){
+        settings();click("客户管理");click("新增客户");click("批量新增")
+        compose.onNode(hasSetTextAction()).performTextReplacement("主任医师 心内科 赵五 蓝天医院")
+        click("检查并预览")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("修改"))
+        click("修改")
+        compose.onNodeWithTag("姓名").performTextReplacement("赵六")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("确定并重新校验"))
+        click("确定并重新校验")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("确认新增 1 人"))
+        click("确认新增 1 人")
+        compose.waitUntil(10000){compose.onNodeWithText("已新增 1 位客户").isDisplayed()}
+        back()
+        compose.waitUntil(10000){compose.onNodeWithText("赵六").isDisplayed()}
+        compose.onNodeWithText("赵五").assertDoesNotExist()
+    }
+
     @Test fun batchImport(){
         settings();click("客户管理");click("新增客户");click("批量新增")
         compose.onNode(hasSetTextAction()).performTextReplacement("林一，星河医院，内科\n林一，星河医院，内科\n王二，蓝天医院，外科")

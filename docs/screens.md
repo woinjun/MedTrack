@@ -1,8 +1,18 @@
-# Medtrack 2.1.1 界面预览
+# Medtrack 界面预览
 
 以下截图使用示例账本。点击图片可查看原图。
 
-## 版本与关于
+## 2.1.2 录入与选择
+
+| 纯销录入 | 进货录入 | 结算录入 |
+| :---: | :---: | :---: |
+| ![长药店名](screenshots/monthly.png) | ![归属终端](screenshots/purchase.png) | ![结算录入](screenshots/payment.png) |
+
+| 常用客户 | 日期选择 | 产品图标 |
+| :---: | :---: | :---: |
+| ![常用客户](screenshots/picker.png) | ![底部快捷日期](screenshots/sales-calendar.png) | ![点选产品图标](screenshots/edit-product.png) |
+
+## 2.1.1 版本与关于
 
 | 版本与更新 | 隐私说明 | 开源许可 |
 | :---: | :---: | :---: |

@@ -2,6 +2,8 @@ package com.medtrack.feature.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
@@ -128,9 +130,8 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
                 glyphs.forEachIndexed {i,icon->
                     val selected=i==(p.glyph?:0)
                     Column(Modifier.weight(1f).clip(paperShape).background(if(selected)MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
-                        .clickable {p=p.copy(glyph=i)}.padding(vertical=9.dp),horizontalAlignment=Alignment.CenterHorizontally){
-                        Icon(icon,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(27.dp))
-                        Caption(listOf("针剂","胶囊","药片","药瓶","滴剂")[i])
+                        .selectable(selected,role=Role.RadioButton){p=p.copy(glyph=i)}.padding(vertical=11.dp),horizontalAlignment=Alignment.CenterHorizontally){
+                        Icon(icon,listOf("针剂","胶囊","药片","药瓶","滴剂")[i],tint=if(selected)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.size(28.dp))
                     }
                 }
             }

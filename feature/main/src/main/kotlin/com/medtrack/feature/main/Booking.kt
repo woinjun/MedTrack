@@ -176,9 +176,9 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
                 BadgeIcon(p.symbol);Text(p.full,fontWeight=FontWeight.Bold)
             }
             HorizontalDivider()
-            if(move)Text("转出  "+d.name(customer)+" · "+d.info(customer))
+            if(move)Text("转出  "+d.name(customer))
             val who=if(move)recipient else customer
-            Selector(if(move)"接收医生" else "客户",if(who=="")"" else if(sale)d.name(who) else d.name(who)+" · "+d.info(who),Icons.Outlined.Person){pick=true}
+            Selector(if(move)"接收医生" else "客户",if(who=="")"" else d.name(who),Icons.Outlined.Person){pick=true}
             if(d.people.none {!it.archived})TextButton({go("customer")}){Text("新增客户")}
             if(sale){
                 if(splitChannels)Channel(store,d.doctors[customer]?.hospital,go){outlet=it}

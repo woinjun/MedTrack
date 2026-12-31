@@ -33,6 +33,7 @@ class VisualCheckTest {
         val contacts=ContactRepository(db)
         val sales=SalesRepository(db)
         val m=YearMonth.now()
+        val longName="明湖市康宁大药房连锁有限公司人民医院东门便民服务分店"
         try {
             runBlocking {
                 val p=Product(name="产品 A")
@@ -46,6 +47,7 @@ class VisualCheckTest {
                 sales.price(ProductRate(product=p.id,start=m.minusMonths(12).atDay(1).toString(),end="9999-12-31",cents=8000))
                 val mainHospital=DirectoryItem(kind=Kind.HOSPITAL,name="明湖医院")
                 contacts.saveItem(mainHospital)
+                contacts.saveItem(DirectoryItem(kind=Kind.PHARMACY,name=longName,parent=mainHospital.id))
                 listOf("明湖医院","南山医院","青禾医院","江湾医院","明湖医院","明湖医院").forEachIndexed {i,name->
                     val h=if(name==mainHospital.name) mainHospital else DirectoryItem(kind=Kind.HOSPITAL,name=name)
                     if(h!=mainHospital)contacts.saveItem(h)
@@ -66,7 +68,15 @@ class VisualCheckTest {
                 ui.runOnIdle {
                     val view=ui.activity.window.decorView
                     val image=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
-                    view.draw(Canvas(image))
+                    val canvas=Canvas(image)
+                    view.draw(canvas)
+                    if(name=="sales-calendar"){
+                        val dialog=requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog().window).decorView
+                        check(dialog.width>0 && dialog.height>0)
+                        canvas.drawColor(0x50000000)
+                        canvas.translate((view.width-dialog.width)/2f,(view.height-dialog.height)/2f)
+                        dialog.draw(canvas)
+                    }
                     File("build/preview/$name.png").apply {parentFile?.mkdirs()}.outputStream().use {image.compress(Bitmap.CompressFormat.PNG,100,it)}
                     image.recycle()
                 }
@@ -109,21 +119,25 @@ class VisualCheckTest {
             tap("明湖医院")
             ui.waitUntil(10000){ui.onNodeWithText("林悦").isDisplayed()}
             shot("hospital")
-            tap("林悦");shot("personal");ui.onNode(hasText("记结算") and hasClickAction()).performClick();shot("payment");tap("结算方式");ui.onNodeWithText("现金").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick);ui.waitForIdle();back();back()
+            tap("林悦");ui.onNodeWithText("医生档案").assertDoesNotExist();shot("personal");ui.onNode(hasText("记结算") and hasClickAction()).performClick();shot("payment");tap("结算方式");ui.onNodeWithText("现金").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick);ui.waitForIdle();back();back()
             back()
             ui.onNodeWithTag("add").performClick()
             ui.onNodeWithTag("entry_purchase").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             ui.onNodeWithText("院外").assertDoesNotExist()
-            shot("purchase")
+            tap("归属终端");ui.onNodeWithTag("搜索医院或药店").performTextReplacement("康宁大药房连锁");tap(longName);shot("purchase")
             back()
             ui.onNodeWithTag("add").performClick()
             ui.onNodeWithTag("entry_sales").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             ui.waitUntil(10000){ui.onNodeWithText("销售日期").isDisplayed()}
             shot("entry")
-            tap("销售日期");shot("sales-calendar");tap("本月")
+            tap("销售日期")
+            check(ui.onNodeWithText("今天").fetchSemanticsNode().boundsInRoot.top>ui.onNodeWithText("自定义区间").fetchSemanticsNode().boundsInRoot.bottom)
+            shot("sales-calendar");tap("本月")
             tap("客户")
+            ui.onNodeWithText("常用客户").assertIsDisplayed()
             shot("picker")
             tap("林悦")
+            tap("药店（选填）");tap(longName)
             shot("monthly")
             back()
             ui.onNodeWithTag("settings").performClick()
@@ -145,7 +159,12 @@ class VisualCheckTest {
             tap("终端管理");shot("terminals");tap("药店");shot("pharmacies");back()
             tap("客户管理")
             shot("manage")
-            tap("新增客户");tap("批量新增");shot("batch-contacts");back()
+            tap("新增客户")
+            ui.waitUntil(10000){ui.onNodeWithTag("医院名称",useUnmergedTree=true).isDisplayed()}
+            ui.onNodeWithText("明湖医院").assertDoesNotExist()
+            ui.onNodeWithTag("医院名称",useUnmergedTree=true).performClick()
+            ui.waitUntil(10000){ui.onNodeWithText("明湖医院").isDisplayed()}
+            tap("批量新增");shot("batch-contacts");back()
             ui.waitUntil(10000){ui.onNodeWithText("吴辰").isDisplayed()}
             shot("customers")
             tap("全部医院");tap("明湖医院")
@@ -164,6 +183,9 @@ class VisualCheckTest {
             ui.onNodeWithText("产品 A ·",substring=true).performClick()
             ui.waitForIdle()
             ui.waitUntil(10000){ui.onNodeWithText("编辑产品").isDisplayed()}
+            ui.onNodeWithText("针剂").assertDoesNotExist()
+            ui.onNodeWithContentDescription("针剂").assertIsDisplayed()
+            shot("edit-product")
             ui.onNode(hasScrollToIndexAction(),useUnmergedTree=true).performScrollToNode(hasText("删除产品"))
             tap("删除产品");shot("remove-product");confirm("确认删除")
             ui.waitUntil(10000){ui.onNodeWithText("产品管理").isDisplayed()}

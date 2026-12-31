@@ -50,19 +50,6 @@ internal fun Months(period:String,range:Boolean=false,close:()->Unit,choose:(Str
     var end by remember {mutableStateOf(if(period.length==7)m.atEndOfMonth().toString() else period.takeLast(10))}
     AlertDialog(close,title={Text(if(range)"选择日期" else "选择月份")},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
-                val today=LocalDate.now()
-                val quick=buildList {
-                    if(range){add("今天" to today.toString());add("昨天" to today.minusDays(1).toString())}
-                    add("本月" to YearMonth.now().toString());add("上月" to YearMonth.now().minusMonths(1).toString())
-                }
-                for((label,value) in quick){
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.primary.copy(.09f))
-                        .clickable {choose(if(value.length==10)value+"/"+value else value)}.heightIn(min=40.dp),contentAlignment=Alignment.Center){
-                        Text(label,fontSize=14.sp,color=MaterialTheme.colorScheme.primary)
-                    }
-                }
-            }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
                 IconButton({year--},enabled=year>1900){Icon(Icons.Outlined.Remove,"上一年")}
                 Text("$year 年",fontWeight=FontWeight.Bold)
@@ -84,8 +71,25 @@ internal fun Months(period:String,range:Boolean=false,close:()->Unit,choose:(Str
                 DateButton("结束日期",end){end=it}
                 if(start>end)Text("结束日期不能早于开始日期")
             }
-        }},confirmButton={if(range)TextButton({choose("$start/$end")},enabled=start<=end){Text("应用区间")}},
-        dismissButton={TextButton(close){Text("取消")}})
+        }},confirmButton={Column {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                TextButton(close){Text("取消")}
+                if(range)TextButton({choose("$start/$end")},enabled=start<=end){Text("应用区间")}
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                val today=LocalDate.now()
+                val quick=buildList {
+                    if(range){add("今天" to today.toString());add("昨天" to today.minusDays(1).toString())}
+                    add("本月" to YearMonth.now().toString());add("上月" to YearMonth.now().minusMonths(1).toString())
+                }
+                for((label,value) in quick){
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.primary.copy(.09f))
+                        .clickable {choose(if(value.length==10)value+"/"+value else value)}.heightIn(min=48.dp),contentAlignment=Alignment.Center){
+                        Text(label,fontSize=14.sp,color=MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+        }})
 }
 
 internal fun sourcePath(label:String,period:String)="source/"+label+"/"+period.replace("/","~")
@@ -333,9 +337,6 @@ internal fun Doctor(id:String,go:(String)->Unit,back:()->Unit){
                 OutlinedButton({go("$path/$id")},Modifier.weight(1f),enabled=path!="move" || d.left(id)>0){Text(label)}
             }
         }}
-        if(d.doctors.containsKey(id))item {
-            MenuRow(if(d.doctors[id]?.archived==true)"医生档案 · 已删除" else "医生档案",Icons.Outlined.Person){go("detail/"+id)}
-        }
         item {Segments(listOf("全部","纯销","结算","转账"),filter){filter=it}}
         val shown=events.filter {filter==0 || it.first.kind+1==filter}
         if(shown.isEmpty())item {Caption("暂无记录")}
