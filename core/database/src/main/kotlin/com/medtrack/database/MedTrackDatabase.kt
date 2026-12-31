@@ -49,12 +49,13 @@ interface SettingsDao {
     Customer::class, Affiliation::class, FieldDefinition::class, FieldValue::class, Product::class,
     SalesOption::class,SalesConfig::class,Sale::class,SourceChoice::class,
     Voucher::class,Allocation::class,FinanceOption::class,Appearance::class,MonthlyGoal::class,ProductRate::class,BookEntry::class,
-    Purchase::class, PerformanceRule::class, BusinessMode::class, ProductMode::class, Revision::class], version = 14,
+    Purchase::class, PerformanceRule::class, BusinessMode::class, ProductMode::class, Revision::class, StockProduct::class, StockLink::class, StockCount::class], version = 15,
     autoMigrations = [androidx.room.AutoMigration(from = 1, to = 2),androidx.room.AutoMigration(from = 2, to = 3),androidx.room.AutoMigration(from = 3, to = 4),androidx.room.AutoMigration(from = 4, to = 5),androidx.room.AutoMigration(from = 5, to = 6),androidx.room.AutoMigration(from = 6, to = 7),androidx.room.AutoMigration(from = 7, to = 8),androidx.room.AutoMigration(from = 8, to = 9),androidx.room.AutoMigration(from = 9, to = 10),
         androidx.room.AutoMigration(from = 10, to = 11, spec = TerminalMigration::class),
         androidx.room.AutoMigration(from = 11, to = 12, spec = PairedMigration::class),
-        androidx.room.AutoMigration(from = 12, to = 13),androidx.room.AutoMigration(from = 13, to = 14)], exportSchema = true)
+        androidx.room.AutoMigration(from = 12, to = 13),androidx.room.AutoMigration(from = 13, to = 14),androidx.room.AutoMigration(from = 14, to = 15)], exportSchema = true)
 abstract class MedTrackDatabase : RoomDatabase() {
+    abstract fun stock():StockDao
     abstract fun finance():FinanceDao
     abstract fun sales():SalesDao
     abstract fun contacts(): ContactDao

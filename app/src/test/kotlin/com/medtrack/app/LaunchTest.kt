@@ -298,29 +298,29 @@ class LaunchTest {
         back();click("确认")
         compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
         compose.onNodeWithText("放弃本次修改？").assertDoesNotExist()
-        click("新增客户");click("批量新增");back()
+        click("新增客户");click("粘贴名单，智能识别");back()
         compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
     }
 
     @Test fun editParsedContactBeforeConfirm(){
-        settings();click("客户管理");click("新增客户");click("批量新增")
-        compose.onNode(hasSetTextAction()).performTextReplacement("主任医师 心内科 赵五 蓝天医院")
+        settings();click("客户管理");click("新增客户");click("粘贴名单，智能识别")
+        compose.onNode(hasSetTextAction()).performTextReplacement("主任医师 心内科 赵五 蓝天医院\n王七 星河医院 骨科")
         click("检查并预览")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("修改"))
-        click("修改")
+        compose.onAllNodesWithText("修改")[0].performClick()
         compose.onNodeWithTag("姓名").performTextReplacement("赵六")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("确定并重新校验"))
         click("确定并重新校验")
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("确认新增 1 人"))
-        click("确认新增 1 人")
-        compose.waitUntil(10000){compose.onNodeWithText("已新增 1 位客户").isDisplayed()}
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("确认新增 2 人"))
+        click("确认新增 2 人")
+        compose.waitUntil(10000){compose.onNodeWithText("已新增 2 位客户").isDisplayed()}
         back()
         compose.waitUntil(10000){compose.onNodeWithText("赵六").isDisplayed()}
         compose.onNodeWithText("赵五").assertDoesNotExist()
     }
 
     @Test fun batchImport(){
-        settings();click("客户管理");click("新增客户");click("批量新增")
+        settings();click("客户管理");click("新增客户");click("粘贴名单，智能识别")
         compose.onNode(hasSetTextAction()).performTextReplacement("林一，星河医院，内科\n林一，星河医院，内科\n王二，蓝天医院，外科")
         compose.onNodeWithText("Excel / CSV 导入").assertDoesNotExist()
         click("检查并预览");click("确认新增 2 人")
@@ -328,10 +328,40 @@ class LaunchTest {
         compose.onNode(hasSetTextAction()).performTextReplacement("林一，星河医院，内科\n林一，南山医院，内科\n错误行")
         click("检查并预览");click("确认新增 1 人")
         compose.waitUntil(10000){compose.onNodeWithText("已新增 1 位客户").isDisplayed()}
-        back();click("新增客户");click("批量新增")
+        back();click("新增客户");click("粘贴名单，智能识别")
         compose.onNode(hasSetTextAction()).performTextReplacement("张三 星河医院 骨科")
-        click("检查并预览");click("确认新增 1 人")
-        compose.waitUntil(10000){compose.onNodeWithText("已新增 1 位客户").isDisplayed()}
+        click("检查并预览")
+        compose.onNodeWithTag("姓名 *").assertTextContains("张三")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存客户"))
+        click("保存客户")
+        compose.waitUntil(10000){compose.onNodeWithText("张三").isDisplayed()}
+    }
+
+    @Test fun stockWithoutPurchase(){
+        fun awaitBoard(){
+            try {compose.waitUntil(10000){compose.onNodeWithTag("add").isDisplayed()}}
+            catch(e:ComposeTimeoutException){throw AssertionError(compose.onAllNodes(isRoot()).printToString(),e)}
+        }
+        createProduct();addCustomer()
+        settings();click("业务管理");click("进货管理");click("库存管理");click("盘点终端")
+        click("星河医院");click("确定 · 1 家")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存设置"))
+        click("保存设置")
+        compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
+        back()
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("entry_purchase").assertDoesNotExist()
+        compose.onNodeWithTag("entry_stocktake").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000){compose.onNodeWithTag("实盘星河医院").isDisplayed()}
+        compose.onNodeWithTag("实盘星河医院").performTextReplacement("36")
+        click("确认保存 · 1 家")
+        awaitBoard()
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("entry_stocktake").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000){compose.onNodeWithTag("实盘星河医院").isDisplayed()}
+        compose.onNodeWithTag("实盘星河医院").performTextReplacement("0")
+        click("确认保存 · 1 家");click("确认更新")
+        awaitBoard()
     }
 
     @Test fun compactBusiness(){

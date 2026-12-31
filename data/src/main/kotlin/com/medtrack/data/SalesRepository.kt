@@ -120,6 +120,8 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
     }
     suspend fun delete(p:Product)=db.withTransaction {
         require(!dao.used(p.id)) { "已有业务记录，请停用产品" }
+        db.stock().disable(p.id)
+        db.stock().unlink(p.id)
         dao.remove(p)
     }
     suspend fun switchSource(key:String,monthly:Boolean)=db.withTransaction {

@@ -263,6 +263,11 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
     val p=d.current
     var choosing by remember {mutableStateOf(false)}
     var channels by rememberSaveable(p?.id,d.mode){mutableStateOf(d.mode.channels)}
+    var tracking by rememberSaveable(p?.id,d.tracking){mutableStateOf(d.tracking)}
+    var links by remember(p?.id,d.linked){mutableStateOf(d.linked)}
+    var picking by remember {mutableStateOf(false)}
+    val terminals=d.terminals(channels)
+    if(picking)StockChoices(terminals,links,{picking=false}){links=it;picking=false}
     var purchases by rememberSaveable(p?.id,d.mode){mutableStateOf(d.mode.purchases)}
     var busy by remember {mutableStateOf(false)}
     var error by remember {mutableStateOf("")}
@@ -275,6 +280,9 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
             ModeToggle("药店销售",channels){channels=it}
             HorizontalDivider()
             ModeToggle("进货管理",purchases){purchases=it}
+            HorizontalDivider()
+            ModeToggle("库存管理",tracking){tracking=it}
+            if(tracking)Selector("盘点终端","已选 "+terminals.count {it.id in links}+" 家",Icons.Outlined.Inventory2){picking=true}
         }}
         item {Caption("底栏预览")}
         item {
@@ -290,12 +298,12 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
         item {Button({
             busy=true
             scope.launch(Dispatchers.Main.immediate){
-                try {repo.setBusiness(p.id,channels,purchases);back()}
+                try {repo.businessSettings(p.id,channels,purchases,tracking,links);back()}
                 catch(e:CancellationException){throw e}
                 catch(_:Exception){error="保存失败，请重试"}
                 finally {busy=false}
             }
-        },Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=p.active && !busy && (channels!=d.mode.channels || purchases!=d.mode.purchases)){Text("保存设置")}}
+        },Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=p.active && !busy && (channels!=d.mode.channels || purchases!=d.mode.purchases || tracking!=d.tracking || tracking && links!=d.linked)){Text("保存设置")}}
     }
     Failure(error){error=""}
 }
@@ -304,7 +312,7 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
 private fun ModeToggle(title:String,checked:Boolean,change:(Boolean)->Unit){
     Row(Modifier.fillMaxWidth().clickable {change(!checked)},verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
         Column(Modifier.weight(1f).padding(end=12.dp,top=8.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){BadgeIcon(if(title=="药店销售")Icons.Outlined.LocalPharmacy else Icons.Outlined.Inventory2);Text(title,style=MaterialTheme.typography.titleMedium)}
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){BadgeIcon(when(title){"药店销售"->Icons.Outlined.LocalPharmacy;"库存管理"->Icons.Outlined.Warehouse;else->Icons.Outlined.Inventory2});Text(title,style=MaterialTheme.typography.titleMedium)}
         }
         Switch(checked,change)
     }

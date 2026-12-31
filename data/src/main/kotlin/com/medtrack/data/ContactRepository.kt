@@ -113,7 +113,7 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
         result
     }
 
-    suspend fun saveItem(item:DirectoryItem)=db.withTransaction {
+    suspend fun saveItem(item:DirectoryItem,inventoryChanges:Map<String,Boolean> = emptyMap())=db.withTransaction {
         require(item.kind!=Kind.PHARMACY || !isPharmacyHeader(item.name)) {"请填写实际药店名称，不能使用表头"}
         require(item.name.isNotBlank()) { "请填写名称" }
         if(item.kind==Kind.DEPARTMENT) require(dao.item(item.parent)?.kind==Kind.HOSPITAL) { "请选择所属医院" }
@@ -132,6 +132,10 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
         val old=dao.item(item.id)
         require(old==null || old.kind==item.kind && (item.kind==Kind.PHARMACY || old.parent==item.parent)) { "不能更换字典归属" }
         dao.save(item.copy(name=item.name.trim()))
+        inventoryChanges.forEach {(product,selected)->
+            require(item.kind==Kind.HOSPITAL || item.kind==Kind.PHARMACY)
+            if(selected)db.stock().link(listOf(StockLink(product,item.id))) else db.stock().remove(item.id,product)
+        }
     }
     suspend fun field(f:FieldDefinition)=db.withTransaction {
         require(f.name.isNotBlank()) { "请填写字段名称" }

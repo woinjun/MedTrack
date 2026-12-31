@@ -14,7 +14,7 @@ private const val LIMIT=32*1024*1024
 private val magic="MEDTRACK-5-01".toByteArray()
 private val tables=listOf("app_settings","dashboard_widgets","DirectoryItem","Customer","Affiliation",
     "FieldDefinition","FieldValue","Product","SalesOption","SalesConfig","Sale","SourceChoice",
-    "Voucher","Allocation","FinanceOption","Appearance","MonthlyGoal","ProductRate","BookEntry","Purchase","PerformanceRule","BusinessMode","ProductMode","Revision")
+    "Voucher","Allocation","FinanceOption","Appearance","MonthlyGoal","ProductRate","BookEntry","Purchase","PerformanceRule","BusinessMode","ProductMode","Revision","StockProduct","StockLink","StockCount")
 internal fun randomBytes(n:Int)=ByteArray(n).also {SecureRandom().nextBytes(it)}
 internal fun derive(password:String,salt:ByteArray):ByteArray {
     val spec=PBEKeySpec(password.toCharArray(),salt,600000,256)
@@ -76,7 +76,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         val buf=Bounded()
         try {
             val out=DataOutputStream(buf)
-            out.writeInt(14);out.writeLong(System.currentTimeMillis())
+            out.writeInt(15);out.writeLong(System.currentTimeMillis())
             val secrets=db.contacts().fields().filter {it.type==FieldType.SECRET}.map {it.id}.toSet()
             for(table in tables) {
                 val names=fields(table)
@@ -146,10 +146,10 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
     private suspend fun unpack(bytes:ByteArray,files:MutableList<File>?):String {
         val src=DataInputStream(bytes.inputStream())
         val version=src.readInt()
-        require(version in 5..14) {"不支持的备份版本"}
+        require(version in 5..15) {"不支持的备份版本"}
         val time=Instant.ofEpochMilli(src.readLong()).atZone(ZoneId.systemDefault()).toLocalDateTime().withNano(0)
         if(files!=null) tables.reversed().forEach {sql.execSQL("DELETE FROM `$it`")}
-        val counts=tables.dropLast((if(version<14)2 else 0)+when(version){5->6;6->4;7->3;8->1;else->0}).associateWith {loadRows(src,it,files!=null,version)}
+        val counts=tables.dropLast((if(version<15)3 else 0)+(if(version<14)2 else 0)+when(version){5->6;6->4;7->3;8->1;else->0}).associateWith {loadRows(src,it,files!=null,version)}
         val n=src.readInt()
         require(n in 0..counts.getValue("Voucher"))
         val vouchers=if(files!=null) db.finance().documents().filter {it.receipt!=""}.associateBy {it.id}.toMutableMap() else null
@@ -179,9 +179,16 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         if(files!=null && version<11)linkLegacyPharmacies(sql)
         if(files!=null && version<12)activatePairedRules(sql)
         if(files!=null) verify()
-        return "$time\n进货 ${counts["Purchase"]?:0} 笔 · 考核规则 ${counts["PerformanceRule"]?:0} 条\n结算及转账 ${counts["BookEntry"]?:0} 笔\n客户 ${counts["Customer"]} · 产品 ${counts["Product"]} · 销量行 ${counts["Sale"]}\n单据 ${counts["Voucher"]} · 抵扣 ${counts["Allocation"]} · 凭证 $n"
+        return "$time\n库存盘点 ${counts["StockCount"]?:0} 条 · 进货 ${counts["Purchase"]?:0} 笔 · 考核规则 ${counts["PerformanceRule"]?:0} 条\n结算及转账 ${counts["BookEntry"]?:0} 笔\n客户 ${counts["Customer"]} · 产品 ${counts["Product"]} · 销量行 ${counts["Sale"]}\n单据 ${counts["Voucher"]} · 抵扣 ${counts["Allocation"]} · 凭证 $n"
     }
     private suspend fun verify() {
+        for(table in listOf("StockProduct","StockLink","StockCount")){
+            sql.query("SELECT 1 FROM $table s LEFT JOIN Product p ON s.product=p.id WHERE p.id IS NULL LIMIT 1").use {require(!it.moveToFirst()){"库存产品不存在"}}
+            if(table!="StockProduct")sql.query("SELECT 1 FROM $table s LEFT JOIN DirectoryItem d ON s.terminal=d.id WHERE d.id IS NULL OR d.kind NOT IN ('HOSPITAL','PHARMACY') LIMIT 1").use {require(!it.moveToFirst()){"库存终端无效"}}
+        }
+        sql.query("SELECT day,quantity FROM StockCount").use {while(it.moveToNext()){
+            require(java.time.LocalDate.parse(it.getString(0)).toString()==it.getString(0) && it.getLong(1) in 0..999999999999L){"盘点数据无效"}
+        }}
         sql.query("SELECT 1 FROM DirectoryItem d LEFT JOIN DirectoryItem h ON h.id=d.parent WHERE d.kind='PHARMACY' AND d.parent!='' AND (h.id IS NULL OR h.kind!='HOSPITAL') LIMIT 1").use {require(!it.moveToFirst()) {"药店关联医院不存在"}}
         sql.query("SELECT 1 FROM Purchase p JOIN DirectoryItem d ON d.id=p.hospital WHERE d.kind NOT IN ('HOSPITAL','PHARMACY') LIMIT 1").use {require(!it.moveToFirst()) {"进货终端类型错误"}}
         sql.query("SELECT 1 FROM Sale s LEFT JOIN DirectoryItem d ON d.id=s.pharmacyId WHERE s.pharmacyId IS NOT NULL AND (d.id IS NULL OR d.kind!='PHARMACY' OR s.outlet IS NULL OR s.outlet='') LIMIT 1").use {require(!it.moveToFirst()) {"纯销药店关联错误"}}

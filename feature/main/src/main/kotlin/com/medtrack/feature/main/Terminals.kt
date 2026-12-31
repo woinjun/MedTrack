@@ -9,7 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.medtrack.data.ContactRepository
+import com.medtrack.data.*
 import com.medtrack.database.*
 import kotlinx.coroutines.*
 
@@ -55,18 +55,31 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
         var error by remember {mutableStateOf("")}
         var busy by remember {mutableStateOf(false)}
         val scope=rememberCoroutineScope()
+        val changes=remember(row){mutableStateMapOf<String,Boolean>()}
+        val products=d.products.filter {it.active && it.id in d.stock.products && (kind==Kind.HOSPITAL || d.settings(it.id).mode().channels)}
+        var stockPicker by remember(row){mutableStateOf(false)}
+        fun enabled(id:String)=changes[id]?: (row.id in d.stock.terminals(id))
         fun save(value:DirectoryItem){
             if(busy)return
             busy=true
             scope.launch {
-                try {repo.saveItem(value);edit=null;query=""}
+                try {repo.saveItem(value,changes.toMap());edit=null;query=""}
                 catch(e:CancellationException){throw e}
                 catch(e:IllegalArgumentException){error=e.message.orEmpty()}
                 catch(_:Exception){error="保存失败，请检查名称或重试。"}
                 finally {busy=false}
             }
         }
-        if(selecting){
+        if(stockPicker){
+            Sheet("库存管理",{stockPicker=false}){
+                LazyColumn(Modifier.heightIn(max=320.dp)){
+                    items(products,key={it.id}){p->
+                        Line(p.full,"",if(enabled(p.id))"已开启" else "关闭",p.symbol){changes[p.id]=!enabled(p.id)}
+                    }
+                }
+                Button({stockPicker=false},Modifier.fillMaxWidth()){Text("完成选择")}
+            }
+        }else if(selecting){
             Sheet("关联医院",{selecting=false}){
                 var draft by remember {mutableStateOf(links)}
                 var search by remember {mutableStateOf("")}
@@ -83,6 +96,7 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
         }else Sheet((if(exists)"编辑" else "新增")+label,{if(!busy)edit=null}){
             Input(label+"名称",name){name=it;error=""}
             if(kind==Kind.PHARMACY)Selector("关联医院",if(links.size>1)"已选 "+links.size+" 家" else d.names[parent].orEmpty(),Kind.HOSPITAL.terminalIcon){selecting=true}
+            if(products.isNotEmpty())Selector("库存管理","已选 "+products.count {enabled(it.id)}+" 个产品",Icons.Outlined.Inventory2){stockPicker=true}
             if(exists)Caption("停用后不再出现在录入选项中，历史账目会保留。")
             if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
             Button({save(row.copy(name=name.trim(),parent=parent,additionalHospitals=extra))},Modifier.fillMaxWidth(),enabled=!busy && name.isNotBlank() && (kind!=Kind.PHARMACY || parent.isNotEmpty())){Text("保存"+label)}

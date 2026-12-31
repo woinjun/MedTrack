@@ -10,6 +10,7 @@ import com.medtrack.feature.main.*
 import com.medtrack.designsystem.MedTrackTheme
 import com.medtrack.model.ThemeMode
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +62,11 @@ class VisualCheckTest {
                     sales.post(BookEntry(product=p.id,customer=c.id,date=m.atEndOfMonth().toString(),method="现金",cents=300000))
                     if(i==0)for(j in 1..minOf(11,m.monthValue-1))sales.record(SaleInput(c.id,p.id,"_",m.minusMonths(j.toLong()).toString(),true,(450L+j*379%670)*1000))
                 }
+                val terminals=db.contacts().directory().first().filter {it.kind==Kind.HOSPITAL || it.kind==Kind.PHARMACY && it.name=="康宁药房"}
+                sales.businessSettings(p.id,true,true,true,terminals.map {it.id}.toSet())
+                sales.takeStock(p.id,m.minusMonths(2).atEndOfMonth().toString(),mapOf(mainHospital.id to 1050000L))
+                sales.buy(Purchase(product=p.id,hospital=mainHospital.id,date=m.minusMonths(1).atDay(1).toString(),monthly=true,quantity=500000))
+                sales.takeStock(p.id,m.minusMonths(1).atEndOfMonth().toString(),terminals.filter {it.name!="青禾医院"}.associate {it.id to when(it.name){"明湖医院"->675000L;"南山医院"->240000L;"江湾医院"->95000L;else->63000L}})
             }
             ui.setContent {if(visible.value)MedTrackTheme(theme.value){MedTrackApp(MainState(loaded=true),{},contacts,sales,Exchange(db))}}
             fun shot(name:String){
@@ -107,13 +113,21 @@ class VisualCheckTest {
             ui.onNodeWithText("院外").assertDoesNotExist()
             ui.onNodeWithText("院内").assertDoesNotExist()
             ui.onNodeWithText("返回  /  明湖医院").performClick()
-            ui.onNodeWithTag("tab_3").performClick()
             fun tap(t:String){
                 ui.waitUntil(10000){ui.onNodeWithText(t).isDisplayed()}
                 ui.onNodeWithText(t).performClick()
                 ui.waitForIdle()
             }
             fun back(){ui.onNodeWithContentDescription("返回").performClick();ui.waitForIdle()}
+            tap("库存");shot("inventory")
+            tap("明湖医院");shot("stock-detail");back()
+            tap("库存盘点")
+            ui.onNodeWithTag("实盘南山医院").performTextReplacement("220")
+            ui.onNodeWithTag("实盘明湖医院").performTextReplacement("0")
+            shot("stocktake")
+            tap("确认保存 · 2 家")
+            ui.waitUntil(10000){ui.onNodeWithText("220 盒").isDisplayed()}
+            ui.onNodeWithTag("tab_3").performClick()
             ui.waitUntil(10000){ui.onNodeWithText("明湖医院").isDisplayed()}
             shot("balance")
             tap("明湖医院")
@@ -164,7 +178,7 @@ class VisualCheckTest {
             ui.onNodeWithText("明湖医院").assertDoesNotExist()
             ui.onNodeWithTag("医院名称",useUnmergedTree=true).performClick()
             ui.waitUntil(10000){ui.onNodeWithText("明湖医院").isDisplayed()}
-            tap("批量新增");shot("batch-contacts");back()
+            tap("粘贴名单，智能识别");shot("batch-contacts");back()
             ui.waitUntil(10000){ui.onNodeWithText("吴辰").isDisplayed()}
             shot("customers")
             tap("全部医院");tap("明湖医院")

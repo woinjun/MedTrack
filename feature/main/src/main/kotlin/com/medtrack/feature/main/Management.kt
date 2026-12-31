@@ -13,7 +13,7 @@ import com.medtrack.data.*
 import kotlinx.coroutines.*
 
 @Composable
-internal fun BatchContacts(contacts:ContactRepository,raw:String,update:(String)->Unit,single:()->Unit,back:()->Unit) {
+internal fun BatchContacts(contacts:ContactRepository,raw:String,update:(String)->Unit,single:(List<String>)->Unit,back:()->Unit) {
     val scope=rememberCoroutineScope()
     var preview by remember {mutableStateOf<ContactBatch?>(null)}
     var message by remember {mutableStateOf("")}
@@ -30,6 +30,7 @@ internal fun BatchContacts(contacts:ContactRepository,raw:String,update:(String)
             try {
                 val result=contacts.batch(input,approved)
                 if(approved==null){
+                    if(result.drafts.size==1 && result.rows.size==1){single(result.drafts.single().values);return@launch}
                     preview=result
                     message="可新增 "+result.rows.size+" 人，跳过 "+result.skipped.size+" 行"
                 } else {
@@ -59,7 +60,7 @@ internal fun BatchContacts(contacts:ContactRepository,raw:String,update:(String)
     }
     BackHandler {if(!busy)back()}
     Page("新增客户",{if(!busy)back()}) {
-        item {Segments(listOf("单个新增","批量新增"),1){if(it==0 && !busy)single()}}
+
         item {Paper {
             Text("粘贴名单",style=MaterialTheme.typography.titleMedium)
             key(generation){

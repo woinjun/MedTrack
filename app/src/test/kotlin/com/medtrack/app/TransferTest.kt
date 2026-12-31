@@ -198,6 +198,56 @@ class TransferTest {
             assertEquals(15000L,db.sales().lines().first().single().sale.quantity)
         } finally {db.close()}
     }
+    @Test fun inventoryIsolationAndCorrections()=runBlocking {
+        val db=open()
+        try {
+            val repo=SalesRepository(db)
+            val p=Product(name="A")
+            val other=Product(name="B")
+            repo.product(p);repo.product(other)
+            val h=DirectoryItem(kind=Kind.HOSPITAL,name="医院")
+            val shop=DirectoryItem(kind=Kind.PHARMACY,name="药店",parent=h.id)
+            val contacts=ContactRepository(db)
+            contacts.saveItem(h);contacts.saveItem(shop)
+            val day="2025-01-31"
+            val first=mapOf(h.id to 120000L,shop.id to 0L)
+            assertTrue(runCatching {repo.takeStock(p.id,day,first)}.isFailure)
+            repo.businessSettings(p.id,true,false,true,setOf(h.id))
+            assertTrue(runCatching {repo.takeStock(p.id,day,first)}.isFailure)
+            assertTrue(repo.inventory.first().counts.isEmpty())
+            contacts.saveItem(shop,mapOf(p.id to true))
+            repo.takeStock(p.id,day,first)
+            assertTrue(runCatching {repo.takeStock(other.id,day,first)}.isFailure)
+            assertTrue(runCatching {repo.takeStock(p.id,day,first)}.isFailure)
+            assertTrue(runCatching {repo.product(p.copy(spec="改规格"))}.isFailure)
+            repo.takeStock(p.id,day,mapOf(h.id to 110000L),first)
+            assertEquals(0L,db.stock().quantity(p.id,shop.id,day))
+            assertEquals(110000L,db.stock().quantity(p.id,h.id,day))
+            repo.businessSettings(p.id,true,false,false,emptySet())
+            assertTrue(repo.inventory.first().products.isEmpty())
+            assertEquals(2,repo.inventory.first().counts.size)
+            Portable(db,java.io.File(ctx.filesDir,newId())).clearBusiness()
+            assertEquals(Inventory(),repo.inventory.first())
+            assertTrue(repo.lines.first().isEmpty())
+        }finally {db.close()}
+    }
+
+    @Test fun inventoryComparison(){
+        val a=StockCount("p","h","2025-01-31",100000)
+        val b=a.copy(day="2025-02-28",quantity=89000)
+        val sale=ActivityRow("h","2025-02",null,30000,"2025-02-01",b.day,sale=Sale(batch="b",bucket="k",customer="c",product="p",channel="_",month="2025-02",day=null,hospital="h",department=null,hospitalName="H",departmentName="",quantity=30000,unit="盒",description="",note=""),pharmacy=false)
+        val order=sale.copy(sale=null,order=Purchase(product="p",hospital="h",date="2025-02-01",monthly=true,quantity=20000),quantity=20000)
+        val store=sale.copy(sale=sale.sale!!.copy(pharmacyId="store"),pharmacy=true)
+        assertEquals("store",store.stockTerminal())
+        assertNull(listOf(order).reconcile(a,b))
+        assertNull(listOf(order,sale.copy(start=a.day)).reconcile(a,b))
+        assertEquals(StockCheck(20000,30000,90000,-1000),listOf(order,store,sale).reconcile(a,b))
+        assertNull(listOf(sale).supplyDays(b))
+        val quarterly=listOf(sale,sale.copy(month="2025-01"),sale.copy(month="2024-12"))
+        assertEquals(89L,quarterly.supplyDays(b))
+        assertNull(quarterly.supplyDays(b.copy(product="other")))
+    }
+
     @Test fun backupAndRestore()=runBlocking {
         val a=open()
         val b=open()
@@ -226,6 +276,8 @@ class TransferTest {
             val review=runCatching {sales.record(total)}.exceptionOrNull() as ReviewSale
             sales.record(total,review.signature,true)
             DashboardRepository(a).save(Board(look=Appearance(font=115),tiles=listOf(defaultTile("SALES"))))
+            sales.businessSettings(product.id,true,true,true,setOf(h.id))
+            sales.takeStock(product.id,"2025-01-31",mapOf(h.id to 125000L))
             val bytes=Portable(a,dir).create("test-pass")
             val target=Portable(b,dir)
             b.settingsDao().save(AppSettingsEntity(spaceName="原账本"))
@@ -242,6 +294,7 @@ class TransferTest {
             assertEquals("示例甲",b.contacts().customers().first().single().name)
             assertEquals(Overview(60000,60000,200000),FinanceRepository(b).ledger.first().overview())
             val restored=SalesRepository(b)
+            assertEquals(sales.inventory.first(),restored.inventory.first())
             val line=restored.lines.first().single {it.counted}
             assertEquals(35000L,line.sale.quantity)
             restored.switchSource(line.sale.bucket,false)

@@ -196,10 +196,14 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                 if(managingFields){
                     BackHandler {managingFields=false}
                     FieldsPage(fields,repo,submit){managingFields=false}
-                } else if(bulk) BatchContacts(repo,raw,{raw=it},{bulk=false},::leave) else {
+                } else if(bulk) BatchContacts(repo,raw,{raw=it},{v->
+                    person=person.copy(name=v[0],phone=v[4],note=v[5])
+                    repeat(3){labels[it]=v[it+1]}
+                    raw="";bulk=false
+                },{if(raw.isBlank() && person==initial && labels.toList()==original && edits.isEmpty())leave() else bulk=false}) else {
                 BackHandler {leave()}
                 Page(if(c==null) "新增客户" else "编辑客户",{if(!busy) leave()}) {
-                    if(c==null)item {Segments(listOf("单个新增","批量新增"),0){if(it==1 && !busy)bulk=true}}
+                    if(c==null)item {OutlinedButton({bulk=true},Modifier.fillMaxWidth(),enabled=!busy && person==initial && labels.toList()==original && edits.isEmpty()){Text("粘贴名单，智能识别")}}
                     item { Input("姓名 *",person.name) { person=person.copy(name=it) } }
                     item { Input("手机号",person.phone) { person=person.copy(phone=it) } }
                     items(listOf(Kind.HOSPITAL,Kind.DEPARTMENT,Kind.TITLE)){k->

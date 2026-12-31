@@ -57,11 +57,17 @@ private val tablet=ImageVector.Builder("Tablet",24.dp,24.dp,24f,24f).apply {
 internal val glyphs=listOf(Icons.Outlined.Vaccines,capsule,tablet,Icons.Outlined.Medication,Icons.Outlined.WaterDrop)
 internal val Product.symbol get()=glyphs.getOrNull(glyph?:0)?:glyphs.first()
 internal val Product.full get()=listOf(name,spec).filter {it.isNotBlank()}.joinToString(" · ")+(if(active)"" else "（已删除）")
-internal class Desk(selected:String,val products:List<Product>,val all:List<Sale>,val rates:List<ProductRate>,val entries:List<BookEntry>,val people:List<Customer>,val directory:List<DirectoryItem>,val rules:List<PerformanceRule>,val orders:List<Purchase>,val defaults:List<BusinessMode>,val overrides:List<ProductMode>,val select:(String)->Unit) {
+internal class Desk(selected:String,val products:List<Product>,val all:List<Sale>,val rates:List<ProductRate>,val entries:List<BookEntry>,val people:List<Customer>,val directory:List<DirectoryItem>,val rules:List<PerformanceRule>,val orders:List<Purchase>,val defaults:List<BusinessMode>,val overrides:List<ProductMode>,val stock:Inventory=Inventory(),val select:(String)->Unit) {
     val current=products.find {it.id==selected}?:products.firstOrNull {it.active}
     fun settings(id:String)=defaults.forProduct(id,overrides)
     val modes=settings(current?.id.orEmpty())
     val mode=modes.mode()
+    val tracking=current?.active==true && current.id in stock.products
+    val linked=stock.terminals(current?.id.orEmpty())
+    fun terminals(channels:Boolean)=directory.filter {it.active && (it.kind==Kind.HOSPITAL || channels && it.kind==Kind.PHARMACY && !isPharmacyHeader(it.name))}
+    val tracked=if(tracking)terminals(mode.channels).filter {it.id in linked}.sortedBy {it.kind!=Kind.HOSPITAL} else emptyList()
+    val counts=stock.counts.filter {it.product==current?.id}.groupBy {it.terminal}
+    val latest=tracked.mapNotNull {counts[it.id]?.firstOrNull()}
     val rows=all.filter {it.product==current?.id}
     val pharmacies=directory.filter {it.kind==Kind.PHARMACY}.map {it.id}.toSet()
     val activity=activityRows(current?.id.orEmpty(),rows,orders,pharmacies)
@@ -218,6 +224,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
             }
             Caption("全年合计  "+d.qty(data.sum()))
         }}
+        if(d.tracking)item {StockSummary(go)}
     }
     if(calendar)Months(period,true,close={calendar=false}){period=it;edit=null;calendar=false}
     if(choosing) ProductSheet {choosing=false}

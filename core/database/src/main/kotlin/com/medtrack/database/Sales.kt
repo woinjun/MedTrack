@@ -114,7 +114,7 @@ interface SalesDao {
     @Query("SELECT * FROM Affiliation WHERE customerId=:customer ORDER BY since") suspend fun affiliations(customer:String):List<Affiliation>
     @Query("SELECT * FROM Sale WHERE bucket=:key AND voided=0") suspend fun bucket(key:String):List<Sale>
     @Query("SELECT EXISTS(SELECT 1 FROM Sale WHERE batch=:batch)") suspend fun submitted(batch:String):Boolean
-    @Query("SELECT EXISTS(SELECT 1 FROM Sale WHERE product=:id UNION ALL SELECT 1 FROM Purchase WHERE product=:id)") suspend fun used(id:String):Boolean
+    @Query("SELECT EXISTS(SELECT 1 FROM Sale WHERE product=:id UNION ALL SELECT 1 FROM Purchase WHERE product=:id UNION ALL SELECT 1 FROM StockCount WHERE product=:id)") suspend fun used(id:String):Boolean
     @Query("SELECT EXISTS(SELECT 1 FROM Sale WHERE customer=:id)") suspend fun hasSales(id:String):Boolean
     @Query("SELECT * FROM SourceChoice WHERE bucket=:key ORDER BY seq DESC LIMIT 1") suspend fun choice(key:String):SourceChoice?
     @Query("""SELECT s.*, (s.voided=0 AND (s.day IS NULL) =

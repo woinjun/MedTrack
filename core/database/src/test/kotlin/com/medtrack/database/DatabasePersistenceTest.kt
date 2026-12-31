@@ -27,6 +27,7 @@ class DatabasePersistenceTest {
     @Test fun upgradeFrom188KeepsPastRules() = upgrade(11)
     @Test fun upgradeFrom191PreservesPurchases() = upgrade(12)
     @Test fun upgradeFrom192KeepsLedger() = upgrade(13)
+    @Test fun upgradeFrom212KeepsLedger() = upgrade(14)
     private fun upgrade(version:Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val directory = java.io.File("build/tmp/room-test").apply { mkdirs() }
@@ -43,7 +44,7 @@ class DatabasePersistenceTest {
                 }
             }
             if(version>=2) {
-                old.execSQL("INSERT INTO DirectoryItem VALUES('h','HOSPITAL','','示例医院',1)")
+                old.execSQL("INSERT INTO DirectoryItem(id,kind,parent,name,active) VALUES('h','HOSPITAL','','示例医院',1)")
                 old.execSQL("INSERT INTO Customer VALUES('c','示例客户','','h',NULL,NULL,'',0,1,1)")
                 old.execSQL("INSERT INTO Affiliation VALUES('a','c','h',NULL,1,NULL,'示例医院')")
             }
