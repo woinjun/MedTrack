@@ -337,6 +337,15 @@ class LaunchTest {
         compose.onNodeWithText("院外").assertDoesNotExist()
     }
 
+    @Test fun repeatedSettingsTapOpensOnlyOnce(){
+        val action=compose.onNodeWithTag("settings").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!
+        compose.runOnIdle {action();action()}
+        compose.waitForIdle()
+        compose.onNodeWithText("客户管理").assertIsDisplayed()
+        back()
+        compose.onNodeWithTag("settings").assertIsDisplayed()
+    }
+
     @Test fun versionAndReleaseNotes() {
         compose.onNodeWithTag("settings").performClick()
         fun visit(name:String) {
@@ -347,6 +356,7 @@ class LaunchTest {
         val version=BuildConfig.VERSION_NAME.substringBefore("-")
         compose.waitUntil(10000){compose.onNodeWithText("检查更新").isDisplayed()}
         compose.onNodeWithText("Medtrack  "+version).assertIsDisplayed()
+        compose.onNodeWithText("GitHub 仓库").assertIsDisplayed()
         compose.onNodeWithTag("GitHub 仓库地址").assertDoesNotExist()
         compose.onNodeWithText("核对已下载的 APK").assertDoesNotExist()
         compose.onNodeWithText("更新日志").assertIsDisplayed()

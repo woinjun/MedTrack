@@ -47,10 +47,9 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
             }
         }
     }
-    if(busy) AlertDialog({},text={Column {Text("正在处理，请稍候");LinearProgressIndicator()}},confirmButton={})
-    if(message!="") AlertDialog({message=""},text={Text(message)},confirmButton={TextButton({message=""}) {Text("知道了")}})
     when(path) {
         "sheet"->SheetPage(exchange,submit,back) {message=it}
+        "dav"->CloudPage(vault,exchange,lock,submit,back){message=it}
         "backup"->BackupPage(vault,exchange,lock,submit,back) {message=it}
         else->{
             var size by remember {mutableStateOf("")}
@@ -61,7 +60,7 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
                 val space=android.os.StatFs(ctx.filesDir.absolutePath).availableBytes
                 size="业务文件及数据库约 "+total/1024+" KB · 当前可用 "+space/1048576+" MB"
             }
-            LaunchedEffect(Unit) {footprint()}
+            LaunchedEffect(Unit) {withContext(Dispatchers.IO){footprint()}}
             val desk=LocalDesk.current
             var reset by remember {mutableStateOf<String?>(null)}
             val counts="客户 ${desk.people.size} · 产品 ${desk.products.size} · 结算与转账 ${desk.entries.size} 笔"
@@ -72,6 +71,7 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
             }},confirmButton={TextButton({reset=null;submit {
                 withContext(Dispatchers.IO+NonCancellable){
                     lock.configure(null,"")
+                    CloudBackup(lock,exchange.db).configure(null)
                     vault.clearBusiness()
                     ctx.cacheDir.listFiles().orEmpty().filter {it.isFile && it.name.startsWith("proof-")}.forEach {it.delete()}
                 }
@@ -83,7 +83,8 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
                 item {LocalCounts(desk)}
                 item {Caption("数据迁移与维护")}
                 item {Line("导入与导出","","",Icons.Outlined.SwapVert){go("sheet")}}
-                item {Line("加密备份与恢复",if(lock.auto)"每日自动备份已开启" else "","",Icons.Outlined.Backup){go("backup")}}
+                item {Line("本地备份与恢复",if(lock.auto)"每日自动备份已开启" else "","",Icons.Outlined.Backup){go("backup")}}
+                item {Line("WebDAV 云备份","","",Icons.Outlined.CloudQueue){go("dav")}}
                 item {Line("修改记录","","",Icons.Outlined.History){go("changes")}}
                 item {Line("数据安全检查","","",Icons.Outlined.VerifiedUser){submit {message=withContext(Dispatchers.IO){vault.audit()}}}}
                 item {Line("存储空间",size,"",Icons.Outlined.Storage){clean=true}}
@@ -96,6 +97,8 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
             }) {Text("清理")}},dismissButton={TextButton({clean=false}) {Text("取消")}})
         }
     }
+    if(busy) AlertDialog({},text={Column {Text("正在处理，请稍候");LinearProgressIndicator()}},confirmButton={})
+    if(message!="") AlertDialog({message=""},text={Text(message)},confirmButton={TextButton({message=""}) {Text("知道了")}})
 }
 
 @Composable
@@ -142,7 +145,7 @@ private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
             notify("自动备份已开启，首份备份已核对。")
         }
     }
-    Page("加密备份与恢复",back) {
+    Page("本地备份与恢复",back) {
         item {InfoCard("完整账本","包含敏感字段、月目标、分段单价和凭证。未加密前总大小上限 32 MB。密码遗忘无法恢复。")}
         item {Input("备份密码（至少 8 位）",key,secret=true) {key=it}}
         item {Input("再次输入（恢复时不用）",confirm,secret=true) {confirm=it}}

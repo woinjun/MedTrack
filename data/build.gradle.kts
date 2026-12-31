@@ -7,6 +7,7 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    implementation(libs.okhttp)
     api(project(":core:model"))
     api(project(":core:database"))
     api(libs.room.runtime)

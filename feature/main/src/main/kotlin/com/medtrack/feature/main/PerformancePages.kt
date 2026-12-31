@@ -82,7 +82,7 @@ internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>,compact:Boolea
             val qty=d.qty(items.sumOf {it.quantity})
             val cell=Modifier.weight(1f).clip(MaterialTheme.shapes.small)
                 .background(LocalContentColor.current.copy(.045f))
-                .then(if(open!=null)Modifier.clickable {open(label)} else Modifier)
+                .then(if(open!=null)Modifier.heightIn(min=48.dp).clickable {open(label)} else Modifier)
                 .padding(8.dp,5.dp)
             if(compact)Row(cell,verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                 Text(label,Modifier.weight(1f),color=hint,fontSize=12.sp)

@@ -1,5 +1,10 @@
 package com.medtrack.feature.main
 
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.core.content.edit
@@ -59,46 +64,62 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     }
     val prefs=remember {context.getSharedPreferences("medtrack.selection",android.content.Context.MODE_PRIVATE)}
     var selected by rememberSaveable {mutableStateOf(prefs.getString("product","").orEmpty())}
-    val products=sales?.products?.collectAsState(emptyList())?.value.orEmpty()
-    val lines=sales?.lines?.collectAsState(emptyList())?.value.orEmpty()
-    val rates=sales?.rates?.collectAsState(emptyList())?.value.orEmpty()
-    val entries=sales?.entries?.collectAsState(emptyList())?.value.orEmpty()
-    val people=contacts?.people?.collectAsState(emptyList())?.value.orEmpty()
-    val directory=contacts?.directory?.collectAsState(emptyList())?.value.orEmpty()
-    val rules=sales?.rules?.collectAsState(emptyList())?.value.orEmpty()
-    val orders=sales?.purchases?.collectAsState(emptyList())?.value.orEmpty()
-    val modes=sales?.modes?.collectAsState(emptyList())?.value.orEmpty()
-    val overrides=sales?.productModes?.collectAsState(emptyList())?.value.orEmpty()
+    val products=sales?.products?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+    val lines=sales?.lines?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+    val rates=sales?.rates?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+    val entries=sales?.entries?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+    val people=contacts?.people?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+    val directory=contacts?.directory?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+    val rules=sales?.rules?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+    val orders=sales?.purchases?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+    val modes=sales?.modes?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+    val overrides=sales?.productModes?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     var history by rememberSaveable {mutableStateOf("")}
-    val desk=remember(selected,history,products,lines,rates,entries,people,directory,rules,orders,modes,overrides) {
+    val snapshot by produceState<Desk?>(null,selected,history,products,lines,rates,entries,people,directory,rules,orders,modes,overrides) {
         val current=history.ifEmpty {selected.takeIf {id->products.any {it.id==id && it.active}}.orEmpty()}
-        Desk(current,products,lines.filter {it.counted}.map {it.sale},rates,entries,people,directory,rules,orders,modes,overrides){id->
+        value=withContext(Dispatchers.Default){Desk(current,products,lines.filter {it.counted}.map {it.sale},rates,entries,people,directory,rules,orders,modes,overrides){id->
             if(products.any {it.id==id && !it.active})history=id
             else {history="";selected=id;prefs.edit {putString("product",id)}}
-        }
+        }}
     }
+    val desk=snapshot?:return
     LaunchedEffect(desk.current?.id,desk.current?.active) {
         desk.current?.let {if(it.active && (it.id!=selected || history.isNotEmpty()))desk.select(it.id)}
     }
     CompositionLocalProvider(LocalDesk provides desk) {
-    NavHost(navController = nav, startDestination = "main") {
-        composable("main") { MainPages(sales, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
-        composable("source/{kind}/{period}"){entry->SourcePage(entry.arguments?.getString("kind").orEmpty(),entry.arguments?.getString("period").orEmpty().replace("~","/")){nav.popBackStack()}}
-        composable("performance/{month}"){entry->
-            val month=requireNotNull(entry.arguments?.getString("month"))
-            Volume(Report.Performance,month.replace("~","/"),{nav.navigate(it)},back={nav.popBackStack()})
+    NavHost(navController=nav,startDestination="main",
+        enterTransition={slideInHorizontally(tween(220)){it/5}+fadeIn(tween(170))},
+        exitTransition={slideOutHorizontally(tween(180)){-it/10}+fadeOut(tween(150))},
+        popEnterTransition={slideInHorizontally(tween(180)){-it/10}+fadeIn(tween(150))},
+        popExitTransition={slideOutHorizontally(tween(180)){it/5}+fadeOut(tween(145))}
+    ) {
+        // A departing screen may still receive taps or finish a save during the transition.
+        fun screen(route:String,body:@Composable (androidx.navigation.NavBackStackEntry,(String)->Unit,()->Unit)->Unit){
+            composable(route){entry->
+                body(entry,{next->
+                    if(nav.currentBackStackEntry===entry)nav.navigate(next){launchSingleTop=true}
+                },{
+                    if(nav.currentBackStackEntry===entry && nav.previousBackStackEntry!=null)nav.popBackStack()
+                })
+            }
         }
-        listOf("customer","customers","detail/{id}","edit/{id}").forEach { path ->
-            composable(path) { entry ->
-                if (contacts != null) ContactsScreen(contacts,path,entry.arguments?.getString("id"),{ nav.navigate(it) },{ nav.popBackStack() })
+        screen("main"){_,go,_->MainPages(sales,{go("settings")},go)}
+        screen("source/{kind}/{period}"){entry,_,back->
+            SourcePage(entry.arguments?.getString("kind").orEmpty(),entry.arguments?.getString("period").orEmpty().replace("~","/"),back)
+        }
+        screen("performance/{month}"){entry,go,back->
+            val month=requireNotNull(entry.arguments?.getString("month"))
+            Volume(Report.Performance,month.replace("~","/"),go,back=back)
+        }
+        listOf("customer","customers","detail/{id}","edit/{id}").forEach {path->
+            screen(path){entry,go,back->
+                if(contacts!=null)ContactsScreen(contacts,path,entry.arguments?.getString("id"),go,back)
             }
         }
         listOf("purchase","rules/{id}","sales","sales/{id}","payment","payment/{id}","move/{id}","product","products","productEdit/{id}",
             "hospitalBalance/{id}","summary/{id}","account/{id}").forEach {path->
-            composable(path) {entry->
+            screen(path){entry,go,back->
                 val id=entry.arguments?.getString("id").orEmpty()
-                val go:(String)->Unit={nav.navigate(it)}
-                val back:()->Unit={nav.popBackStack()}
                 when(val route=path.substringBefore("/")){
                     "purchase"->if(sales!=null)PurchaseForm(sales,go,back)
                     "rules"->if(sales!=null)RulePage(sales,id,back)
@@ -110,22 +131,20 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                 }
             }
         }
-        composable("record/{kind}/{id}"){entry->
-            if(sales!=null)RecordPage(sales,entry.arguments?.getString("kind").orEmpty(),entry.arguments?.getString("id").orEmpty(),{nav.navigate(it)},{nav.popBackStack()})
+        screen("record/{kind}/{id}"){entry,go,back->
+            if(sales!=null)RecordPage(sales,entry.arguments?.getString("kind").orEmpty(),entry.arguments?.getString("id").orEmpty(),go,back)
         }
-        composable("changes"){if(sales!=null)ChangeList(sales){nav.popBackStack()}}
-        composable("business"){if(sales!=null)BusinessPage(sales){nav.popBackStack()}}
-        composable("terminals") {if(contacts!=null)TerminalManager(contacts,Kind.HOSPITAL){nav.popBackStack()}}
-        composable("pharmacies") {if(contacts!=null)TerminalManager(contacts,Kind.PHARMACY){nav.popBackStack()}}
-        composable("settings") { SettingsPage(state, onSave, { nav.popBackStack() }, { nav.navigate(it) }) }
-        listOf("data","sheet","backup").forEach {path->
-            composable(path) {
-                if(exchange!=null) DataScreen(path,exchange,{nav.navigate(it)},{nav.popBackStack()})
-            }
+        screen("changes"){_,_,back->if(sales!=null)ChangeList(sales,back)}
+        screen("business"){_,_,back->if(sales!=null)BusinessPage(sales,back)}
+        screen("terminals"){_,_,back->if(contacts!=null)TerminalManager(contacts,Kind.HOSPITAL,back)}
+        screen("pharmacies"){_,_,back->if(contacts!=null)TerminalManager(contacts,Kind.PHARMACY,back)}
+        screen("settings"){_,go,back->SettingsPage(state,onSave,back,go)}
+        listOf("data","sheet","backup","dav").forEach {path->
+            screen(path){_,go,back->if(exchange!=null)DataScreen(path,exchange,go,back)}
         }
-        composable("about") { VersionPage(exchange,repository,{nav.navigate(it)},{nav.popBackStack()}) }
+        screen("about"){_,go,back->VersionPage(exchange,repository,go,back)}
         listOf("licenses","privacy").forEach {path->
-            composable(path) { VersionDocument(path) {nav.popBackStack()} }
+            screen(path){_,_,back->VersionDocument(path,back)}
         }
     }}
 }
@@ -170,11 +189,20 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
     var showEntries by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(tabs[pager.currentPage.coerceAtMost(tabs.lastIndex)].label, fontSize=30.sp,letterSpacing=(-0.6).sp,fontWeight = FontWeight.Bold) }, actions = {
+        topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(tabs[pager.targetPage.coerceAtMost(tabs.lastIndex)].label, fontSize=30.sp,letterSpacing=(-0.6).sp,fontWeight = FontWeight.Bold) }, actions = {
             IconButton(onClick = onSettings, modifier = Modifier.testTag("settings")) { Icon(Icons.Outlined.Settings, "设置",tint=MaterialTheme.colorScheme.primary) }
         }) },
         bottomBar = {
-            AppDock(mode.purchases,pager.currentPage) {i->scope.launch {pager.animateScrollToPage(i)}}
+            var motion by remember(pager){mutableStateOf<kotlinx.coroutines.Job?>(null)}
+            AppDock(mode.purchases,pager.targetPage) {i->
+                if(i!=pager.targetPage || pager.isScrollInProgress){
+                    motion?.cancel()
+                    motion=scope.launch {
+                        if(kotlin.math.abs(pager.currentPage-i)>1)pager.scrollToPage(i)
+                        else pager.animateScrollToPage(i,animationSpec=tween(180))
+                    }
+                }
+            }
         },
         floatingActionButton = {
             if(!readOnly)FloatingActionButton(onClick = { showEntries = true }, modifier = Modifier.testTag("add"),

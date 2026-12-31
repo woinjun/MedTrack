@@ -4,7 +4,6 @@ import androidx.room.withTransaction
 import com.medtrack.database.*
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
-import javax.inject.Inject
 import kotlinx.coroutines.flow.map
 
 typealias Tile = DashboardWidgetEntity
@@ -15,7 +14,6 @@ val tileNames=linkedMapOf("SALES" to "本月销量","YEAR" to "年度销量","AV
     "DUE" to "应结算","SETTLED" to "已结算","PENDING" to "未结算","TREND" to "销量趋势",
     "HOSPITAL" to "医院销量排行","PRODUCT" to "产品销量排行","CUSTOMER" to "客户销量排行",
     "COST" to "月度费用统计","ADVANCE" to "预付款余额")
-val snapshots=setOf("PEOPLE","PRODUCTS","ADVANCE")
 val charts=setOf("TREND","HOSPITAL","PRODUCT","CUSTOMER","COST")
 fun defaultTile(type:String)=Tile(type,type,tileNames.keys.indexOf(type),true,
     when(type) {"SALES","TREND"->"LARGE";in charts,"PENDING","ADVANCE"->"MEDIUM";else->"SMALL"},
@@ -30,7 +28,6 @@ data class Board(val look:Appearance=Appearance(),val tiles:List<Tile> = tileNam
 }
 data class Window(val first:YearMonth,val last:YearMonth,val label:String) {
     val count get()=ChronoUnit.MONTHS.between(first,last).toInt()+1
-    fun includes(month:String)=label=="累计" || month in first.toString()..last.toString()
 }
 fun Board.window(tile:Tile,now:YearMonth,start:Int):Window {
     val rule=if(tile.periodRule=="DEFAULT") look.period else tile.periodRule
@@ -45,7 +42,7 @@ fun Board.window(tile:Tile,now:YearMonth,start:Int):Window {
     }
     return Window(first,if(rule=="LAST") first else now,if(rule=="ALL") "累计" else periods[rule]?:"本月")
 }
-class DashboardRepository @Inject constructor(private val db:MedTrackDatabase) {
+class DashboardRepository(private val db:MedTrackDatabase) {
     private val dao=db.settingsDao()
     val board=dao.layoutChanges().map {db.withTransaction {
         val look=dao.appearance()?:Appearance()

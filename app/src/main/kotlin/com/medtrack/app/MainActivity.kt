@@ -1,6 +1,7 @@
 package com.medtrack.app
 
 import android.os.Bundle
+import androidx.core.content.edit
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -23,7 +24,7 @@ class MainActivity : ComponentActivity() {
         val version=BuildConfig.VERSION_NAME.substringBefore("-")
         val changed=protection.prefs.getString("installed",null)!=version
         val upgrading=changed && getDatabasePath("medtrack.db").exists()
-        if(changed && !upgrading)protection.prefs.edit().putString("installed",version).apply()
+        if(changed && !upgrading)protection.prefs.edit {putString("installed",version)}
         enableEdgeToEdge()
         setContent {
             var preparing by remember {mutableStateOf(upgrading)}
@@ -32,7 +33,7 @@ class MainActivity : ComponentActivity() {
                 LaunchedEffect(Unit){
                     try {
                         protection.checkpoint(viewModel.exchange.db,version)
-                        protection.prefs.edit().putString("installed",version).apply()
+                        protection.prefs.edit {putString("installed",version)}
                     }catch(e:kotlinx.coroutines.CancellationException){throw e}
                     catch(_:Exception){android.widget.Toast.makeText(this@MainActivity,"升级恢复点未创建，请在数据管理中手动备份",android.widget.Toast.LENGTH_LONG).show()}
                     finally {preparing=false}

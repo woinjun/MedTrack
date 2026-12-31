@@ -91,7 +91,6 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
         adjusted.filterNot {it in previous}.forEach {dao.save(it)}
         dao.save(rate)
     }
-    suspend fun removePrice(rate:ProductRate)=dao.remove(rate)
     suspend fun configure(cfg:SalesConfig) {
         require(cfg.yearStart in 1..12)
         dao.save(cfg)

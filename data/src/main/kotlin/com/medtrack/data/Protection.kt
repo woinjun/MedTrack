@@ -96,21 +96,24 @@ class Protection(val ctx:Context) {
 @AndroidEntryPoint
 class DailyService:JobService() {
     @Inject lateinit var db:MedTrackDatabase
-    private var job:Job?=null
+    private val tasks=java.util.concurrent.ConcurrentHashMap<Int,Job>()
     override fun onStartJob(params:JobParameters):Boolean {
-        job=CoroutineScope(Dispatchers.IO).launch {
+        val job=CoroutineScope(Dispatchers.IO).launch(start=CoroutineStart.LAZY) {
             val protection=Protection(this@DailyService)
             var retry=false
             try {
-                if(protection.auto) protection.daily(db)
+                if(params.jobId==cloudJob)CloudBackup(protection,db).backup(true)
+                else if(protection.auto) protection.daily(db)
             } catch(e:CancellationException) {throw e}
             catch(_:Exception) {
-                protection.persist {putString("last","未完成，请检查备份目录、容量和权限")}
+                if(params.jobId!=cloudJob)protection.persist {putString("last","未完成，请检查备份目录、容量和权限")}
                 retry=true
             }
-            jobFinished(params,retry)
+            if(tasks.remove(params.jobId,coroutineContext.job))jobFinished(params,retry)
         }
+        tasks.put(params.jobId,job)?.cancel()
+        job.start()
         return true
     }
-    override fun onStopJob(params:JobParameters):Boolean {job?.cancel();return true}
+    override fun onStopJob(params:JobParameters):Boolean {tasks.remove(params.jobId)?.cancel();return true}
 }

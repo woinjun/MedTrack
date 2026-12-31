@@ -100,11 +100,11 @@ internal fun SourcePage(kind:String,initial:String,back:()->Unit){
     val month=YearMonth.parse(period.take(7))
     val start=if(period.length==7)month.atDay(1).toString() else period.take(10)
     val end=if(period.length==7)month.atEndOfMonth().toString() else period.takeLast(10)
-    val rows=d.activity.filter {it.start>=start && it.end<=end && (it.order!=null)==order &&
-        (kind=="进货" || it.pharmacy==pharmacy)}
-    val groups=rows.groupBy {r->
+    val rows=remember(d,kind,period){d.activity.filter {it.start>=start && it.end<=end && (it.order!=null)==order &&
+        (kind=="进货" || it.pharmacy==pharmacy)}}
+    val groups=remember(rows,pharmacy,order){rows.groupBy {r->
         if(pharmacy && !order)r.sale?.pharmacyId?:"legacy:"+r.shop.orEmpty() else r.hospital
-    }.toList().sortedByDescending {it.second.sumOf {r->r.quantity}}
+    }.toList().sortedByDescending {it.second.sumOf {r->r.quantity}}}
     Page(kind,back){
         item {Hero(summary=true,purchase=order){
             Strip(if(order)"总进货量" else "总纯销量"){
@@ -134,12 +134,12 @@ private fun HospitalTabs(mode:Int,choose:(Int)->Unit){
     val shape=RoundedCornerShape(12.dp)
     BoxWithConstraints(Modifier.fillMaxWidth().background(colors.surfaceVariant,shape).padding(4.dp)){
         val segment=maxWidth/2
-        val x by androidx.compose.animation.core.animateDpAsState(if(mode==0)0.dp else segment,label="hospitalTab")
-        Box(Modifier.offset(x=x).width(segment).height(44.dp).background(colors.surface,RoundedCornerShape(9.dp)))
+        val x=androidx.compose.animation.core.animateDpAsState(if(mode==0)0.dp else segment,androidx.compose.animation.core.tween(150),label="hospitalTab")
+        Box(Modifier.offset { androidx.compose.ui.unit.IntOffset(x.value.roundToPx(),0) }.width(segment).height(48.dp).background(colors.surface,RoundedCornerShape(9.dp)))
         Row {
             listOf("按客户","按科室").forEachIndexed {i,label->
                 val ink=if(mode==i)colors.primary else colors.onSurfaceVariant
-                Row(Modifier.weight(1f).height(44.dp).clip(shape).selectable(mode==i){choose(i)},
+                Row(Modifier.weight(1f).height(48.dp).clip(shape).selectable(mode==i){choose(i)},
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
                     Icon(if(i==0)Icons.Outlined.Person else Icons.Outlined.Groups,null,Modifier.size(19.dp),tint=ink)
                     Spacer(Modifier.width(6.dp))
@@ -176,11 +176,11 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
     val split=view!=Report.Purchases && d.mode.channels && d.modes.mode(a.toString()).channels &&
         d.modes.none {it.start in a.toString().take(7)..b.toString().take(7) && !it.channels}
     val detail=hospital!=null
-    val scopeRows=(if(view==Report.Performance)d.performance else d.activity).filter {it.start>=a.toString() && it.end<=b.toString() && (hospital==null || hospital==it.hospital)}
-    val rows=scopeRows.filter {
+    val scopeRows=remember(d,view,period,hospital){(if(view==Report.Performance)d.performance else d.activity).filter {it.start>=a.toString() && it.end<=b.toString() && (hospital==null || hospital==it.hospital)}}
+    val rows=remember(scopeRows,view,dept){scopeRows.filter {
         (when(view){Report.Performance->true;Report.Sales->it.sale!=null;Report.Purchases->it.order!=null}) &&
         (dept==null || it.sale?.department.orEmpty()==dept)
-    }
+    }}
     fun up(){
         when {
             archive->archive=false
@@ -218,7 +218,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                     (archive || it.counted) && it.date>=a.toString() &&
                     (if(it.monthly)YearMonth.parse(it.month).atEndOfMonth().toString() else it.through?:it.date)<=b.toString()}
                 if(orders.isEmpty())item {Caption("暂无进货记录")}
-                items(orders){o->Box(Modifier.fillMaxWidth().clip(paperShape).clickable {go("record/order/"+o.id)}){Paper {
+                items(orders,key={it.id}){o->Box(Modifier.fillMaxWidth().clip(paperShape).clickable {go("record/order/"+o.id)}){Paper {
                     Strip((if(o.hospital in stores)"药店 · " else "医院 · ")+d.names[o.hospital].orEmpty()){Text(d.qty(o.quantity),fontWeight=FontWeight.Bold)}
                     Caption(periodLabel(o.period)+" · "+if(o.counted)"已计入" else "留档")
                     if(o.note.isNotEmpty())Text(o.note)
@@ -339,7 +339,7 @@ internal fun Doctor(id:String,go:(String)->Unit,back:()->Unit){
         item {Segments(listOf("全部","纯销","结算","转账"),filter){filter=it}}
         val shown=events.filter {filter==0 || it.first.kind+1==filter}
         if(shown.isEmpty())item {Caption("暂无记录")}
-        items(shown){(e,total)->
+        items(shown,key={it.first.id}){(e,total)->
             val ink=listOf(Color(0xff00623c),Color(0xffa01c32),Color(0xff784000))[e.kind]
             val bg=listOf(Color(0xffd6f9e9),Color(0xffffe4e7),Color(0xffffedb1))[e.kind]
             CompositionLocalProvider(LocalContentColor provides ink){

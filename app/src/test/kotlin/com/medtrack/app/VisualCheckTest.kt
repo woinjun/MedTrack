@@ -21,7 +21,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import java.io.File
 
-@Config(sdk=[35],qualifiers="zh-rCN-w390dp-h810dp-xhdpi",application=android.app.Application::class)
+@Config(sdk=[35],qualifiers="zh-rCN-w390dp-h900dp-xhdpi",application=android.app.Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RunWith(RobolectricTestRunner::class)
 class VisualCheckTest {
@@ -50,7 +50,7 @@ class VisualCheckTest {
                     contacts.save(c,emptyMap(),false)
                     val q=listOf(250L,400L,260L,120L,150L,100L)[i]*1000
                     sales.record(SaleInput(c.id,p.id,"_",m.toString(),true,q,outlet=if(i>=4)"康宁药房" else null))
-                    if(i<4)sales.buy(Purchase(product=p.id,hospital=h.id,date=m.atDay(1).toString(),monthly=true,quantity=q))
+                    if(i<3)sales.buy(Purchase(product=p.id,hospital=h.id,date=m.atDay(1).toString(),monthly=true,quantity=if(i==1)q+120000 else q))
                     sales.post(BookEntry(product=p.id,customer=c.id,date=m.atEndOfMonth().toString(),method="现金",cents=300000))
                     if(i==0)for(j in 1..minOf(11,m.monthValue-1))sales.record(SaleInput(c.id,p.id,"_",m.minusMonths(j.toLong()).toString(),true,(450L+j*379%670)*1000))
                 }
@@ -123,7 +123,7 @@ class VisualCheckTest {
             back()
             ui.onNodeWithTag("settings").performClick()
             shot("settings")
-            tap("数据管理");shot("data");back()
+            tap("数据管理");shot("data");tap("WebDAV 云备份");shot("webdav");back();back()
             tap("业务管理");shot("business");back()
             tap("终端管理");shot("terminals");tap("药店");shot("pharmacies");back()
             tap("客户管理")

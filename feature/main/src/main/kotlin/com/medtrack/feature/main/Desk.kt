@@ -111,16 +111,17 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
     var calendar by remember {mutableStateOf(false)}
     val now=YearMonth.parse(period.take(7))
     val monthly=period.length==7
-    val selectedRows=d.performance.filter {if(monthly)it.month==period else it.start>=period.take(10) && it.end<=period.takeLast(10)}
+    val selectedRows=remember(d,period){d.performance.filter {if(monthly)it.month==period else it.start>=period.take(10) && it.end<=period.takeLast(10)}}
     val policy=d.modes.mode(period.take(7)).resolve(d.rules.policy(p?.id.orEmpty(),period.take(7)))
     val title=if(!monthly)"期间业绩" else if(now==YearMonth.now())"本月业绩" else "月度业绩"
     val goals=repo?.goals?.collectAsState(emptyList())?.value.orEmpty()
     val key="product:"+p?.id
     val target=goals.firstOrNull {it.month==now.toString() && it.unit==key}?.quantity
-    val amounts=d.performance.groupBy {it.month}.mapValues {it.value.sumOf {s->s.quantity}}
+    val amounts=remember(d){d.performance.groupBy {it.month}.mapValues {it.value.sumOf {s->s.quantity}}}
     val q=selectedRows.sumOf {it.quantity}
     val ratio=target?.takeIf {it>0}?.let {q.toFloat()/it}
     var choosing by remember {mutableStateOf(false)}
+    var saving by remember {mutableStateOf(false)}
     var failed by remember {mutableStateOf(false)}
     var edit by remember(p?.id) {mutableStateOf<String?>(null)}
     var year by rememberSaveable {mutableIntStateOf(now.year)}
@@ -128,13 +129,13 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing) {
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
         item {Line(p.name,if(p.active)p.spec else "已删除 · 仅查看历史","",p.symbol){choosing=true}}
-        item {Hero(summary=true,performance=true,modifier=Modifier.clip(RoundedCornerShape(20.dp)).testTag("performanceCard").clickable(onClickLabel="查看业绩详情"){monthClick(period.replace("/","~"))}) {
+        item {Hero(summary=true,performance=true,modifier=Modifier.clip(RoundedCornerShape(20.dp))) {
             Row(verticalAlignment=Alignment.CenterVertically){
                 Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
                 TextButton({calendar=true}){Text(periodLabel(period))}
-                if(p.active && d.mode.purchases)IconButton({go("rules/"+p.id)},Modifier.size(40.dp)){Icon(Icons.Outlined.Tune,"考核设置",Modifier.size(21.dp))}
+                if(p.active && d.mode.purchases)IconButton({go("rules/"+p.id)},Modifier.size(48.dp)){Icon(Icons.Outlined.Tune,"考核设置",Modifier.size(21.dp))}
             }
-            Row(verticalAlignment=Alignment.CenterVertically){
+            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("performanceCard").clickable(onClickLabel="查看业绩详情"){monthClick(period.replace("/","~"))},verticalAlignment=Alignment.CenterVertically){
                 Box(Modifier.weight(1f)){BigNumber(d.qty(q))}
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,"业绩详情",tint=hint)
             }
@@ -155,11 +156,13 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
             Paper {
                 Input("目标（"+p.unit+"）",raw){edit=it}
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    Button({scope.launch(Dispatchers.Main.immediate){
+                    Button({if(!saving)scope.launch(Dispatchers.Main.immediate){
+                        saving=true
                         try {repo?.target(now,key,number!!);edit=null}
                         catch(e:CancellationException){throw e}
                         catch(_:Exception){failed=true}
-                    }},enabled=(number?:0)>0){Text("保存")}
+                        finally {saving=false}
+                    }},enabled=!saving && (number?:0)>0){Text("保存")}
                     TextButton({edit=null}){Text("取消")}
                 }
                 if(failed)Text("目标未保存，请检查存储空间",color=MaterialTheme.colorScheme.error)

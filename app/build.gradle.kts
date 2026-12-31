@@ -62,6 +62,7 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp)
     testImplementation(project(":core:database"))
     testImplementation(libs.room.runtime)
     testImplementation(libs.coroutines)

@@ -1,3 +1,10 @@
+# Medtrack 2.1.0 验证记录
+
+- 本地执行 Gradle 的 testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease。128 项测试通过，未跳过。Lint 无错误，数据模块保留 3 条 Uri.parse 的 Kotlin 扩展写法建议。
+- 在 Android 10 和 Android 15 的 Robolectric 环境检查连续点击设置后只打开一层、返回、录入、产品开关及版本页。README 截图来自 VisualCheckTest 的内存示例账本。
+- 通过模拟 WebDAV 请求验证目录创建、中文路径、列表筛选、上传回读和校验不符的处理。检查拒绝明文 HTTP、路径穿越和地址中携带的凭据。账本继续采用第 14 版数据库和已有加密备份格式。
+- 尚未连接真实 WebDAV 服务商或在实体手机上测试。需另行验证厂商后台调度、网络中断、跨设备恢复、连续多日的保留策略、安装升级和实际掉帧情况。大数据汇总测试只验证计算结果。
+
 # Medtrack 1.9.2 验收要点
 
 - 医生未选药店时计入医院。只列出所属医院绑定的启用药店，换客户清空选择。药店改名、停用和重新绑定不改历史销量。

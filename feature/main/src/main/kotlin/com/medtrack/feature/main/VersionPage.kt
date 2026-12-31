@@ -262,6 +262,10 @@ internal fun VersionPage(exchange:com.medtrack.data.Exchange?,defaultRepo:String
         if(busy || checking)item {LinearProgressIndicator(Modifier.fillMaxWidth())}
         if(message.isNotEmpty())item {Caption(message)}
         item {Paper {Strip("当前版本"){Text("Medtrack  "+installed,Modifier.clickable {tapVersion()}.padding(vertical=12.dp),color=MaterialTheme.colorScheme.primary)}}}
+        item {TextButton({
+            try {ctx.startActivity(Intent(Intent.ACTION_VIEW,("https://github.com/"+repo).toUri()))}
+            catch(_:android.content.ActivityNotFoundException){message="请安装浏览器后打开仓库"}
+        },Modifier.fillMaxWidth()){Strip("GitHub 仓库"){Text("打开 ↗")}}}
         item {Text("更新日志",style=MaterialTheme.typography.titleMedium)}
         item {InfoCard(installed,notes)}
         item {Row {TextButton({go("privacy")}){Text("隐私说明")};TextButton({go("licenses")}){Text("开源许可")}}}
@@ -293,11 +297,11 @@ internal fun VersionDocument(path:String,back:()->Unit) {
         when(path) {
             "privacy"->{
                 item {InfoCard("本机保存","客户、产品、进货、考核规则、纯销、结算、转账、旧单据和偏好保存在本机。敏感自定义字段加密，普通业务数据和本地凭证未整库加密。卸载会清除应用私有数据。")}
-                item {InfoCard("文件与网络","点击检查更新时访问 GitHub，确认后下载安装包。业务数据不参与更新请求。导出和备份写入你选择的文件位置，云盘目录可能由文件服务同步。表格为明文。")}
+                item {InfoCard("文件与网络","点击检查更新时访问 GitHub，确认后下载安装包。业务数据不参与更新请求。导出和备份写入你选择的文件位置，云盘目录可能由文件服务同步。表格为明文。启用 WebDAV 后，加密备份上传至指定服务器。")}
                 item {InfoCard("设备权限","敏感字段由系统锁屏验证。后台备份由你开启。关闭自动备份后不再按日写入，既有备份保留。")}
             }
             else->{
-                item {InfoCard("Apache License 2.0","本应用使用 Kotlin、AndroidX、Jetpack Compose、Material 3、Room、Dagger Hilt 和 kotlinx.coroutines 等开源组件。")}
+                item {InfoCard("Apache License 2.0","本应用使用 Kotlin、AndroidX、Jetpack Compose、Material 3、Room、Dagger Hilt、OkHttp、Okio 和 kotlinx.coroutines 等开源组件。")}
                 item {SelectionContainer {Text(remember {ctx.assets.open("Apache-2.0.txt").bufferedReader().use {it.readText()}})}}
             }
         }
