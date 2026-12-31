@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-2.1.0 使用 com.medtrack.app，versionCode 为 25。正式 APK 沿用本地签名。公开仓库 woinjun/MedTrack 的 Releases 提供安装包和 SHA256SUMS，历史版本可通过 Git 标签查看源代码。
+2.1.1 使用 com.medtrack.app，versionCode 为 26。正式 APK 沿用本地签名。公开仓库 woinjun/MedTrack 的 Releases 提供安装包和 SHA256SUMS，历史版本可通过 Git 标签查看源代码。
 
 ## 版本与检查
 

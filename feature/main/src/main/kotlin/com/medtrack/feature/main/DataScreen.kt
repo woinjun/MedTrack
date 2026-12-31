@@ -58,7 +58,7 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
                 val total=ctx.filesDir.listFiles().orEmpty().sumOf {it.length()}+
                     ctx.getDatabasePath("medtrack.db").parentFile?.listFiles().orEmpty().sumOf {it.length()}
                 val space=android.os.StatFs(ctx.filesDir.absolutePath).availableBytes
-                size="业务文件及数据库约 "+total/1024+" KB · 当前可用 "+space/1048576+" MB"
+                size="占用约 "+android.text.format.Formatter.formatShortFileSize(ctx,total)+" · 可用 "+android.text.format.Formatter.formatShortFileSize(ctx,space)
             }
             LaunchedEffect(Unit) {withContext(Dispatchers.IO){footprint()}}
             val desk=LocalDesk.current
@@ -81,14 +81,26 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
                 dismissButton={TextButton({reset=null}){Text("取消")}})}
             Page("数据管理",back) {
                 item {LocalCounts(desk)}
-                item {Caption("数据迁移与维护")}
-                item {Line("导入与导出","","",Icons.Outlined.SwapVert){go("sheet")}}
-                item {Line("本地备份与恢复",if(lock.auto)"每日自动备份已开启" else "","",Icons.Outlined.Backup){go("backup")}}
-                item {Line("WebDAV 云备份","","",Icons.Outlined.CloudQueue){go("dav")}}
-                item {Line("修改记录","","",Icons.Outlined.History){go("changes")}}
-                item {Line("数据安全检查","","",Icons.Outlined.VerifiedUser){submit {message=withContext(Dispatchers.IO){vault.audit()}}}}
-                item {Line("存储空间",size,"",Icons.Outlined.Storage){clean=true}}
-                item {OutlinedButton({reset=""},Modifier.fillMaxWidth()){Text("清空全部业务数据",color=MaterialTheme.colorScheme.error)}}
+                item {SectionLabel("迁移与备份")}
+                item {MenuGroup {
+                    SettingLink("导入与导出",Icons.Outlined.SwapVert){go("sheet")}
+                    MenuDivider()
+                    SettingLink("本地备份与恢复",Icons.Outlined.Save,if(lock.auto)"每日自动备份已开启" else ""){go("backup")}
+                    MenuDivider()
+                    SettingLink("WebDAV 云备份",Icons.Outlined.CloudQueue){go("dav")}
+                }}
+                item {SectionLabel("记录与维护")}
+                item {MenuGroup {
+                    SettingLink("修改记录",Icons.Outlined.History){go("changes")}
+                    MenuDivider()
+                    SettingLink("数据安全检查",Icons.Outlined.VerifiedUser){submit {message=withContext(Dispatchers.IO){vault.audit()}}}
+                    MenuDivider()
+                    SettingLink("存储空间",Icons.Outlined.Storage,size){clean=true}
+                }}
+                item {TextButton({reset=""},Modifier.fillMaxWidth().heightIn(min=50.dp),shape=paperShape,
+                    colors=ButtonDefaults.textButtonColors(containerColor=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.error)){
+                    Text("清空全部业务数据")
+                }}
             }
             if(clean) AlertDialog({clean=false},title={Text("清理过期临时凭证？")},text={Text("只清理超过一天的未保存临时文件。")},confirmButton={TextButton({
                 clean=false
@@ -216,26 +228,51 @@ private fun SheetPage(exchange:Exchange,submit:Submit,back:()->Unit,notify:(Stri
             notify("已导出 $n 行")
         }
     }
-    Page("Excel 与 CSV",back) {
-        item {Choice("数据类型",kind,listOf("客户","产品","销量","进货","结算","余额转账").filter {mode.purchases || it!="进货"}.map {it to it}) {kind=it;table=emptyList();map=emptyMap()}}
-        if(kind!="余额转账" && kind!="进货") {
-            item {Text("按第一张工作表或 UTF-8 CSV 读取，日期请用文本。上限 8 MB、5000 行。仅新增，销量按生效价核算。")}
-            item {OutlinedButton({input.launch(arrayOf("*/*"))}) {Text("选择文件并映射字段")}}
-        } else item {Text("该类型仅供导出对账。完整迁移请使用加密备份。")}
-        if(table.isNotEmpty()) {
-            item {Text("已读取 ${table.size-1} 行，选择来源列")}
-            items(names) {name->Choice(name,map[name].orEmpty().ifEmpty {"忽略"},listOf("" to "忽略")+table.first().map {it to it}) {map=map+(name to it)}}
-            item {Button({submit {exchange.importRows(kind,table,map,false);preview=true}}) {Text("校验并预览")}}
-            item {TextButton({table=emptyList();map=emptyMap()}) {Text("取消导入")}}
+    var importing by rememberSaveable {mutableStateOf(false)}
+    val exportOnly=kind=="进货" || kind=="余额转账"
+    Page("导入与导出",back) {
+        item {Segments(listOf("导入","导出"),if(importing)0 else 1,enabled=table.isEmpty()){importing=it==0}}
+        item {Paper {
+            Choice("数据类型",kind,listOf("客户","产品","销量","进货","结算","余额转账").filter {mode.purchases || it!="进货"}.map {it to it}) {
+                kind=it;table=emptyList();map=emptyMap()
+            }
+            if(!importing)Segments(listOf("Excel","CSV"),if(excel)0 else 1){excel=it==0}
+        }}
+        if(importing){
+            if(exportOnly)item {InfoCard("仅支持导出","该类型仅供导出对账。完整迁移请使用加密备份。")}
+            else if(table.isEmpty())item {Paper {
+                Text("导入文件",style=MaterialTheme.typography.titleMedium)
+                Caption("读取 Excel 第一张工作表或 UTF-8 CSV。日期请用文本，文件上限 8 MB、5000 行。仅新增记录，销量按生效价核算。")
+                Button({input.launch(arrayOf("*/*"))},Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.small) {Text("选择文件并映射字段")}
+            }}
+            else {
+                item {SectionLabel("已读取 ${table.size-1} 行，选择来源列")}
+                items(names) {name->Choice(name,map[name].orEmpty().ifEmpty {"忽略"},listOf("" to "忽略")+table.first().map {it to it}) {map=map+(name to it)}}
+                item {Button({submit {exchange.importRows(kind,table,map,false);preview=true}},Modifier.fillMaxWidth()) {Text("校验并预览")}}
+                item {TextButton({table=emptyList();map=emptyMap()},Modifier.fillMaxWidth()) {Text("取消导入")}}
+            }
         } else {
-            item {Text("导出字段",style=MaterialTheme.typography.titleMedium)
-                Text("明文文件，不包含敏感自定义字段或凭证原件。状态及核对编号随表导出。")}
-            items(names) {field->Toggle(field,field in selected) {selected=if(it) selected+field else selected-field}}
-            item {Text("客户与产品按创建月，其他按记录月。留空为不限。")}
-            item {Input("开始月份 YYYY-MM",start) {start=it}}
-            item {Input("结束月份 YYYY-MM",end) {end=it}}
-            item {Choice("格式",if(excel) "Excel" else "CSV",listOf("x" to "Excel","c" to "CSV")) {excel=it=="x"}}
-            item {Button({exporting=true},enabled=selected.isNotEmpty()) {Text("导出所选字段")}}
+            item {Paper {
+                Strip("导出字段"){StatusTag("已选 "+selected.size+" / "+names.size)}
+                names.chunked(2).forEach {pair->
+                    Row {
+                        pair.forEach {field->Box(Modifier.weight(1f)){
+                            Toggle(field,field in selected) {selected=if(it) selected+field else selected-field}
+                        }}
+                        if(pair.size==1)Spacer(Modifier.weight(1f))
+                    }
+                }
+                Caption("明文表格不包含敏感自定义字段或凭证原件。状态和核对编号随表导出。")
+            }}
+            item {Paper {
+                Text("月份范围",style=MaterialTheme.typography.titleMedium)
+                Caption(if(kind=="客户" || kind=="产品")"按创建月份筛选，留空为不限。" else "按记录月份筛选，留空为不限。")
+                Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    Box(Modifier.weight(1f)){Input("开始月 YYYY-MM",start){start=it}}
+                    Box(Modifier.weight(1f)){Input("结束月 YYYY-MM",end){end=it}}
+                }
+            }}
+            item {Button({exporting=true},Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.small,enabled=selected.isNotEmpty()) {Text("导出所选字段")}}
         }
     }
     if(exporting) AlertDialog({exporting=false},title={Text("导出明文文件？")},text={Text("请确认保存位置和所选字段，避免共享给他人。")},
@@ -268,16 +305,23 @@ private fun LocalCounts(d:Desk){
     }
     Paper {
         Strip("本机数据"){Caption("全部产品")}
-        stats.chunked(2).forEach {pair->
-            Row(horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                pair.forEach {(label,value,icon)->
-                    val colors=MaterialTheme.colorScheme
-                    Row(Modifier.weight(1f).background(colors.background,MaterialTheme.shapes.medium).padding(12.dp),
-                        horizontalArrangement=Arrangement.spacedBy(9.dp),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                        Icon(icon,null,tint=colors.primary,modifier=Modifier.size(22.dp))
-                        Column {Caption(label);Text(value,style=MaterialTheme.typography.titleMedium)}
+        HorizontalDivider(thickness=.5.dp)
+        val columns=if(androidx.compose.ui.platform.LocalDensity.current.fontScale>1.15f)2 else 3
+        stats.chunked(columns).forEach {group->
+            Row(Modifier.fillMaxWidth().padding(vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                group.forEach {(label,value,icon)->
+                    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                            Icon(icon,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(16.dp))
+                            Caption(label)
+                        }
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                            Text(value.substringBefore(" "),style=MaterialTheme.typography.titleLarge,modifier=Modifier.weight(1f,fill=false))
+                            Caption(value.substringAfter(" "))
+                        }
                     }
                 }
+                repeat(columns-group.size){Spacer(Modifier.weight(1f))}
             }
         }
     }

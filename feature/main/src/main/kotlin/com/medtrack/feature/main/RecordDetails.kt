@@ -2,6 +2,7 @@ package com.medtrack.feature.main
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,10 +21,15 @@ private fun time(ms:Long)=SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.CHINA).f
 @Composable
 private fun ChangeCard(change:Revision){
     Paper {
-        Strip(change.label+if(change.after==null)" · 已删除" else " · 已修改"){Caption(time(change.changed))}
-        Caption("原记录 · "+time(change.created))
-        Text(change.before)
-        change.after?.let {HorizontalDivider();Caption("修改后");Text(it)}
+        Strip(change.label){StatusTag(if(change.after==null)"已删除" else "已修改",change.after==null)}
+        Caption("操作时间  "+time(change.changed))
+        HorizontalDivider(thickness=.5.dp)
+        Caption((if(change.after==null)"删除前" else "修改前")+"  ·  录入于 "+time(change.created))
+        Text(change.before,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        change.after?.let {
+            Text("修改后",style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.primary)
+            Text(it,style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Medium)
+        }
     }
 }
 
@@ -32,8 +38,12 @@ internal fun ChangeList(repo:SalesRepository,back:()->Unit){
     val p=LocalDesk.current.current
     val changes by remember(p?.id){repo.changes(p?.id.orEmpty())}.collectAsState(emptyList())
     Page("修改记录",back){
-        item {Text(p?.full?:"暂无产品",fontWeight=FontWeight.Bold)}
-        if(changes.isEmpty())item {Caption("暂无修改记录")}
+        item {Paper {Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+            if(p!=null)BadgeIcon(p.symbol)
+            Text(p?.full?:"暂无产品",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+            Caption("共 "+changes.size+" 条")
+        }}}
+        if(changes.isEmpty())item {Box(Modifier.fillMaxWidth().padding(vertical=56.dp),contentAlignment=Alignment.Center){Caption("暂无修改记录")}}
         items(changes,key={it.seq}){ChangeCard(it)}
     }
 }

@@ -13,6 +13,9 @@ import org.robolectric.annotation.Config
 class LaunchTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
+    @org.junit.Before fun waitForMainPage(){
+        compose.waitUntil(10000){compose.onNodeWithTag("settings").isDisplayed()}
+    }
     private fun click(text:String) {
         compose.waitUntil(10000){compose.onNodeWithText(text).isDisplayed()}
         compose.onNodeWithText(text).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
@@ -274,14 +277,16 @@ class LaunchTest {
     }
     @Test fun changeGoal(){
         createProduct()
-        compose.onNodeWithTag("editGoal").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        compose.onNodeWithTag("目标（支）").performTextReplacement("123")
-        click("保存")
-        compose.waitUntil(10000){compose.onNodeWithText("123 支").isDisplayed()}
-        compose.onNodeWithTag("editGoal").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        compose.onNodeWithTag("目标（支）").performTextReplacement("456")
-        click("保存")
-        compose.waitUntil(10000){compose.onNodeWithText("456 支").isDisplayed()}
+        for(value in listOf("123","456")){
+            compose.waitUntil(10000){compose.onNodeWithTag("editGoal").isDisplayed()}
+            compose.onNodeWithTag("editGoal").performClick()
+            compose.onNodeWithTag("目标（支）").performTextReplacement(value)
+            compose.waitUntil(10000){compose.onNode(hasText("保存") and isEnabled()).isDisplayed()}
+            click("保存")
+            compose.waitUntil(10000){compose.onAllNodesWithTag("目标（支）").fetchSemanticsNodes().isEmpty()}
+            compose.onNodeWithTag("editGoal").performScrollTo()
+            compose.waitUntil(10000){compose.onNodeWithText(value+" 支").isDisplayed()}
+        }
     }
     @Test fun discardContactOnce(){
         settings();click("客户管理");click("新增客户")

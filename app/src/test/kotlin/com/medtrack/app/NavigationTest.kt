@@ -20,6 +20,7 @@ class NavigationTest {
     @get:Rule val compose = createComposeRule()
     @Test fun swipeKeepsAddAboveNavigationAndSettingsAtTopRight() {
         compose.setContent { MedTrackTheme(ThemeMode.DARK) { MedTrackApp(MainState(loaded = true), {}) } }
+        compose.waitUntil(10000){compose.onNodeWithTag("tab_1").isDisplayed()}
         for (tab in listOf(0, 1, 2, 3, 2)) {
             val selected = compose.onNode(isSelected() and hasTestTag("tab_3")).isDisplayed()
             if (tab != 0) compose.onNodeWithTag("main_pager").performTouchInput {
@@ -36,6 +37,7 @@ class NavigationTest {
     }
     @Test fun fourTabsHaveFloatingAddAndSettingsHasNoEntryGroup() {
         compose.setContent { MedTrackTheme(ThemeMode.LIGHT) { MedTrackApp(MainState(loaded = true), {}) } }
+        compose.waitUntil(10000){compose.onNodeWithTag("tab_1").isDisplayed()}
         for (tab in 0..3) {
             compose.onNodeWithTag("tab_$tab").performClick()
             compose.waitForIdle()
@@ -54,6 +56,7 @@ class NavigationTest {
         val visible=androidx.compose.runtime.mutableStateOf(true)
         try {
         compose.setContent { if(visible.value) MedTrackTheme(ThemeMode.LIGHT) { MedTrackApp(MainState(loaded = true), {},contacts,sales=com.medtrack.data.SalesRepository(db)) } }
+        compose.waitUntil(10000){compose.onNodeWithTag("tab_1").isDisplayed()}
         compose.onNodeWithTag("tab_1").performClick()
         compose.onNodeWithTag("add").performClick()
         compose.waitForIdle()

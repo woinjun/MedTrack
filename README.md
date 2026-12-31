@@ -6,11 +6,11 @@
 
 按产品跟踪目标、医院与药店的纯销和进货，逐笔核对结算与余额。
 
-[![版本](https://img.shields.io/badge/Medtrack-2.1.0-2369d8)](https://github.com/woinjun/MedTrack/releases/latest)
+[![版本](https://img.shields.io/badge/Medtrack-2.1.1-2369d8)](https://github.com/woinjun/MedTrack/releases/latest)
 ![平台](https://img.shields.io/badge/Android-10%2B-218455)
 ![构建](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-6951bc)
 
-**[下载正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v2.1.0/MedTrack-2.1.0.apk)**　·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　·　[反馈问题](https://github.com/woinjun/MedTrack/issues)
+**[下载正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v2.1.1/MedTrack-2.1.1.apk)**　·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　·　[反馈问题](https://github.com/woinjun/MedTrack/issues)
 
 </div>
 
@@ -23,6 +23,12 @@
 | 结算 · 未结余额 | 个人账本 · 逐笔核对 | 备份 · WebDAV |
 |:---:|:---:|:---:|
 | ![按医院查看未结算金额](docs/screenshots/balance.png) | ![个人账本](docs/screenshots/personal.png) | ![WebDAV 设置](docs/screenshots/webdav.png) |
+
+| 版本与关于 | 数据管理 | 修改记录 |
+|:---:|:---:|:---:|
+| ![版本与更新](docs/screenshots/about.png) | ![本机数据与备份](docs/screenshots/data.png) | ![修改前后对照](docs/screenshots/changes.png) |
+
+[查看 2.1.1 设置页、导入导出与深色模式截图](docs/screens.md)
 
 截图由 Android 界面测试在示例账本中生成。机构、人物和金额均为虚构数据。
 

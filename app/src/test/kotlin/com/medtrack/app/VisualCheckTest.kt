@@ -28,6 +28,7 @@ class VisualCheckTest {
     @get:Rule val ui=createAndroidComposeRule<ComponentActivity>()
     @Test fun preview(){
         val db=Room.inMemoryDatabaseBuilder(ui.activity,MedTrackDatabase::class.java).build()
+        val theme=androidx.compose.runtime.mutableStateOf(ThemeMode.LIGHT)
         val visible=androidx.compose.runtime.mutableStateOf(true)
         val contacts=ContactRepository(db)
         val sales=SalesRepository(db)
@@ -36,6 +37,10 @@ class VisualCheckTest {
             runBlocking {
                 val p=Product(name="产品 A")
                 sales.product(p)
+                db.sales().revise(Revision(record="example",product=p.id,created=System.currentTimeMillis()-7200000,
+                    label="纯销",before="林悦 · 明湖医院 · 心内科 · 200 盒",after="林悦 · 明湖医院 · 心内科 · 250 盒",original="sample"))
+                db.sales().revise(Revision(record="example2",product=p.id,created=System.currentTimeMillis()-3600000,
+                    label="进货",before="明湖医院 · 120 盒 · 重复录入",after=null,original="sample"))
                 sales.saveRule(PerformanceRule(p.id,m.toString(),0,1))
                 sales.target(m,"product:"+p.id,1600000)
                 sales.price(ProductRate(product=p.id,start=m.minusMonths(12).atDay(1).toString(),end="9999-12-31",cents=8000))
@@ -55,7 +60,7 @@ class VisualCheckTest {
                     if(i==0)for(j in 1..minOf(11,m.monthValue-1))sales.record(SaleInput(c.id,p.id,"_",m.minusMonths(j.toLong()).toString(),true,(450L+j*379%670)*1000))
                 }
             }
-            ui.setContent {if(visible.value)MedTrackTheme(ThemeMode.LIGHT){MedTrackApp(MainState(loaded=true),{},contacts,sales,Exchange(db))}}
+            ui.setContent {if(visible.value)MedTrackTheme(theme.value){MedTrackApp(MainState(loaded=true),{},contacts,sales,Exchange(db))}}
             fun shot(name:String){
                 ui.waitForIdle()
                 ui.runOnIdle {
@@ -123,7 +128,19 @@ class VisualCheckTest {
             back()
             ui.onNodeWithTag("settings").performClick()
             shot("settings")
-            tap("数据管理");shot("data");tap("WebDAV 云备份");shot("webdav");back();back()
+            fun darkShot(name:String){
+                ui.runOnIdle {theme.value=ThemeMode.DARK}
+                shot(name+"-dark")
+                ui.runOnIdle {theme.value=ThemeMode.LIGHT}
+                ui.waitForIdle()
+            }
+            tap("版本与关于");shot("about");darkShot("about")
+            tap("隐私说明");shot("privacy");back()
+            tap("开源许可");shot("licenses");back();back()
+            tap("数据管理");ui.waitUntil(10000){ui.onNodeWithText("占用约",substring=true).isDisplayed()};shot("data");darkShot("data")
+            tap("导入与导出");shot("export");tap("导入");shot("import");back()
+            tap("修改记录");shot("changes");back()
+            tap("WebDAV 云备份");shot("webdav");back();back()
             tap("业务管理");shot("business");back()
             tap("终端管理");shot("terminals");tap("药店");shot("pharmacies");back()
             tap("客户管理")

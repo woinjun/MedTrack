@@ -254,14 +254,17 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
 }
 
 @Composable
-private fun SettingLink(title:String,icon:ImageVector,open:()->Unit){
+internal fun SettingLink(title:String,icon:ImageVector,detail:String="",external:Boolean=false,open:()->Unit){
     Row(Modifier.fillMaxWidth().clip(paperShape).background(MaterialTheme.colorScheme.surface)
         .clickable(onClick=open).padding(horizontal=14.dp,vertical=11.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         BadgeIcon(icon)
-        Text(title,fontWeight=FontWeight.SemiBold)
-        Spacer(Modifier.weight(1f))
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f)){
+            Text(title,style=MaterialTheme.typography.labelLarge)
+            if(detail.isNotEmpty())Caption(detail)
+        }
+        Icon(if(external)Icons.Outlined.OpenInNew else Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,
+            Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -270,25 +273,25 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
     Page("设置",onBack) {
         item {Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){BadgeIcon(Icons.Outlined.Dashboard);Text("Medtrack",fontWeight=FontWeight.Bold,fontSize=22.sp)}}
         item {
-            Caption("外观")
+            SectionLabel("外观")
             Spacer(Modifier.height(6.dp))
             Segments(listOf("跟随系统","浅色","深色"),state.preferences.theme.ordinal,state.loaded && !state.saving) {
                 onSave(state.preferences.copy(theme=ThemeMode.entries[it]))
             }
             state.error?.let {Text(it,color=MaterialTheme.colorScheme.error)}
         }
-        item {Caption("基础资料")}
+        item {SectionLabel("基础资料")}
         item { MenuGroup {
             SettingLink("客户管理",Icons.Outlined.People){onNavigate("customers")}
-            HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
+            MenuDivider()
             SettingLink("终端管理",Icons.Outlined.Storefront){onNavigate("terminals")}
-            HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
+            MenuDivider()
             SettingLink("产品管理",Icons.Outlined.Inventory2){onNavigate("products")}
         }}
-        item {Caption("业务与数据")}
+        item {SectionLabel("业务与数据")}
         item {MenuGroup {
             SettingLink("业务管理",Icons.Outlined.Tune){onNavigate("business")}
-            HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
+            MenuDivider()
             SettingLink("数据管理",Icons.Outlined.Storage){onNavigate("data")}
         }}
         item { SettingLink("版本与关于",Icons.Outlined.Info){onNavigate("about")} }
@@ -306,7 +309,16 @@ internal fun Page(title: String, onBack: () -> Unit, content: androidx.compose.f
 }
 
 @Composable
-private fun MenuGroup(content:@Composable ()->Unit){
+internal fun MenuDivider()=HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
+
+@Composable
+internal fun SectionLabel(title:String){
+    Text(title,style=MaterialTheme.typography.bodySmall,fontWeight=FontWeight.Medium,
+        color=MaterialTheme.colorScheme.onSurfaceVariant,modifier=Modifier.padding(start=4.dp,top=3.dp))
+}
+
+@Composable
+internal fun MenuGroup(content:@Composable ()->Unit){
     Column(Modifier.fillMaxWidth().clip(paperShape).background(MaterialTheme.colorScheme.surface).padding(vertical=3.dp)) {content()}
 }
 
@@ -324,10 +336,8 @@ internal fun MenuRow(title: String, icon: ImageVector, modifier: Modifier = Modi
 
 @Composable
 internal fun InfoCard(title: String, description: String) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(description, style = MaterialTheme.typography.bodyMedium)
-        }
+    Paper {
+        Text(title,style=MaterialTheme.typography.titleMedium)
+        Text(description,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
