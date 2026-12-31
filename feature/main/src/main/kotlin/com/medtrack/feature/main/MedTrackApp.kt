@@ -171,7 +171,9 @@ internal fun AppDock(purchases:Boolean,selected:Int,preview:Boolean=false,onSele
             Column(Modifier.weight(1f).testTag((if(preview)"preview_tab_" else "tab_")+i).clip(RoundedCornerShape(12.dp))
                 .selectable(selected=active,role=Role.Tab,onClick={onSelect(i)})
                 .padding(vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                Icon(tab.icon,null,Modifier.size(25.dp),tint=ink)
+                Box(Modifier.size(48.dp,30.dp).background(if(active)colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center){
+                    Icon(tab.icon,null,Modifier.size(23.dp),tint=ink)
+                }
                 Spacer(Modifier.height(3.dp))
                 Text(tab.label,color=ink,fontSize=12.sp,lineHeight=16.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
             }
@@ -197,8 +199,8 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
     var showEntries by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(tabs[pager.targetPage.coerceAtMost(tabs.lastIndex)].label, fontSize=30.sp,letterSpacing=(-0.6).sp,fontWeight = FontWeight.Bold) }, actions = {
-            IconButton(onClick = onSettings, modifier = Modifier.testTag("settings")) { Icon(Icons.Outlined.Settings, "设置",tint=MaterialTheme.colorScheme.primary) }
+        topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(tabs[pager.targetPage.coerceAtMost(tabs.lastIndex)].label, fontSize=27.sp,letterSpacing=(-0.6).sp,fontWeight = FontWeight.Bold) }, actions = {
+            IconButton(onClick = onSettings, modifier = Modifier.testTag("settings")) { Icon(Icons.Outlined.Settings, "设置",Modifier.background(MaterialTheme.colorScheme.surface,RoundedCornerShape(12.dp)).padding(8.dp),tint=MaterialTheme.colorScheme.primary) }
         }) },
         bottomBar = {
             var motion by remember(pager){mutableStateOf<kotlinx.coroutines.Job?>(null)}
@@ -214,7 +216,7 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
         },
         floatingActionButton = {
             if(!readOnly)FloatingActionButton(onClick = { showEntries = true }, modifier = Modifier.testTag("add"),
-                shape=RoundedCornerShape(50),containerColor=lake,contentColor=Color.White) {
+                shape=RoundedCornerShape(18.dp),containerColor=lake,contentColor=Color.White) {
                 Icon(Icons.Outlined.Add, "新增录入")
             }
         },

@@ -1,3 +1,10 @@
+# Medtrack 2.2.2 验证记录
+
+- Gradle 完成 testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease。150 项通过，无失败或跳过。数据模块保留 3 条 KTX 建议，版本链接图标有既有弃用提示。
+- 首轮 Android 10 与 15 测试发现目标标签和数值合并、业绩数字与单位分开影响界面识别。调整语义后，分别从目标文字和圆环编辑，复核进货计入业绩且不产生结算。
+- 使用虚构账本重新生成 Android 界面截图并核对看板。未在实体手机验证。未修改数据库或业务计算。
+- 正式包 com.medtrack.app，版本码 30。zipalign 和 apksigner 校验通过，签名证书与 2.2.1 一致。
+
 # Medtrack 2.2.1 验证记录
 
 - Gradle 完成 testDebugUnitTest、:core:model:test、lintDebug、:app:assembleRelease。150 项测试通过，无失败、无跳过。数据模块仍有 3 条非阻断 Lint 建议。

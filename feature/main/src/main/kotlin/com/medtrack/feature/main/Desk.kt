@@ -1,6 +1,13 @@
 package com.medtrack.feature.main
 
 import androidx.compose.foundation.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
@@ -132,7 +139,7 @@ private fun Totals(go:(String)->Unit,board:Boolean=false){
     val values=listOf(a.sumOf {it.due},a.sumOf {it.paid},a.sumOf {it.left.coerceAtLeast(0)})
     val muted=hint
     Column(Modifier.fillMaxWidth().clickable {go("summary/2")}){
-        if(board)Text(labels[2],style=MaterialTheme.typography.titleMedium) else Text(labels[2],color=muted)
+        if(board)Strip(labels[2]){Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(18.dp))} else Text(labels[2],color=muted)
         BigNumber(displayMoney(values[2]))
     }
     HorizontalDivider(color=muted.copy(alpha=.24f))
@@ -167,29 +174,56 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
     val scope=rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing) {
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
-        item {Line(p.name,if(p.active)p.spec else "已删除 · 仅查看历史","",p.symbol){choosing=true}}
-        item {Hero(summary=true,performance=true,modifier=Modifier.clip(RoundedCornerShape(20.dp))) {
-            Row(verticalAlignment=Alignment.CenterVertically){
-                Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-                TextButton({calendar=true}){Text(periodLabel(period))}
-                if(p.active && d.mode.purchases)IconButton({go("rules/"+p.id)},Modifier.size(48.dp)){Icon(Icons.Outlined.Tune,"考核设置",Modifier.size(21.dp))}
-            }
-            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).testTag("performanceCard").clickable(onClickLabel="查看业绩详情"){monthClick(period.replace("/","~"))},verticalAlignment=Alignment.CenterVertically){
-                Box(Modifier.weight(1f)){BigNumber(d.qty(q))}
-                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,"业绩详情",tint=hint)
-            }
-            if(monthly || period.take(7)==period.takeLast(10).take(7))Sources(policy,selectedRows,compact=true,open={go(sourcePath(it,period))})
-            if(monthly){
-            Box(Modifier.padding(vertical=6.dp)){Rail(ratio?.coerceIn(0f,1f)?:0f,true)}
-            Row {
-                Column(Modifier.weight(1f).testTag("editGoal").clickable(enabled=p.active) {failed=false;edit=target?.let {amount(it)}.orEmpty()}){
-                    Row(verticalAlignment=Alignment.CenterVertically){MetricLabel(if(now==YearMonth.now())"本月目标" else "月度目标");Spacer(Modifier.width(6.dp));if(p.active)Icon(Icons.Outlined.Edit,"编辑目标",Modifier.size(15.dp))}
-                    Text(target?.let {d.qty(it)}?:if(p.active)"点击设置" else "—",fontWeight=FontWeight.Bold)
+        item {
+            val colors=MaterialTheme.colorScheme
+            Row(Modifier.fillMaxWidth().clip(paperShape).background(colors.surface).clickable {choosing=true}.padding(14.dp,9.dp),
+                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                Icon(p.symbol,null,Modifier.background(colors.primaryContainer,RoundedCornerShape(10.dp)).padding(7.dp).size(20.dp),tint=colors.primary)
+                Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+                    Text(p.name,Modifier.weight(1f,false),fontWeight=FontWeight.SemiBold)
+                    val detail=if(p.active)listOf(p.spec,p.unit).filter {it.isNotBlank()}.joinToString(" / ") else "已删除 · 仅查看历史"
+                    Text(detail,Modifier.widthIn(max=132.dp),fontSize=13.sp,color=colors.onSurfaceVariant)
                 }
-                Column(Modifier.weight(1f)){MetricLabel("完成率");Text(ratio?.let {java.text.DecimalFormat("0.#").format(it*100)+"%"}?:"—",fontWeight=FontWeight.Bold)}
+                Icon(Icons.Outlined.KeyboardArrowDown,"切换产品",Modifier.size(19.dp),tint=colors.onSurfaceVariant)
             }
+        }
+        item {
+            val setGoal={ failed=false; edit=target?.let {amount(it)}.orEmpty() }
+            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF203E78),Color(0xFF2663A8))),RoundedCornerShape(22.dp)).padding(horizontal=18.dp,vertical=12.dp)) {
+                CompositionLocalProvider(LocalContentColor provides Color.White) {
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Text(title,style=MaterialTheme.typography.titleMedium)
+                        TextButton({calendar=true},Modifier.widthIn(max=164.dp),colors=ButtonDefaults.textButtonColors(contentColor=Color.White)){
+                            Text(periodLabel(period),Modifier.background(Color.White.copy(.13f),RoundedCornerShape(12.dp)).padding(10.dp,3.dp),fontSize=13.sp)
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if(p.active && d.mode.purchases)IconButton({go("rules/"+p.id)}){Icon(Icons.Outlined.Tune,"考核设置",Modifier.size(21.dp))}
+                    }
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Column(Modifier.weight(1f)){
+                            Row(Modifier.heightIn(min=48.dp).testTag("performanceCard").clickable(onClickLabel="查看业绩详情"){monthClick(period.replace("/","~"))},verticalAlignment=Alignment.CenterVertically){
+                                Text(buildAnnotatedString {
+                                    append(amount(q))
+                                    withStyle(SpanStyle(fontSize=14.sp)){append(" "+p.unit)}
+                                },Modifier.weight(1f,false),fontWeight=FontWeight.Bold,fontSize=37.sp,lineHeight=42.sp)
+                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,"业绩详情",Modifier.size(19.dp),tint=hint)
+                            }
+                            if(monthly)Row(Modifier.heightIn(min=40.dp).testTag("editGoal").clickable(enabled=p.active,onClick=setGoal),verticalAlignment=Alignment.CenterVertically){
+                                val goal=target?.let {d.qty(it)}?:if(p.active)"点击设置" else "—"
+                                Text(if(now==YearMonth.now())"本月目标" else "月度目标",fontSize=13.sp,color=hint)
+                                Text(goal,Modifier.weight(1f,false).padding(start=6.dp),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold)
+                                if(p.active)Icon(Icons.Outlined.Edit,"编辑目标",Modifier.padding(start=5.dp).size(15.dp))
+                            }
+                        }
+                        if(monthly)GoalRing(ratio,p.active,setGoal)
+                    }
+                    if(monthly || period.take(7)==period.takeLast(10).take(7)){
+                        HorizontalDivider(Modifier.padding(top=12.dp,bottom=6.dp),color=Color.White.copy(.18f))
+                        Sources(policy,selectedRows,compact=true,open={go(sourcePath(it,period))})
+                    }
+                }
             }
-        }}
+        }
         edit?.let {raw->item {
             val number=runCatching {parseAmount(raw)}.getOrNull()
             Paper {
@@ -207,7 +241,6 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
                 if(failed)Text("目标未保存，请检查存储空间",color=MaterialTheme.colorScheme.error)
             }
         }}
-        item {Hero(blue=true,summary=true) {Totals(go,board=true)}}
         item {Paper {
             Strip("月度业绩"){Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.height(34.dp)){
                 IconButton({year--},enabled=year>1900){Icon(Icons.Outlined.Remove,"上一年")}
@@ -215,18 +248,10 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
                 IconButton({year++},enabled=year<9999){Icon(Icons.Outlined.Add,"下一年")}
             }}
             val data=(1..12).map {amounts[YearMonth.of(year,it).toString()]?:0L}
-            val high=data.max().coerceAtLeast(1)
-            Row(Modifier.padding(end=48.dp),verticalAlignment=Alignment.Bottom){
-                data.forEachIndexed {i,v->
-                    val m=YearMonth.of(year,i+1)
-                    Column(Modifier.weight(1f).clickable {monthClick(m.toString())},horizontalAlignment=Alignment.CenterHorizontally){
-                        Box(Modifier.width(12.dp).height((5+77*v.toFloat()/high).dp).background(if(now==m)lake else lake.copy(alpha=.32f),RoundedCornerShape(6.dp)))
-                        Caption((i+1).toString())
-                    }
-                }
-            }
+            MonthlyLine(data,if(now.year==year)now.monthValue else 0){monthClick(YearMonth.of(year,it).toString())}
             Caption("全年合计  "+d.qty(data.sum()))
         }}
+        item {Hero(blue=true) {Totals(go,board=true)}}
         if(d.tracking)item {StockSummary(go)}
     }
     if(calendar)Months(period,true,close={calendar=false}){period=it;edit=null;calendar=false}
@@ -269,4 +294,63 @@ internal fun Balances(route:String,id:String,go:(String)->Unit,back:()->Unit){
 @Composable
 private fun MetricLabel(label:String){
     Text(label,fontSize=14.sp,lineHeight=20.sp,fontWeight=FontWeight.Medium,color=hint)
+}
+
+@Composable
+private fun GoalRing(ratio:Float?,enabled:Boolean,edit:()->Unit){
+    val ice=Color(0xFFA3EFFF)
+    val percent=ratio?.let {java.text.DecimalFormat("0.#").format(it*100)+"%"}?:"—"
+    Box(Modifier.size(106.dp).testTag("goalRing").clickable(enabled=enabled,onClickLabel="设置目标",onClick=edit),contentAlignment=Alignment.Center){
+        Canvas(Modifier.fillMaxSize().padding(6.dp)){
+            val stroke=Stroke(9.dp.toPx(),cap=StrokeCap.Round)
+            drawCircle(Color.White.copy(.16f),style=stroke)
+            val sweep=(ratio?:0f).coerceIn(0f,1f)*360f
+            if(sweep>0f){
+                drawArc(Brush.linearGradient(listOf(ice,Color(0xFF53CAFF))),-90f,sweep,false,style=stroke)
+                val angle=Math.toRadians(sweep.toDouble())
+                drawCircle(Color(0xFF203E78),3.dp.toPx(),center+Offset(kotlin.math.sin(angle).toFloat(),-kotlin.math.cos(angle).toFloat())*(size.width/2))
+            }
+        }
+        Column(horizontalAlignment=Alignment.CenterHorizontally){
+            Text(percent,color=ice,fontSize=when{percent.length<=4->23.sp;percent.length<=6->18.sp;else->13.sp},fontWeight=FontWeight.Bold)
+            Text("完成率",fontSize=12.sp,lineHeight=17.sp)
+        }
+    }
+}
+
+@Composable
+private fun MonthlyLine(data:List<Long>,selected:Int,open:(Int)->Unit){
+    val line=if(MaterialTheme.colorScheme.background.luminance()<.45f)Color(0xFF79BCFF) else Color(0xFF3182DF)
+    val paper=MaterialTheme.colorScheme.surface
+    Box(Modifier.fillMaxWidth()){
+        Canvas(Modifier.fillMaxWidth().height(96.dp).padding(vertical=7.dp)){
+            val max=data.max().coerceAtLeast(1)
+            val points=data.mapIndexed {i,v->Offset(size.width*(i+.5f)/12,size.height*(1-v.toFloat()/max))}
+            for(i in 0..2){
+                val y=size.height*i/2
+                drawLine(line.copy(.23f),Offset(0f,y),Offset(size.width,y),pathEffect=PathEffect.dashPathEffect(floatArrayOf(6f,8f)))
+            }
+            val fill=Path().apply {
+                moveTo(points.first().x,size.height)
+                points.forEach {lineTo(it.x,it.y)}
+                lineTo(points.last().x,size.height)
+                close()
+            }
+            drawPath(fill,Brush.verticalGradient(listOf(line.copy(.23f),line.copy(.02f))))
+            points.zipWithNext {a,b->drawLine(line,a,b,2.5.dp.toPx(),StrokeCap.Round)}
+            points.forEachIndexed {i,pt->
+                if(i+1==selected)drawCircle(line.copy(.17f),9.dp.toPx(),pt)
+                drawCircle(if(i+1==selected)paper else line,if(i+1==selected)6.dp.toPx() else 3.dp.toPx(),pt)
+                drawCircle(if(i+1==selected)line else paper,if(i+1==selected)4.dp.toPx() else 1.6.dp.toPx(),pt)
+            }
+        }
+        val desk=LocalDesk.current
+        Row {data.forEachIndexed {i,v->
+            val month=i+1
+            Column(Modifier.weight(1f).clickable(onClickLabel="查看"+month+"月业绩",onClick={open(month)}).semantics {contentDescription=month.toString()+"月 "+desk.qty(v)},horizontalAlignment=Alignment.CenterHorizontally){
+                Spacer(Modifier.height(96.dp))
+                Text(month.toString(),fontSize=12.sp,color=if(month==selected)line else MaterialTheme.colorScheme.onSurfaceVariant,fontWeight=if(month==selected)FontWeight.Bold else FontWeight.Normal)
+            }
+        }}
+    }
 }

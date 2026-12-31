@@ -288,7 +288,7 @@ class LaunchTest {
         createProduct()
         for(value in listOf("123","456")){
             compose.waitUntil(10000){compose.onNodeWithTag("editGoal").isDisplayed()}
-            compose.onNodeWithTag("editGoal").performClick()
+            compose.onNodeWithTag(if(value=="123")"editGoal" else "goalRing").performClick()
             compose.onNodeWithTag("目标（支）").performTextReplacement(value)
             compose.waitUntil(10000){compose.onNode(hasText("保存") and isEnabled()).isDisplayed()}
             click("保存")

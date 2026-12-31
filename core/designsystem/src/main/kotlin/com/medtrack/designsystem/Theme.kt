@@ -25,13 +25,13 @@ private val type=Typography(
     labelLarge=TextStyle(fontSize=15.sp,lineHeight=21.sp,fontWeight=FontWeight.SemiBold)
 )
 private val Light = lightColorScheme(
-    primary=Color(0xFF0066D8), onPrimary=Color.White,
+    primary=Color(0xFF2366BF), onPrimary=Color.White,
     primaryContainer=Color(0xFFE5F0FF), onPrimaryContainer=Color(0xFF004FAB),
-    secondary=Color(0xFF5551C7),secondaryContainer=Color(0xFFE1EAFE),onSecondaryContainer=Color(0xFF5551C7),
-    background=Color(0xFFF2F2F7),onBackground=Color(0xFF19191C),
-    surface=Color.White,onSurface=Color(0xFF19191C),onSurfaceVariant=Color(0xFF64646E),
+    secondary=Color(0xFF1E4378),secondaryContainer=Color(0xFFE1EAFE),onSecondaryContainer=Color(0xFF1E4378),
+    background=Color(0xFFEEF3FA),onBackground=Color(0xFF1C293E),
+    surface=Color.White,onSurface=Color(0xFF1C293E),onSurfaceVariant=Color(0xFF647184),
     surfaceContainer=Color.White,surfaceContainerHigh=Color.White,surfaceContainerHighest=Color.White,
-    surfaceVariant=Color(0xFFE3E3E9),outlineVariant=Color(0xFFE3E3E9),outline=Color(0xFF90909B)
+    surfaceVariant=Color(0xFFE5E9EF),outlineVariant=Color(0xFFE5E9EF),outline=Color(0xFF90909B)
 )
 private val Dark = darkColorScheme(
     primary=Color(0xFF56ABFF),onPrimary=Color(0xFF031F39),

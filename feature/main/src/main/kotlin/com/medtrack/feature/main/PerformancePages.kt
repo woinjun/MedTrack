@@ -84,9 +84,20 @@ internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>,compact:Boolea
                 .background(LocalContentColor.current.copy(.045f))
                 .then(if(open!=null)Modifier.heightIn(min=48.dp).clickable {open(label)} else Modifier)
                 .padding(8.dp,5.dp)
-            if(compact)Row(cell,verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
-                Text(label,Modifier.weight(1f),color=hint,fontSize=12.sp)
-                Text(qty,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
+            if(compact)Column(cell){
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
+                    val symbol=when {
+                        label.startsWith("药店")->Icons.Outlined.Storefront
+                        label.startsWith("医院")->Icons.Outlined.Domain
+                        else->Icons.Outlined.Inventory2
+                    }
+                    Icon(symbol,null,Modifier.size(16.dp),tint=if(label.startsWith("医院"))androidx.compose.ui.graphics.Color(0xFFA3EFFF) else LocalContentColor.current)
+                    Text(label,fontSize=13.sp)
+                }
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Text(qty,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=17.sp)
+                    if(open!=null)Icon(Icons.Outlined.ChevronRight,null,Modifier.size(16.dp),tint=hint)
+                }
             }else Column(cell){
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(label,color=hint,fontSize=13.sp,modifier=Modifier.weight(1f))

@@ -12,7 +12,7 @@
 ![Android 10 及以上](https://img.shields.io/badge/Android-10%2B-15836C)
 [![Android checks](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml)
 
-**[下载 2.2.1 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v2.2.1/MedTrack-2.2.1.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)
+**[下载 2.2.2 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v2.2.2/MedTrack-2.2.2.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)
 
 </div>
 
@@ -22,7 +22,13 @@
 | :---: | :---: | :---: |
 | ![产品看板](docs/screenshots/home.png) | ![按医院查看纯销](docs/screenshots/sales.png) | ![核对医院未结余额](docs/screenshots/balance.png) |
 
-## 2.2.1 有什么变化
+## 2.2.2 深海蓝看板
+
+- 本月业绩、月度趋势和未结算各自独立。医院和药店用不同图标标识。
+- 点击圆环设置当月目标，点击业绩数字查看明细。超过目标时圆环保持满格，百分比显示实际完成率。
+- 点击折线图中的月份查看当月明细，年份仍可独立切换。
+
+## 进货与盘点
 
 - **分别选择进货和盘点终端。** 同一家医院可以只记纯销，也可以只做盘点。升级后保留原有进货权限，取消勾选不影响历史账目。
 - **保存前核对交叉日期。** 同一来源的分段纯销或进货日期交叉时，可查看已有记录。确认是额外发生的业务后再追加。

@@ -20,19 +20,19 @@ internal fun Hero(modifier:Modifier=Modifier,blue:Boolean=false,purchase:Boolean
     val dark=MaterialTheme.colorScheme.background.luminance()<.45f
     val ink=when {
         dark->Color(0xFFF1F6FF)
-        blue->Color(0xFF392963)
-        purchase->Color(0xFF074E4B)
+        blue->Color(0xFF1E4378)
+        purchase->Color(0xFF193E72)
         else->Color(0xFF143965)
     }
     val wash=when {
-        blue->if(dark)Color(0xFF433665) else Color(0xFFE7DEFF)
-        purchase->if(dark)Color(0xFF18544D) else Color(0xFFCEF1EA)
+        blue->if(dark)Color(0xFF1D395C) else Color(0xFFDCEAFF)
+        purchase->if(dark)Color(0xFF203E60) else Color(0xFFCDDEFA)
         else->if(dark)Color(0xFF25476B) else Color(0xFFD5EAFF)
     }
     val base=if(dark)Color(0xFF1A304C) else Color.White
     CompositionLocalProvider(LocalContentColor provides ink) {
         Column(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-            .background(Brush.linearGradient(listOf(androidx.compose.ui.graphics.lerp(base,wash,.52f),wash)))
+            .background(Brush.linearGradient(listOf(if(blue)wash else androidx.compose.ui.graphics.lerp(base,wash,.52f),wash)))
             .heightIn(min=if(performance)234.dp else if(summary)196.dp else 0.dp).padding(horizontal=18.dp,vertical=if(performance)16.dp else 12.dp),
             verticalArrangement=if(summary)Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp),content=content)
     }
