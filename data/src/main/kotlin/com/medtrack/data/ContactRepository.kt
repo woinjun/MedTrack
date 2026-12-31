@@ -133,8 +133,11 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
         if(item.kind==Kind.HOSPITAL || item.kind==Kind.PHARMACY){
             if(item.kind==Kind.HOSPITAL)require(item.parent.isEmpty()) {"医院不能隶属其他终端"}
             else if(item.active || item.parent.isNotEmpty()){
-                val hospital=dao.item(item.parent)
-                require(hospital?.kind==Kind.HOSPITAL && (hospital.active || !item.active)) {"请选择关联医院"}
+                val oldLinks=dao.item(item.id)?.hospitalIds.orEmpty()
+                require(item.parent.isNotBlank() && item.hospitalIds.all {id->
+                    val hospital=dao.item(id)
+                    hospital?.kind==Kind.HOSPITAL && (hospital.active || id in oldLinks)
+                }) {"请选择关联医院"}
             }
             val conflict=dao.byName(item.kind,item.name.trim())
             require(conflict==null || conflict.id==item.id) {if(conflict?.active==false)"同名终端已停用，请恢复使用" else "已有同名终端"}

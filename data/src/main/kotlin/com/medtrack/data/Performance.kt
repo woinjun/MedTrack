@@ -15,6 +15,17 @@ fun List<PerformanceRule>.policy(product:String,month:String)=
 fun List<BusinessMode>.mode(month:String=YearMonth.now().toString())=
     filter {it.start<=month}.maxByOrNull {it.start}?:BusinessMode("0001-01")
 
+fun List<BusinessMode>.forProduct(product:String,overrides:List<ProductMode>):List<BusinessMode>{
+    val own=overrides.filter {it.product==product}.sortedBy {it.start}
+    val first=own.firstOrNull()?.start?:return this
+    return filter {it.start<first}+own.map {BusinessMode(it.start,it.channels,it.purchases)}
+}
+suspend fun SalesRepository.settingsFor(product:String)=modes.first().forProduct(product,productModes.first())
+suspend fun SalesRepository.setBusiness(product:String,channels:Boolean,purchases:Boolean)=db.withTransaction {
+    require(db.sales().product(product)?.active==true) {"请选择启用的产品"}
+    db.sales().save(ProductMode(product,YearMonth.now().toString(),channels,purchases))
+}
+
 fun BusinessMode.resolve(rule:PerformanceRule):PerformanceRule=when {
     !purchases->rule.copy(inside=1,outside=1)
     channels->rule
@@ -66,7 +77,7 @@ suspend fun SalesRepository.buy(row:Purchase,review:String?=null,useNew:Boolean=
         require(!row.monthly && java.time.LocalDate.parse(end)>=date && end.take(7)==row.month) {"请按月分配进货量"}
     }
     require(row.quantity in 1000L..1000000000000L && row.quantity%1000L==0L) {"请输入有效的正整数进货量"}
-    val modes=modes.first()
+    val modes=settingsFor(row.product)
     val current=modes.mode()
     val period=modes.mode(row.month)
     require(terminal.kind!=Kind.PHARMACY || current.channels && period.channels) {"该月份未启用药店终端"}

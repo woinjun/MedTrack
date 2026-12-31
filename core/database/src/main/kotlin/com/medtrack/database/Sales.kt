@@ -62,8 +62,26 @@ data class Purchase(@PrimaryKey val id:String=newId(),val product:String,val hos
 @Entity
 data class BusinessMode(@PrimaryKey val start:String,val channels:Boolean=true,val purchases:Boolean=true)
 
+@Entity(primaryKeys=["product","start"],foreignKeys=[ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"],onDelete=ForeignKey.CASCADE)])
+data class ProductMode(val product:String,val start:String,val channels:Boolean,val purchases:Boolean)
+
+@Entity(indices=[Index("record")])
+data class Revision(@PrimaryKey(autoGenerate=true) val seq:Long=0,val record:String,val product:String,
+    val changed:Long=System.currentTimeMillis(),val created:Long,val label:String,val before:String,val after:String?,val original:String)
+
 @Dao
 interface SalesDao {
+    @Query("SELECT * FROM ProductMode ORDER BY start") fun productModes():Flow<List<ProductMode>>
+    @Upsert suspend fun save(mode:ProductMode)
+    @Insert suspend fun revise(value:Revision)
+    @Query("SELECT * FROM Revision WHERE record=:id ORDER BY seq DESC") fun revisions(id:String):Flow<List<Revision>>
+    @Query("SELECT * FROM Revision WHERE product=:product ORDER BY seq DESC") fun changes(product:String):Flow<List<Revision>>
+    @Query("SELECT * FROM Sale WHERE id=:id AND voided=0") suspend fun sale(id:String):Sale?
+    @Query("SELECT * FROM Purchase WHERE id=:id") suspend fun purchase(id:String):Purchase?
+    @Delete suspend fun removeSale(row:Sale)
+    @Delete suspend fun removeEntry(row:BookEntry)
+    @Delete suspend fun removeOrder(row:Purchase)
+
     @Query("SELECT * FROM BusinessMode ORDER BY start") fun modes():Flow<List<BusinessMode>>
     @Upsert suspend fun save(mode:BusinessMode)
     @Query("SELECT * FROM PerformanceRule ORDER BY start") fun rules():Flow<List<PerformanceRule>>

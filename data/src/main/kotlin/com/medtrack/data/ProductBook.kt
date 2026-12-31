@@ -78,7 +78,8 @@ suspend fun SalesRepository.post(entry:BookEntry)=db.withTransaction {
 }
 suspend fun SalesRepository.recordRange(parts:List<SaleInput>,accepted:Set<String>)=db.withTransaction {
     require(parts.isNotEmpty()) {"请填写销量"}
-    val history=modes.first()
+    require(parts.all {it.product==parts.first().product})
+    val history=settingsFor(parts.first().product)
     for(input in parts) {
         val m=if(input.monthly)YearMonth.parse(input.date) else YearMonth.from(LocalDate.parse(input.date))
         input.through?.let {require(!input.monthly && it>=input.date && YearMonth.from(LocalDate.parse(it))==m) {"请按月拆分日期"}}

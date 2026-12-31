@@ -84,6 +84,7 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
                 item {Caption("数据迁移与维护")}
                 item {Line("导入与导出","","",Icons.Outlined.SwapVert){go("sheet")}}
                 item {Line("加密备份与恢复",if(lock.auto)"每日自动备份已开启" else "","",Icons.Outlined.Backup){go("backup")}}
+                item {Line("修改记录","","",Icons.Outlined.History){go("changes")}}
                 item {Line("数据安全检查","","",Icons.Outlined.VerifiedUser){submit {message=withContext(Dispatchers.IO){vault.audit()}}}}
                 item {Line("存储空间",size,"",Icons.Outlined.Storage){clean=true}}
                 item {OutlinedButton({reset=""},Modifier.fillMaxWidth()){Text("清空全部业务数据",color=MaterialTheme.colorScheme.error)}}
@@ -108,6 +109,9 @@ private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
     var automatic by remember {mutableStateOf(lock.auto)}
     var point by remember {mutableStateOf<File?>(null)}
     var last by remember {mutableStateOf(lock.prefs.getString("last",null))}
+    var local by remember {mutableStateOf(false)}
+    fun upgrades()=ctx.filesDir.listFiles().orEmpty().filter {it.name.startsWith("upgrade-") && it.extension=="mtb"}.sortedByDescending {it.lastModified()}
+    var upgradePoints by remember {mutableStateOf(upgrades())}
     var points by remember {mutableStateOf(ctx.filesDir.listFiles().orEmpty().filter {it.name.startsWith("recover-")}.sortedByDescending {it.lastModified()})}
     fun createPassword()=key.length>=8 && key==confirm
     val write=rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) {uri->
@@ -120,9 +124,10 @@ private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
             point=null;key="";confirm="";notify("备份已写入并核对文件内容，请另行保存密码。")
         }
     }
-    fun inspect(source:()->InputStream)=submit {
+    fun inspect(device:Boolean=false,source:()->InputStream)=submit {
+        local=device
         val bytes=withContext(Dispatchers.IO) {source().use {it.limited(33*1024*1024)}}
-        preview=withContext(Dispatchers.IO) {vault.preview(bytes.inputStream(),key)}
+        preview=withContext(Dispatchers.IO) {vault.preview(bytes.inputStream(),if(device)lock.upgradePassword() else key)}
         saved=bytes
     }
     val read=rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {uri->
@@ -146,6 +151,14 @@ private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
         item {InfoCard("每日自动备份",if(automatic) "已启用 · "+(last?:"等待执行") else "选择目录后允许本机使用系统密钥保存加密后的备份密码。系统尽力每日执行，保留最近七份自动备份。")}
         item {Button({tree.launch(null)},enabled=createPassword()) {Text(if(automatic) "更改目录或密码" else "授权目录并开启自动备份")}
             if(automatic) TextButton({submit {lock.configure(null,"");automatic=false}}) {Text("关闭自动备份")}}
+        if(upgradePoints.isNotEmpty())item {Text("升级恢复点 · 仅限本机")}
+        items(upgradePoints){f->
+            Paper {
+                Text(f.nameWithoutExtension.removePrefix("upgrade-").let {if(it.startsWith("rollback-"))"恢复前账本" else "升级至 "+it})
+                Caption(java.util.Date(f.lastModified()).toString())
+                TextButton({inspect(true){f.inputStream()}}){Text("预览并恢复")}
+            }
+        }
         if(points.isNotEmpty()) item {Text("恢复前的本地恢复点 · 使用当次恢复所输入的密码")}
         items(points) {f->Column {
             Text(java.util.Date(f.lastModified()).toString())
@@ -154,14 +167,14 @@ private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
         }}
     }
     if(preview!="") AlertDialog({preview="";saved=null},title={Text("确认整库替换？")},
-        text={Text(preview+"\n\n将先用本次密码加密保存当前账本为本地恢复点，再替换全部业务数据，不会合并。")},
+        text={Text(preview+"\n\n将先加密保存当前账本为本地恢复点，再替换全部业务数据，不会合并。")},
         confirmButton={Button({
             preview=""
             submit {
                 val bytes=requireNotNull(saved)
-                val f=File(ctx.filesDir,"recover-"+newId()+".mtb")
-                withContext(Dispatchers.IO+NonCancellable) {vault.restore(bytes.inputStream(),key,f)}
-                saved=null;key="";confirm="";points=listOf(f)+points
+                val f=File(ctx.filesDir,(if(local)"upgrade-rollback-" else "recover-")+newId()+".mtb")
+                withContext(Dispatchers.IO+NonCancellable) {vault.restore(bytes.inputStream(),if(local)lock.upgradePassword() else key,f)}
+                saved=null;key="";confirm="";if(local)upgradePoints=upgrades() else points=listOf(f)+points
                 notify("已恢复。原账本保留在本机恢复点。")
             }
         }) {Text("确认替换")}},dismissButton={TextButton({preview="";saved=null}) {Text("取消")}})

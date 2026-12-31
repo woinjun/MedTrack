@@ -68,10 +68,11 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     val rules=sales?.rules?.collectAsState(emptyList())?.value.orEmpty()
     val orders=sales?.purchases?.collectAsState(emptyList())?.value.orEmpty()
     val modes=sales?.modes?.collectAsState(emptyList())?.value.orEmpty()
+    val overrides=sales?.productModes?.collectAsState(emptyList())?.value.orEmpty()
     var history by rememberSaveable {mutableStateOf("")}
-    val desk=remember(selected,history,products,lines,rates,entries,people,directory,rules,orders,modes) {
+    val desk=remember(selected,history,products,lines,rates,entries,people,directory,rules,orders,modes,overrides) {
         val current=history.ifEmpty {selected.takeIf {id->products.any {it.id==id && it.active}}.orEmpty()}
-        Desk(current,products,lines.filter {it.counted}.map {it.sale},rates,entries,people,directory,rules,orders,modes){id->
+        Desk(current,products,lines.filter {it.counted}.map {it.sale},rates,entries,people,directory,rules,orders,modes,overrides){id->
             if(products.any {it.id==id && !it.active})history=id
             else {history="";selected=id;prefs.edit {putString("product",id)}}
         }
@@ -82,9 +83,10 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     CompositionLocalProvider(LocalDesk provides desk) {
     NavHost(navController = nav, startDestination = "main") {
         composable("main") { MainPages(sales, onSettings = { nav.navigate("settings") }, onEntry = { nav.navigate(it) }) }
+        composable("source/{kind}/{period}"){entry->SourcePage(entry.arguments?.getString("kind").orEmpty(),entry.arguments?.getString("period").orEmpty().replace("~","/")){nav.popBackStack()}}
         composable("performance/{month}"){entry->
             val month=requireNotNull(entry.arguments?.getString("month"))
-            Volume(Report.Performance,month,{nav.navigate(it)},back={nav.popBackStack()})
+            Volume(Report.Performance,month.replace("~","/"),{nav.navigate(it)},back={nav.popBackStack()})
         }
         listOf("customer","customers","detail/{id}","edit/{id}").forEach { path ->
             composable(path) { entry ->
@@ -108,6 +110,10 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                 }
             }
         }
+        composable("record/{kind}/{id}"){entry->
+            if(sales!=null)RecordPage(sales,entry.arguments?.getString("kind").orEmpty(),entry.arguments?.getString("id").orEmpty(),{nav.navigate(it)},{nav.popBackStack()})
+        }
+        composable("changes"){if(sales!=null)ChangeList(sales){nav.popBackStack()}}
         composable("business"){if(sales!=null)BusinessPage(sales){nav.popBackStack()}}
         composable("terminals") {if(contacts!=null)TerminalManager(contacts,Kind.HOSPITAL){nav.popBackStack()}}
         composable("pharmacies") {if(contacts!=null)TerminalManager(contacts,Kind.PHARMACY){nav.popBackStack()}}
@@ -117,7 +123,7 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                 if(exchange!=null) DataScreen(path,exchange,{nav.navigate(it)},{nav.popBackStack()})
             }
         }
-        composable("about") { VersionPage(repository,{nav.navigate(it)},{nav.popBackStack()}) }
+        composable("about") { VersionPage(exchange,repository,{nav.navigate(it)},{nav.popBackStack()}) }
         listOf("licenses","privacy").forEach {path->
             composable(path) { VersionDocument(path) {nav.popBackStack()} }
         }

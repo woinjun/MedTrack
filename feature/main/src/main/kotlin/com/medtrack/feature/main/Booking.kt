@@ -53,7 +53,7 @@ private fun Methods(repo:SalesRepository,selected:String,close:()->Unit,pick:(St
 }
 
 @Composable
-internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Unit,back:()->Unit){
+internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Unit,back:()->Unit,old:Sale?=null,bill:BookEntry?=null){
     val d=LocalDesk.current
     val p=d.current
     val ctx=androidx.compose.ui.platform.LocalContext.current
@@ -64,18 +64,19 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
         Page(title,back){item {if(p==null)EmptyProducts(go) else InfoCard("该产品已停用","请在看板切换至启用的产品。")}}
         return
     }
-    var customer by rememberSaveable {mutableStateOf(id)}
-    var recipient by rememberSaveable {mutableStateOf("")}
+    val editing=old!=null || bill!=null
+    var customer by rememberSaveable {mutableStateOf(old?.customer?:bill?.customer?:id)}
+    var recipient by rememberSaveable {mutableStateOf(bill?.recipient.orEmpty())}
     var pick by remember {mutableStateOf(false)}
-    var outlet by rememberSaveable {mutableStateOf<String?>(null)}
-    var monthly by rememberSaveable {mutableStateOf(false)}
-    var start by rememberSaveable {mutableStateOf(LocalDate.now().toString())}
-    var end by rememberSaveable {mutableStateOf(start)}
+    var outlet by rememberSaveable {mutableStateOf(old?.pharmacyId)}
+    var monthly by rememberSaveable {mutableStateOf(old!=null && old.day==null)}
+    var start by rememberSaveable {mutableStateOf(bill?.date?:old?.day?:old?.month?.plus("-01")?:LocalDate.now().toString())}
+    var end by rememberSaveable {mutableStateOf(old?.through?:start)}
     var month by rememberSaveable {mutableStateOf(start.take(7))}
     var calendar by remember {mutableStateOf(false)}
-    var value by rememberSaveable {mutableStateOf("")}
-    var note by rememberSaveable {mutableStateOf("")}
-    var method by rememberSaveable {mutableStateOf("会议")}
+    var value by rememberSaveable {mutableStateOf(old?.let {amount(it.quantity)}?:bill?.let {amount(it.cents,2)}?:"")}
+    var note by rememberSaveable {mutableStateOf(old?.note?:bill?.note?:"")}
+    var method by rememberSaveable {mutableStateOf(bill?.method?:"会议")}
     var methods by remember {mutableStateOf(false)}
     val split=remember(start,end){mutableStateMapOf<String,String>()}
     val batch=rememberSaveable {newId()}
@@ -87,21 +88,22 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
     val accepted=remember {mutableSetOf<String>()}
     var busy by remember {mutableStateOf(false)}
     val scope=rememberCoroutineScope()
-    val left=d.left(customer)
+    val left=d.left(customer)+(bill?.takeIf {it.customer==customer}?.cents?:0)
     val q=runCatching {parseAmount(value,if(sale)3 else 2)}.getOrNull()?:0L
     val first=YearMonth.parse(if(monthly)month else start.take(7))
     val last=if(monthly)first else YearMonth.parse(end.take(7))
     val months=generateSequence(first){it.plusMonths(1)}.takeWhile {it<=last}.take(121).toList()
     val splitChannels=d.mode.channels && months.all {d.modes.mode(it.toString()).channels}
-    val store=outlet?.takeIf {splitChannels && it.isNotBlank()}
+    val store=outlet?.takeIf {it.isNotBlank() && (splitChannels || (old?.customer==customer && old.pharmacyId==it))}
     val parts=if(!sale)emptyList() else months.map {m->
         val from=maxOf(start,m.atDay(1).toString())
         val until=minOf(end,m.atEndOfMonth().toString())
         val count=if(months.size==1)q else runCatching {parseAmount(split[m.toString()].orEmpty())}.getOrNull()?:-1L
         SaleInput(customer,p.id,"_",if(monthly)month else from,monthly,count,note,batch+"-"+m,
-            through=if(monthly || from==until)null else until,requirePrice=true,outlet=store?.let {d.names[it]},pharmacyId=store)
+            through=if(monthly || from==until)null else until,requirePrice=true,outlet=store?.let {d.names[it]}?:old?.shop?.takeIf {old.pharmacyId==null && customer==old.customer},pharmacyId=store)
     }
     fun price(part:SaleInput):Long? {
+        if(old!=null && old.lockedPrice!=null && (old.day?:old.month)==part.date && old.through==part.through)return old.lockedPrice
         val a=if(part.monthly)first.atDay(1).toString() else part.date
         val b=if(part.monthly)first.atEndOfMonth().toString() else part.through?:a
         return d.rates.singleOrNull {it.product==p.id && it.start<=a && it.end>=b}?.cents
@@ -126,10 +128,17 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
                         monthly=false
                         listOf(parts.single().copy(monthly=false,date=start,through=end))
                     }else parts
-                    repo.recordRange(entries.filter {it.quantity>0}.map {part->
+                    val inputs=entries.filter {it.quantity>0}.map {part->
                         part.copy(split=allocated[part.batch].orEmpty())
-                    },accepted)
-                }else repo.post(BookEntry(batch,p.id,customer,q,start,if(move)"" else method,note,if(move)recipient else null))
+                    }
+                    if(old!=null){
+                        require(entries.size==1) {"跨月请按月份分别修改"}
+                        repo.changeSale(old,inputs.single(),accepted)
+                    }else repo.recordRange(inputs,accepted)
+                }else {
+                    val input=BookEntry(batch,p.id,customer,q,start,if(move)"" else method,note,if(move)recipient else null)
+                    if(bill!=null)repo.changeEntry(bill,input) else repo.post(input)
+                }
                 Diagnostics.record(ctx,event+" saved")
                 android.widget.Toast.makeText(ctx,if(sale)"销量已保存" else if(move)"余额已转账" else "结算已保存",android.widget.Toast.LENGTH_SHORT).show()
                 back()
@@ -161,7 +170,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
         }
         return
     }
-    Page(title,{if(!busy)back()}){
+    Page(if(editing)"编辑记录" else title,{if(!busy)back()}){
         item {Paper {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                 BadgeIcon(p.symbol);Text(p.full,fontWeight=FontWeight.Bold)
@@ -208,10 +217,10 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
             accepted.clear()
             if(move)confirm=true else submit()
         },Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=!busy && (!move || recipient!="" && q in 1..left)){
-            Text(if(sale)"保存销量" else if(move)"确认转账" else "保存结算")
+            Text(if(editing)"保存修改" else if(sale)"保存销量" else if(move)"确认转账" else "保存结算")
         }}
     }
-    if(calendar)Months(if(monthly)month else start+"/"+end,range=true,entry=true,close={calendar=false}){period->
+    if(calendar)Months(if(monthly)month else start+"/"+end,range=true,close={calendar=false}){period->
         monthly=period.length==7
         if(monthly)month=period else {
             start=period.take(10)

@@ -182,7 +182,7 @@ private suspend fun download(ctx:Context,update:Update,installed:PackageInfo):Fi
 
 @Suppress("DEPRECATION")
 @Composable
-internal fun VersionPage(defaultRepo:String,go:(String)->Unit,back:()->Unit) {
+internal fun VersionPage(exchange:com.medtrack.data.Exchange?,defaultRepo:String,go:(String)->Unit,back:()->Unit) {
     val ctx=LocalContext.current
     val current=remember {ctx.packageManager.getPackageInfo(ctx.packageName,PackageManager.GET_SIGNING_CERTIFICATES)}
     val installed=current.versionName.orEmpty().substringBefore("-")
@@ -241,7 +241,15 @@ internal fun VersionPage(defaultRepo:String,go:(String)->Unit,back:()->Unit) {
         busy=true
         message=""
         scope.launch{
-            try {ready=download(ctx,update,current);Diagnostics.record(ctx,"apk.verified")}
+            try {
+                val apk=download(ctx,update,current)
+                try {
+                    com.medtrack.data.Protection(ctx).checkpoint(requireNotNull(exchange).db,update.version,true)
+                }catch(e:CancellationException){throw e}
+                catch(e:Exception){failure(ctx,"upgrade.backup",e);message="创建升级恢复点失败，请检查存储空间并手动备份";return@launch}
+                ready=apk
+                Diagnostics.record(ctx,"apk.verified")
+            }
             catch(e:CancellationException){throw e}
             catch(e:Exception){failure(ctx,"apk.download",e);message=reason(e)}
             finally{busy=false}
@@ -262,7 +270,7 @@ internal fun VersionPage(defaultRepo:String,go:(String)->Unit,back:()->Unit) {
         text={Text((update.size?.let {"安装包约 "+(it/1048576+1)+" MB，"}?:"")+"下载后将自动核验文件和签名。")},
         confirmButton={TextButton({fetch(update)}){Text("下载更新")}},dismissButton={TextButton({next=null}){Text("稍后")}})}
     ready?.let {file->
-        AlertDialog({ready=null},title={Text("安装包已验证")},text={Text("请在系统界面确认安装。首次安装可能需要允许此来源。")},
+        AlertDialog({ready=null},title={Text("安装包已验证")},text={Text("已创建本机恢复点，请在系统界面确认安装。首次安装可能需要允许此来源。")},
             confirmButton={TextButton({
                 try{
                     if(!ctx.packageManager.canRequestPackageInstalls()){

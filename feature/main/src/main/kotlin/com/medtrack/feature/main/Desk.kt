@@ -27,9 +27,11 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 internal val glyphs=listOf(Icons.Outlined.Vaccines,Icons.Outlined.Medication,Icons.Outlined.Adjust,Icons.Outlined.Science,Icons.Outlined.WaterDrop)
 internal val Product.symbol get()=glyphs.getOrNull(glyph?:0)?:glyphs.first()
 internal val Product.full get()=listOf(name,spec).filter {it.isNotBlank()}.joinToString(" · ")+(if(active)"" else "（已删除）")
-internal class Desk(selected:String,val products:List<Product>,val all:List<Sale>,val rates:List<ProductRate>,val entries:List<BookEntry>,val people:List<Customer>,val directory:List<DirectoryItem>,val rules:List<PerformanceRule>,val orders:List<Purchase>,val modes:List<BusinessMode>,val select:(String)->Unit) {
-    val mode=modes.mode()
+internal class Desk(selected:String,val products:List<Product>,val all:List<Sale>,val rates:List<ProductRate>,val entries:List<BookEntry>,val people:List<Customer>,val directory:List<DirectoryItem>,val rules:List<PerformanceRule>,val orders:List<Purchase>,val defaults:List<BusinessMode>,val overrides:List<ProductMode>,val select:(String)->Unit) {
     val current=products.find {it.id==selected}?:products.firstOrNull {it.active}
+    fun settings(id:String)=defaults.forProduct(id,overrides)
+    val modes=settings(current?.id.orEmpty())
+    val mode=modes.mode()
     val rows=all.filter {it.product==current?.id}
     val pharmacies=directory.filter {it.kind==Kind.PHARMACY}.map {it.id}.toSet()
     val activity=activityRows(current?.id.orEmpty(),rows,orders,pharmacies)
@@ -105,12 +107,18 @@ private fun Totals(go:(String)->Unit,board:Boolean=false){
 internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(String)->Unit){
     val d=LocalDesk.current
     val p=d.current
-    val now=YearMonth.now()
+    var period by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
+    var calendar by remember {mutableStateOf(false)}
+    val now=YearMonth.parse(period.take(7))
+    val monthly=period.length==7
+    val selectedRows=d.performance.filter {if(monthly)it.month==period else it.start>=period.take(10) && it.end<=period.takeLast(10)}
+    val policy=d.modes.mode(period.take(7)).resolve(d.rules.policy(p?.id.orEmpty(),period.take(7)))
+    val title=if(!monthly)"期间业绩" else if(now==YearMonth.now())"本月业绩" else "月度业绩"
     val goals=repo?.goals?.collectAsState(emptyList())?.value.orEmpty()
     val key="product:"+p?.id
     val target=goals.firstOrNull {it.month==now.toString() && it.unit==key}?.quantity
     val amounts=d.performance.groupBy {it.month}.mapValues {it.value.sumOf {s->s.quantity}}
-    val q=amounts[now.toString()]?:0L
+    val q=selectedRows.sumOf {it.quantity}
     val ratio=target?.takeIf {it>0}?.let {q.toFloat()/it}
     var choosing by remember {mutableStateOf(false)}
     var failed by remember {mutableStateOf(false)}
@@ -120,22 +128,26 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing) {
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
         item {Line(p.name,if(p.active)p.spec else "已删除 · 仅查看历史","",p.symbol){choosing=true}}
-        item {Hero(summary=true,performance=true,modifier=Modifier.clip(RoundedCornerShape(20.dp)).testTag("performanceCard").clickable(onClickLabel="查看业绩详情"){monthClick(now.toString())}) {
-            Strip("本月业绩  ·  "+now.monthValue+"月"){
+        item {Hero(summary=true,performance=true,modifier=Modifier.clip(RoundedCornerShape(20.dp)).testTag("performanceCard").clickable(onClickLabel="查看业绩详情"){monthClick(period.replace("/","~"))}) {
+            Row(verticalAlignment=Alignment.CenterVertically){
+                Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
+                TextButton({calendar=true}){Text(periodLabel(period))}
                 if(p.active && d.mode.purchases)IconButton({go("rules/"+p.id)},Modifier.size(40.dp)){Icon(Icons.Outlined.Tune,"考核设置",Modifier.size(21.dp))}
             }
             Row(verticalAlignment=Alignment.CenterVertically){
                 Box(Modifier.weight(1f)){BigNumber(d.qty(q))}
                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,"业绩详情",tint=hint)
             }
-            Sources(d.mode.resolve(d.rules.policy(p.id,now.toString())),d.performance.filter {it.month==now.toString()},compact=true)
+            if(monthly || period.take(7)==period.takeLast(10).take(7))Sources(policy,selectedRows,compact=true,open={go(sourcePath(it,period))})
+            if(monthly){
             Box(Modifier.padding(vertical=6.dp)){Rail(ratio?.coerceIn(0f,1f)?:0f,true)}
             Row {
                 Column(Modifier.weight(1f).testTag("editGoal").clickable(enabled=p.active) {failed=false;edit=target?.let {amount(it)}.orEmpty()}){
-                    Row(verticalAlignment=Alignment.CenterVertically){MetricLabel("本月目标");Spacer(Modifier.width(6.dp));if(p.active)Icon(Icons.Outlined.Edit,"编辑目标",Modifier.size(15.dp))}
+                    Row(verticalAlignment=Alignment.CenterVertically){MetricLabel(if(now==YearMonth.now())"本月目标" else "月度目标");Spacer(Modifier.width(6.dp));if(p.active)Icon(Icons.Outlined.Edit,"编辑目标",Modifier.size(15.dp))}
                     Text(target?.let {d.qty(it)}?:if(p.active)"点击设置" else "—",fontWeight=FontWeight.Bold)
                 }
                 Column(Modifier.weight(1f)){MetricLabel("完成率");Text(ratio?.let {java.text.DecimalFormat("0.#").format(it*100)+"%"}?:"—",fontWeight=FontWeight.Bold)}
+            }
             }
         }}
         edit?.let {raw->item {
@@ -174,6 +186,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
             Caption("全年合计  "+d.qty(data.sum()))
         }}
     }
+    if(calendar)Months(period,true,close={calendar=false}){period=it;edit=null;calendar=false}
     if(choosing) ProductSheet {choosing=false}
 
 }

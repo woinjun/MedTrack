@@ -23,12 +23,12 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
     var type by rememberSaveable {mutableIntStateOf(kinds.indexOf(initial))}
     val kind=if(d.mode.channels)kinds[type] else Kind.HOSPITAL
     val label=kind.terminalLabel
-    var query by rememberSaveable(kind){mutableStateOf("")}
+    var query by rememberSaveable{mutableStateOf("")}
     var edit by remember {mutableStateOf<DirectoryItem?>(null)}
-    val list=d.directory.filter {it.kind==kind && (it.name.contains(query.trim(),true) || kind==Kind.PHARMACY && d.names[it.parent].orEmpty().contains(query.trim(),true))}.sortedByDescending {it.active}
+    val list=d.directory.filter {it.kind==kind && (it.name.contains(query.trim(),true) || kind==Kind.PHARMACY && it.hospitalIds.any {id->d.names[id].orEmpty().contains(query.trim(),true)})}.sortedByDescending {it.active}
     Page("终端管理",back){
+        item {ManagementSearch("搜索终端",query){query=it}}
         if(d.mode.channels)item {Segments(listOf("医院","药店"),type){type=it}}
-        item {Input("搜索"+label,query){query=it}}
         item {Strip(label+" · "+list.size){
             Button({edit=DirectoryItem(kind=kind,name=query.trim())}){
                 Icon(Icons.Outlined.Add,null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text("新增"+label)
@@ -36,12 +36,19 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
         }}
         if(list.isEmpty())item {Caption("没有匹配的"+label)}
         items(list,key={it.id}){row->
-            Line(row.name,listOfNotNull(if(kind==Kind.PHARMACY)d.names[row.parent]?:"未关联医院" else null,if(!row.active)"已停用" else null).joinToString(" · "),"",kind.terminalIcon){edit=row}
+            val info=if(kind==Kind.PHARMACY)row.hospitalIds.mapNotNull {d.names[it]}.joinToString("、").ifBlank {"未关联医院"} else {
+                val clients=d.people.count {!it.archived && it.hospital==row.id}
+                val stores=d.directory.count {it.kind==Kind.PHARMACY && it.active && row.id in it.hospitalIds}
+                "$clients 位客户"+if(d.mode.channels)" · $stores 家药店" else ""
+            }
+            Line(row.name,listOfNotNull(info,if(!row.active)"已停用" else null).joinToString(" · "),"",kind.terminalIcon){edit=row}
         }
     }
     edit?.let {row->
         val exists=d.directory.any {it.id==row.id}
-        var parent by remember(row){mutableStateOf(row.parent)}
+        var links by remember(row){mutableStateOf(row.hospitalIds)}
+        val parent=links.firstOrNull().orEmpty()
+        val extra=links.drop(1).joinToString("\n").ifEmpty {null}
         var selecting by remember(row){mutableStateOf(false)}
         var name by remember(row){mutableStateOf(row.name)}
         var error by remember {mutableStateOf("")}
@@ -60,23 +67,25 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
         }
         if(selecting){
             Sheet("关联医院",{selecting=false}){
+                var draft by remember {mutableStateOf(links)}
                 var search by remember {mutableStateOf("")}
                 Input("搜索医院",search){search=it}
-                val hospitals=d.directory.filter {it.kind==Kind.HOSPITAL && it.active && it.name.contains(search.trim(),true)}
-                LazyColumn(Modifier.heightIn(max=360.dp)){
+                val hospitals=d.directory.filter {it.kind==Kind.HOSPITAL && (it.active || it.id in links) && it.name.contains(search.trim(),true)}
+                Button({links=draft;selecting=false;error=""},Modifier.fillMaxWidth(),enabled=draft.isNotEmpty()){Text("确定关联")}
+                LazyColumn(Modifier.heightIn(max=320.dp)){
                     if(hospitals.isEmpty())item {Caption("暂无匹配医院，请先在医院列表新增")}
                     items(hospitals,key={it.id}){h->
-                        Line(h.name,"",if(parent==h.id)"已选" else "",Kind.HOSPITAL.terminalIcon){parent=h.id;selecting=false;error=""}
+                        Line(h.name,"",if(h.id in draft)"已选" else "",if(h.id in draft)Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked){draft=if(h.id in draft)draft-h.id else draft+h.id}
                     }
                 }
             }
         }else Sheet((if(exists)"编辑" else "新增")+label,{if(!busy)edit=null}){
             Input(label+"名称",name){name=it;error=""}
-            if(kind==Kind.PHARMACY)Selector("关联医院",d.names[parent].orEmpty(),Kind.HOSPITAL.terminalIcon){selecting=true}
+            if(kind==Kind.PHARMACY)Selector("关联医院",if(links.size>1)"已选 "+links.size+" 家" else d.names[parent].orEmpty(),Kind.HOSPITAL.terminalIcon){selecting=true}
             if(exists)Caption("停用后不再出现在录入选项中，历史账目会保留。")
             if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
-            Button({save(row.copy(name=name.trim(),parent=parent))},Modifier.fillMaxWidth(),enabled=!busy && name.isNotBlank() && (kind!=Kind.PHARMACY || parent.isNotEmpty())){Text("保存"+label)}
-            if(exists)OutlinedButton({save(row.copy(active=!row.active,parent=parent))},Modifier.fillMaxWidth(),enabled=!busy){
+            Button({save(row.copy(name=name.trim(),parent=parent,additionalHospitals=extra))},Modifier.fillMaxWidth(),enabled=!busy && name.isNotBlank() && (kind!=Kind.PHARMACY || parent.isNotEmpty())){Text("保存"+label)}
+            if(exists)OutlinedButton({save(row.copy(active=!row.active,parent=parent,additionalHospitals=extra))},Modifier.fillMaxWidth(),enabled=!busy){
                 Text((if(row.active)"停用" else "恢复")+label)
             }
         }
@@ -88,7 +97,7 @@ internal fun TerminalPicker(pharmacyOnly:Boolean,allowPharmacy:Boolean,selected:
     val d=LocalDesk.current
     var query by remember {mutableStateOf("")}
     var filter by remember {mutableIntStateOf(if(pharmacyOnly)2 else 0)}
-    val list=d.directory.filter {it.active && (!pharmacyOnly || hospital!=null && it.parent==hospital) && (allowPharmacy || it.kind==Kind.HOSPITAL) && it.kind in kinds && (filter==0 || it.kind==kinds[filter-1]) && it.name.contains(query.trim(),true)}
+    val list=d.directory.filter {it.active && (!pharmacyOnly || hospital!=null && hospital in it.hospitalIds) && (allowPharmacy || it.kind==Kind.HOSPITAL) && it.kind in kinds && (filter==0 || it.kind==kinds[filter-1]) && it.name.contains(query.trim(),true)}
     Sheet(if(pharmacyOnly)"选择药店" else "选择终端",close){
         if(pharmacyOnly)Caption(d.names[hospital]?:"请先选择客户")
         if(!pharmacyOnly && allowPharmacy)Segments(listOf("全部","医院","药店"),filter){filter=it}

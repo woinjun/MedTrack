@@ -103,7 +103,7 @@ class LaunchTest {
         click("药店");click("新增药店")
         compose.waitUntil(10000){compose.onNodeWithTag("药店名称").isDisplayed()}
         compose.onNodeWithTag("药店名称").performTextReplacement("示例药店")
-        click("关联医院");click("星河医院");click("保存药店")
+        click("关联医院");click("星河医院");click("确定关联");click("保存药店")
         compose.waitUntil(10000){compose.onNodeWithText("示例药店").isDisplayed()}
         back();back()
         compose.onNodeWithTag("add").performClick()
@@ -132,13 +132,14 @@ class LaunchTest {
         compose.onNodeWithTag("tab_1").performClick()
         compose.waitUntil(10000){compose.onNodeWithText("星河医院").isDisplayed()}
         compose.onNodeWithText("示例药店").assertDoesNotExist()
-        click("药店纯销")
-        click("示例药店")
+        compose.onNode(hasText("药店纯销") and hasAnyAncestor(hasTestTag("volumeList")) and hasClickAction()).performClick()
+        compose.waitUntil(10000){compose.onNodeWithText("各药店纯销").isDisplayed()}
+        compose.onNodeWithText("示例药店").assertIsDisplayed()
+        compose.onNodeWithText("按科室").assertDoesNotExist()
+        back()
+        click("星河医院")
         compose.onNodeWithTag("volumeList").performScrollToNode(hasText("林示例"))
         compose.onNodeWithText("林示例").assertIsDisplayed()
-        click("按科室")
-        compose.onNodeWithTag("volumeList").performScrollToNode(hasText("未设科室"))
-        compose.onNodeWithText("未设科室").assertIsDisplayed()
     }
 
     @Test fun purchaseFeedsPerformanceOnly(){
@@ -213,12 +214,12 @@ class LaunchTest {
         compose.onNodeWithTag("tab_1").performClick()
         compose.waitUntil(10000){compose.onNodeWithText("星河医院").isDisplayed()}
         compose.onNode(hasText("医院纯销") and hasAnyAncestor(hasTestTag("volumeList")) and hasClickAction()).performClick()
-        compose.onNodeWithText("按客户").assertIsDisplayed()
-        compose.onNodeWithText("按药店").assertIsDisplayed()
-        compose.onNodeWithTag("volumeList").performScrollToNode(hasText("林示例"))
-        compose.onNodeWithText("林示例").assertIsDisplayed()
-        compose.onNode(hasText("医院纯销") and hasAnyAncestor(hasTestTag("volumeList")) and hasClickAction()).performClick()
+        compose.waitUntil(10000){compose.onNodeWithText("各医院纯销").isDisplayed()}
+        compose.onNodeWithText("按客户").assertDoesNotExist()
+        back()
         click("星河医院")
+        compose.onNodeWithText("按客户").assertIsDisplayed()
+        compose.onNodeWithText("按药店").assertDoesNotExist()
         click("按科室")
         compose.onNodeWithTag("volumeList").performScrollToNode(hasText("未设科室"))
         click("未设科室")
@@ -313,7 +314,7 @@ class LaunchTest {
 
     @Test fun compactBusiness(){
         createProduct()
-        settings();click("业务管理");click("区分院内外");click("进货管理")
+        settings();click("业务管理");click("药店销售");click("进货管理")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存设置"))
         click("保存设置");click("终端管理")
         compose.onNodeWithText("药店").assertDoesNotExist()

@@ -59,8 +59,8 @@ internal fun Catalog(go:(String)->Unit,back:()->Unit){
     var deleted by rememberSaveable {mutableStateOf(false)}
     val visible=d.products.filter {it.active!=deleted && it.full.contains(search.trim(),true)}
     Page("产品管理",back){
+        item {ManagementSearch("搜索产品",search){search=it}}
         if(deleted || d.products.any {!it.active})item {Segments(listOf("在用","已删除"),if(deleted)1 else 0){deleted=it==1}}
-        item {Input("搜索产品名称或规格",search){search=it}}
         item {Strip("产品 · "+visible.size){Button({go("product")}){Icon(Icons.Outlined.Add,null);Text("新增产品")}}}
         item {Strip(if(d.mode.purchases)"当月纯销" else "当月销量"){TextButton({open=true}){Icon(Icons.Outlined.DateRange,null);Text("  "+YearMonth.parse(month).cn())}}}
         if(visible.isEmpty())item {Caption(if(deleted)"没有匹配的已删除产品" else "没有匹配的在用产品")}
@@ -91,7 +91,7 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
     var error by remember {mutableStateOf("")}
     var draft by remember {mutableStateOf<PerformanceRule?>(null)}
     var policy by remember {mutableStateOf(false)}
-    val business=LocalDesk.current.mode
+    val business=LocalDesk.current.settings(p.id).mode()
     val currentRule=draft?:LocalDesk.current.rules.policy(p.id,YearMonth.now().toString())
     var confirming by remember {mutableStateOf(false)}
     val action=if(initial.active)"删除产品" else "恢复产品"

@@ -5,7 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.medtrack.designsystem.MedTrackTheme
 import com.medtrack.feature.main.MainViewModel
@@ -18,9 +18,27 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        com.medtrack.data.Protection(this).retireLegacyOptions()
+        val protection=com.medtrack.data.Protection(this)
+        protection.retireLegacyOptions()
+        val version=BuildConfig.VERSION_NAME.substringBefore("-")
+        val changed=protection.prefs.getString("installed",null)!=version
+        val upgrading=changed && getDatabasePath("medtrack.db").exists()
+        if(changed && !upgrading)protection.prefs.edit().putString("installed",version).apply()
         enableEdgeToEdge()
         setContent {
+            var preparing by remember {mutableStateOf(upgrading)}
+            if(preparing){
+                androidx.compose.material3.Text("正在创建升级恢复点…")
+                LaunchedEffect(Unit){
+                    try {
+                        protection.checkpoint(viewModel.exchange.db,version)
+                        protection.prefs.edit().putString("installed",version).apply()
+                    }catch(e:kotlinx.coroutines.CancellationException){throw e}
+                    catch(_:Exception){android.widget.Toast.makeText(this@MainActivity,"升级恢复点未创建，请在数据管理中手动备份",android.widget.Toast.LENGTH_LONG).show()}
+                    finally {preparing=false}
+                }
+                return@setContent
+            }
             val state by viewModel.state.collectAsStateWithLifecycle()
             MedTrackTheme(state.preferences.theme) {
                 MedTrackApp(state, viewModel::updatePreferences, viewModel.contacts, viewModel.sales, viewModel.exchange,BuildConfig.REPOSITORY)

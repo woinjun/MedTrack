@@ -61,6 +61,9 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
     val purchases=dao.purchases()
     val rules=dao.rules()
     val modes=dao.modes()
+    val productModes=dao.productModes()
+    fun changes(product:String)=dao.changes(product)
+    fun revisions(record:String)=dao.revisions(record)
     val options=dao.options().map(::merge)
     val config=dao.config().map { it?:SalesConfig() }
     val lines=dao.lines()
@@ -150,7 +153,7 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
             else->contacts.byName(Kind.PHARMACY,name) ?: DirectoryItem(kind=Kind.PHARMACY,name=name,parent=requireNotNull(c.hospital)).also {contacts.save(it)}
         }
         require(pharmacy==null || pharmacy.kind==Kind.PHARMACY && pharmacy.active) {"请选择启用的药店"}
-        require(pharmacy==null || pharmacy.parent==c.hospital) {"请重新选择该客户所属医院的药店"}
+        require(pharmacy==null || c.hospital in pharmacy.hospitalIds) {"请重新选择该客户所属医院的药店"}
         val outlet=pharmacy?.name ?: name
         // Continue using an old month's bucket after upgrading or renaming a pharmacy.
         val original=pharmacy?.let {store->dao.existing(p.id,c.id,month.toString()).firstOrNull {it.pharmacyId==store.id}?.bucket}
@@ -187,7 +190,7 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
         for((id,q) in split) {
             val a=history.single { it.id==id }
             if(q==0L && (input.quantity>0 || id!=split.keys.first())) continue
-            require(pharmacy==null || pharmacy.parent==a.hospital) {"药店与历史归属医院不一致，请按医院分开录入或不指定药店"}
+            require(pharmacy==null || a.hospital in pharmacy.hospitalIds) {"药店与历史归属医院不一致，请按医院分开录入或不指定药店"}
             dao.add(Sale(batch=input.batch,bucket=key,customer=c.id,product=p.id,channel=channel,month=month.toString(),
                 day=day?.toString(),hospital=a.hospital,department=a.department,hospitalName=a.snapshot.substringBefore(" · "),
                 departmentName=a.snapshot.substringAfter(" · ",""),quantity=q,unit=p.unit,description=p.name+" "+p.spec,note=input.note,through=input.through,lockedPrice=rate?.cents,outlet=outlet,pharmacyId=pharmacy?.id))

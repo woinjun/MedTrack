@@ -8,7 +8,9 @@ fun newId() = UUID.randomUUID().toString()
 enum class Kind { HOSPITAL, DEPARTMENT, TITLE, PHARMACY }
 @Entity(indices = [Index(value=["kind","parent","name"], unique=true)])
 data class DirectoryItem(@PrimaryKey val id:String = newId(), val kind:Kind, val parent:String = "",
-    val name:String, val active:Boolean = true)
+    val name:String, val active:Boolean = true,val additionalHospitals:String?=null)
+
+val DirectoryItem.hospitalIds:List<String> get()=(listOf(parent)+additionalHospitals.orEmpty().lines()).filter {it.isNotBlank()}.distinct()
 
 @Entity(indices=[Index("name"),Index("phone"),Index("hospital"),Index("department"),Index("title")],
     foreignKeys=[

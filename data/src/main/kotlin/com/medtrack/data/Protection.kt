@@ -21,6 +21,31 @@ class Protection(val ctx:Context) {
     }
     val prefs=ctx.getSharedPreferences("device-only",Context.MODE_PRIVATE)
     val auto get()=prefs.contains("tree")
+    fun upgradePassword():String{
+        val aad="medtrack:upgrade"
+        val wrapped=prefs.getString("upgrade-password",null)
+        if(wrapped!=null)return Secrets.decrypt(wrapped,aad)
+        val password=newId()+newId()
+        val value=Secrets.encrypt(password,aad)
+        persist {putString("upgrade-password",value)}
+        return password
+    }
+
+    suspend fun checkpoint(db:MedTrackDatabase,version:String,replace:Boolean=false)=withContext(Dispatchers.IO){
+        require(version.matches(Regex("[0-9]+[.][0-9]+[.][0-9]+")))
+        val file=java.io.File(ctx.filesDir,"upgrade-"+version+".mtb")
+        if(!replace && file.isFile)return@withContext
+        val vault=Portable(db,ctx.filesDir)
+        val password=upgradePassword()
+        val raw=vault.create(password)
+        val tmp=java.io.File.createTempFile("upgrade-",".tmp",ctx.filesDir)
+        try {
+            tmp.outputStream().use {it.write(raw);it.fd.sync()}
+            tmp.inputStream().use {vault.preview(it,password)}
+            java.nio.file.Files.move(tmp.toPath(),file.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE,java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally {tmp.delete()}
+    }
+
     fun retireLegacyOptions() {
         if(prefs.contains("hash") || prefs.contains("alerts")){
             persist {remove("hash").remove("salt").remove("bio").remove("delay").remove("alerts").remove("report")}

@@ -87,12 +87,7 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
     }.sortedBy {it.name}
     Page(if(pick)"选择客户" else "客户管理",back){
         item {
-            OutlinedTextField(query,{query=it},singleLine=true,modifier=Modifier.fillMaxWidth().testTag("customerSearch"),
-                leadingIcon={Icon(Icons.Outlined.Search,null)},placeholder={Text("搜索姓名、医院、科室或手机",fontSize=14.sp)},
-                trailingIcon={if(query!="")IconButton({query=""}){Icon(Icons.Outlined.Close,"清空搜索")}},
-                shape=paperShape,colors=OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedContainerColor=MaterialTheme.colorScheme.surface,
-                    unfocusedBorderColor=Color.Transparent))
+            ManagementSearch(if(pick)"搜索姓名、医院、科室或手机" else "搜索客户",query,"customerSearch"){query=it}
         }
         item {Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
             DirectoryFilter("全部医院",hospitals,hospital){hospital=it;department=""}
@@ -118,4 +113,14 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
             }
         }
     }
+}
+
+@Composable
+internal fun ManagementSearch(hint:String,query:String,tag:String=hint,change:(String)->Unit){
+            OutlinedTextField(query,change,singleLine=true,modifier=Modifier.fillMaxWidth().testTag(tag),
+                leadingIcon={Icon(Icons.Outlined.Search,null)},placeholder={Text(hint,fontSize=14.sp)},
+                trailingIcon={if(query!="")IconButton({change("")}){Icon(Icons.Outlined.Close,"清空搜索")}},
+                shape=paperShape,colors=OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedContainerColor=MaterialTheme.colorScheme.surface,
+                    unfocusedBorderColor=Color.Transparent))
 }

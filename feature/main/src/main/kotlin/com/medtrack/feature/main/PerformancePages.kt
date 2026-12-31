@@ -64,34 +64,33 @@ private fun SourceRow(pharmacy:Boolean,selected:Int,choose:(Int)->Unit){
 }
 
 @Composable
-internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>,compact:Boolean=false,selected:Int=0,open:((Int)->Unit)?=null){
+internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>,compact:Boolean=false,open:((String)->Unit)?=null){
     val d=LocalDesk.current
-    if(!d.mode.channels)return
+    if(!d.mode.channels && !compact)return
     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
         val parts=buildList {
             if(rule?.paired==true){
                 if(rule.inside!=2)add(sourceLabel(false,rule.inside) to rows.filterNot {it.pharmacy})
-                if(rule.outside!=2)add(sourceLabel(true,rule.outside) to rows.filter {it.pharmacy})
+                if(d.mode.channels && rule.outside!=2)add(sourceLabel(true,rule.outside) to rows.filter {it.pharmacy})
             }else{
             if(rule?.inside==0 || rule?.outside==0)add("进货" to rows.filter {it.order!=null})
             if(rule==null || rule.inside==1)add("医院纯销" to rows.filter {it.sale!=null && it.shop==null})
             if(rule==null || rule.outside==1)add("药店纯销" to rows.filter {it.sale!=null && it.shop!=null})
         }
         }
-        parts.forEachIndexed { index,(label,items)->
+        parts.forEach { (label,items)->
             val qty=d.qty(items.sumOf {it.quantity})
-            val chosen=selected==index+1
             val cell=Modifier.weight(1f).clip(MaterialTheme.shapes.small)
-                .background(if(chosen)MaterialTheme.colorScheme.primary.copy(.13f) else LocalContentColor.current.copy(.045f))
-                .then(if(open!=null)Modifier.clickable {open(index+1)} else Modifier)
+                .background(LocalContentColor.current.copy(.045f))
+                .then(if(open!=null)Modifier.clickable {open(label)} else Modifier)
                 .padding(8.dp,5.dp)
             if(compact)Row(cell,verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
                 Text(label,Modifier.weight(1f),color=hint,fontSize=12.sp)
                 Text(qty,fontWeight=FontWeight.SemiBold,fontSize=14.sp)
             }else Column(cell){
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Text(label,color=if(chosen)MaterialTheme.colorScheme.primary else hint,fontSize=13.sp,modifier=Modifier.weight(1f))
-                    if(open!=null)Icon(if(chosen)Icons.Outlined.Check else Icons.Outlined.ChevronRight,null,Modifier.size(16.dp),tint=hint)
+                    Text(label,color=hint,fontSize=13.sp,modifier=Modifier.weight(1f))
+                    if(open!=null)Icon(Icons.Outlined.ChevronRight,null,Modifier.size(16.dp),tint=hint)
                 }
                 Text(qty,fontWeight=FontWeight.SemiBold)
             }
@@ -120,6 +119,7 @@ internal fun RulePage(repo:SalesRepository,id:String,back:()->Unit){
 @Composable
 internal fun RuleEditor(p:Product,draft:PerformanceRule?,back:()->Unit,enabled:Boolean=true,apply:(PerformanceRule)->Unit){
     val d=LocalDesk.current
+    val business=d.settings(p.id).mode()
     val rules=d.rules.filter {it.product==p.id}
     var month by rememberSaveable {mutableStateOf(draft?.start?:YearMonth.now().toString())}
     val base=draft?.takeIf {it.start==month}?:rules.policy(p.id,month)
@@ -127,19 +127,19 @@ internal fun RuleEditor(p:Product,draft:PerformanceRule?,back:()->Unit,enabled:B
     var outside by rememberSaveable(month,base){mutableIntStateOf(if(base.outside==0)0 else 1)}
     var calendar by remember {mutableStateOf(false)}
     val rule=PerformanceRule(p.id,month,inside,outside)
-    val activeRule=d.mode.resolve(rule)
+    val activeRule=business.resolve(rule)
     val rows=activityRows(p.id,d.all,d.orders,d.pharmacies).filter {it.month==month && it.matches(activeRule)}
     BackHandler {back()}
     Page("考核设置",back){
         item {Paper {
             Text(p.full.ifBlank {"新产品"},style=MaterialTheme.typography.titleMedium)
             Selector("生效月份",YearMonth.parse(month).cn(),Icons.Outlined.CalendarMonth){calendar=true}
-            Caption(if(month<d.mode.start)"该月份属于历史业务模式，无法在此修改。" else if(rules.any {it.start==month})"保存后替换该月规则，沿用至下一条规则生效。" else "从所选月份起生效，之前的月份保持原规则。")
+            Caption(if(month<business.start)"该月份属于历史业务模式，无法在此修改。" else if(rules.any {it.start==month})"保存后替换该月规则，沿用至下一条规则生效。" else "从所选月份起生效，之前的月份保持原规则。")
         }}
         item {Paper {
             Text("考核来源",fontWeight=FontWeight.Bold)
             SourceRow(false,inside){inside=it}
-            if(d.mode.channels){
+            if(business.channels){
                 HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f))
                 SourceRow(true,outside){outside=it}
             }
@@ -148,30 +148,30 @@ internal fun RuleEditor(p:Product,draft:PerformanceRule?,back:()->Unit,enabled:B
         item {Hero {
             Strip("当月试算"){Text(YearMonth.parse(month).cn(),color=hint)}
             BigNumber(amount(rows.sumOf {it.quantity})+" "+p.unit)
-            Text(activeRule.label(d.mode.channels),color=hint,fontWeight=FontWeight.SemiBold)
+            Text(activeRule.label(business.channels),color=hint,fontWeight=FontWeight.SemiBold)
             Text("医生结算只按纯销量和对应结算价计算。",color=hint,fontSize=13.sp)
         }}
-        item {Button({apply(rule)},Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=enabled && month>=d.mode.start && rule.label(d.mode.channels).isNotBlank()){Text("应用考核规则")}}
+        item {Button({apply(rule)},Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=enabled && month>=business.start && rule.label(business.channels).isNotBlank()){Text("应用考核规则")}}
         if(rules.isNotEmpty())item {Caption("历史与计划")}
-        items(rules.filter {it.start>=d.mode.start}.sortedByDescending {it.start}){r->Line(d.mode.resolve(r).label(d.mode.channels),r.start+" 起","",Icons.Outlined.Event){month=r.start}}
+        items(rules.filter {it.start>=business.start}.sortedByDescending {it.start}){r->Line(business.resolve(r).label(business.channels),r.start+" 起","",Icons.Outlined.Event){month=r.start}}
     }
     if(calendar)Months(month,close={calendar=false}){month=it;calendar=false}
 }
 
 @Composable
-internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
+internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit,old:Purchase?=null){
     val d=LocalDesk.current
     val p=d.current
     if(p==null || !p.active){
         Page("进货录入",back){item {if(p==null)EmptyProducts(go) else Caption("请在看板选择启用的产品")}}
         return
     }
-    var period by rememberSaveable {mutableStateOf(LocalDate.now().toString())}
-    var hospital by rememberSaveable {mutableStateOf("")}
+    var period by rememberSaveable {mutableStateOf(old?.period?:LocalDate.now().toString())}
+    var hospital by rememberSaveable {mutableStateOf(old?.hospital.orEmpty())}
     var calendar by remember {mutableStateOf(false)}
     var pick by remember {mutableStateOf(false)}
-    var quantity by rememberSaveable {mutableStateOf("")}
-    var note by rememberSaveable {mutableStateOf("")}
+    var quantity by rememberSaveable {mutableStateOf(old?.let {amount(it.quantity)}?:"")}
+    var note by rememberSaveable {mutableStateOf(old?.note.orEmpty())}
     var error by remember {mutableStateOf("")}
     var busy by remember {mutableStateOf(false)}
     var review by remember {mutableStateOf<ReviewPurchase?>(null)}
@@ -207,7 +207,10 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
                     Purchase(id+"-"+m,p.id,hospital,from,monthly,qty,note=note,through=until.takeIf {!monthly && it>from})
                 }
                 require(parts.sumOf {it.quantity.toBigDecimal()}==total.toBigDecimal()) {"各月分配之和必须等于总进货量"}
-                repo.buyRange(parts.filter {it.quantity>0},decisions)
+                if(old!=null){
+                    require(parts.size==1) {"跨月请按月份分别修改"}
+                    repo.changeOrder(old,parts.single(),decisions[old.id])
+                }else repo.buyRange(parts.filter {it.quantity>0},decisions)
                 Diagnostics.record(ctx,"purchase.saved parts="+parts.size)
                 back()
             } catch(e:ReviewPurchase){review=e}
@@ -217,7 +220,7 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
             finally {busy=false}
         }
     }
-    Page("进货录入",back){
+    Page(if(old==null)"进货录入" else "编辑进货",back){
         item {Paper {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                 BadgeIcon(p.symbol);Text(p.full,fontWeight=FontWeight.Bold)
@@ -229,9 +232,9 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
         item {Paper {Input("进货量 "+p.unit,quantity){quantity=it}}}
         if(months.size in 2..120)items(months){m->Input(m.cn()+"进货量",amounts[m.toString()].orEmpty()){amounts[m.toString()]=it}}
         item {Input("备注",note){note=it}}
-        item {Button({submit()},Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=!busy){Text("保存进货")}}
+        item {Button({submit()},Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=!busy){Text(if(old==null)"保存进货" else "保存修改")}}
     }
-    if(calendar)Months(period,range=true,entry=true,close={calendar=false}){period=it;calendar=false}
+    if(calendar)Months(period,range=true,close={calendar=false}){period=it;calendar=false}
     if(pick)TerminalPicker(false,allowPharmacy,hospital,{pick=false},{kind->
         pick=false
         go(if(kind==Kind.PHARMACY)"pharmacies" else "terminals")
@@ -257,14 +260,19 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
 @Composable
 internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
     val d=LocalDesk.current
-    var channels by rememberSaveable {mutableStateOf(d.mode.channels)}
-    var purchases by rememberSaveable {mutableStateOf(d.mode.purchases)}
+    val p=d.current
+    var choosing by remember {mutableStateOf(false)}
+    var channels by rememberSaveable(p?.id,d.mode){mutableStateOf(d.mode.channels)}
+    var purchases by rememberSaveable(p?.id,d.mode){mutableStateOf(d.mode.purchases)}
     var busy by remember {mutableStateOf(false)}
     var error by remember {mutableStateOf("")}
     val scope=rememberCoroutineScope()
+    if(choosing)ProductSheet {choosing=false}
     Page("业务管理",back){
+        if(p==null){item {Caption("请先在产品管理中新增产品")};return@Page}
+        item {Line(p.name,p.spec,"",p.symbol){choosing=true}}
         item {Paper {
-            ModeToggle("区分院内外",channels){channels=it}
+            ModeToggle("药店销售",channels){channels=it}
             HorizontalDivider()
             ModeToggle("进货管理",purchases){purchases=it}
         }}
@@ -282,12 +290,12 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
         item {Button({
             busy=true
             scope.launch(Dispatchers.Main.immediate){
-                try {repo.setBusiness(channels,purchases);back()}
+                try {repo.setBusiness(p.id,channels,purchases);back()}
                 catch(e:CancellationException){throw e}
                 catch(_:Exception){error="保存失败，请重试"}
                 finally {busy=false}
             }
-        },Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=!busy && (channels!=d.mode.channels || purchases!=d.mode.purchases)){Text("保存设置")}}
+        },Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=p.active && !busy && (channels!=d.mode.channels || purchases!=d.mode.purchases)){Text("保存设置")}}
     }
     Failure(error){error=""}
 }
@@ -296,7 +304,7 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
 private fun ModeToggle(title:String,checked:Boolean,change:(Boolean)->Unit){
     Row(Modifier.fillMaxWidth().clickable {change(!checked)},verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
         Column(Modifier.weight(1f).padding(end=12.dp,top=8.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Text(title,style=MaterialTheme.typography.titleMedium)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){BadgeIcon(if(title=="药店销售")Icons.Outlined.LocalPharmacy else Icons.Outlined.Inventory2);Text(title,style=MaterialTheme.typography.titleMedium)}
         }
         Switch(checked,change)
     }
