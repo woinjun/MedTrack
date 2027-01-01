@@ -1,0 +1,46 @@
+# Medtrack 2.5.0 代码与账本结构
+
+## 修改功能时从哪里开始
+
+| 模块 | 职责 | 主要入口 |
+| --- | --- | --- |
+| app | Android 启动、依赖装配、版本信息和跨模块界面测试 | MainActivity、VisualCheckTest、LaunchTest |
+| core/model | 跨模块共用的设置与业务类型 | ThemeMode 等 |
+| core/database | Room 实体、DAO、历史结构与升级 | MedTrackDatabase、Sales、Inventory、schemas |
+| data | 事务、计入规则、结算、盘点和备份 | SalesRepository、Performance、ProductBook、Inventory、Portable |
+| core/designsystem | 浅色与深色主题、字号和形状 | Theme |
+| feature/main | 导航、当前产品数据、看板和录入页面 | MedTrackApp、DeskSnapshot、OverviewPages |
+
+MedTrackApp 收集数据库变化，在后台构建当前产品的 Desk。DeskSnapshot.kt 负责筛选当前产品、准备库存分组以及汇总账本。看板和结算页读取同一份汇总。应结算与已结算分别合计，未结算先逐人取正余额再累加，避免一个人的超兑抵消另一人的未结算。
+
+OverviewPages.kt 的 SummaryCard 管理卡片尺寸、内边距、圆角和配色。默认字号的基准高度为 208 dp，超长内容和辅助功能大字可扩展。看板本月业绩独立显示。VisualCheckTest 直接比较六个界面组件的实际尺寸。
+
+## Room 17 的 28 张业务表
+
+| 业务范围 | 表 |
+| --- | --- |
+| 应用与外观 | app_settings、dashboard_widgets、Appearance |
+| 终端、客户及归属 | DirectoryItem、Customer、Affiliation、FieldDefinition、FieldValue |
+| 产品与价格 | Product、ProductRate、SalesOption、SalesConfig |
+| 纯销、进货与变更记录 | Sale、SourceChoice、Purchase、Revision |
+| 目标和规则 | MonthlyGoal、PerformanceRule、BusinessMode、ProductMode |
+| 医生账本 | BookEntry |
+| 盘点和终端范围 | StockProduct、StockLink、StockCount、PurchaseExclusion |
+| 旧版单据与抵扣 | Voucher、Allocation、FinanceOption |
+
+StockProduct 表示某产品开启库存管理，StockLink 保存所选终端，StockCount 按产品、终端和盘点日期记录实盘。PurchaseExclusion 单独保存不参与进货录入的终端。隐藏、停用和取消勾选都不应清除历史账目。
+
+## 版本与迁移
+
+数据库由 16 自动升级到 17。保留表、字段及业务键，变动仅涉及索引。
+
+| 查询 | 索引字段 |
+| --- | --- |
+| 同一产品、客户和月份的纯销核对 | Sale(product, customer, month, voided) |
+| 纯销日期排序 | Sale(month, day, created)，替代单列 month |
+| 进货和账本的日期排序 | Purchase(date, created)、BookEntry(date, created) |
+| 实盘日期排序 | StockCount(day) |
+
+[结构文件](../core/database/schemas/com.medtrack.database.MedTrackDatabase/17.json)记录当前实体定义。DatabasePersistenceTest 从历史结构创建带样例数据的数据库，通过 Room 正常打开并核对数据。
+
+Portable.kt 单独维护备份格式版本。本次沿用格式 16，读取范围为 5 到 16。索引由目标数据库建立，无须写入备份。如果以后变更数据列，应同步检查导出表顺序、旧列映射、恢复校验和迁移测试。

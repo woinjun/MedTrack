@@ -274,7 +274,7 @@ internal fun SettingLink(title:String,icon:ImageVector,detail:String="",external
     Row(Modifier.fillMaxWidth().clip(paperShape).background(MaterialTheme.colorScheme.surface)
         .clickable(onClick=open).padding(horizontal=14.dp,vertical=11.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        BadgeIcon(icon)
+        BadgeIcon(icon,solid=true)
         Column(Modifier.weight(1f)){
             Text(title,style=MaterialTheme.typography.labelLarge)
             if(detail.isNotEmpty())Caption(detail)

@@ -89,6 +89,13 @@ class VisualCheckTest {
             }
             ui.waitUntil(12000){ui.onNodeWithText("80%").isDisplayed()}
             shot("home")
+            fun dimensions(tag:String)=ui.onNodeWithTag(tag).fetchSemanticsNode().size
+            val standard=dimensions("summary-Trend")
+            fun checkCard(kind:String){
+                org.junit.Assert.assertEquals(kind,standard,dimensions("summary-"+kind))
+            }
+            checkCard("BoardBalance")
+            org.junit.Assert.assertTrue(dimensions("primary-performance").height>standard.height)
             ui.onNodeWithTag("performanceCard").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             ui.waitUntil(10000){ui.onNodeWithText("明湖医院").isDisplayed()}
             shot("performance")
@@ -104,9 +111,9 @@ class VisualCheckTest {
             ui.onNodeWithText("已选").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             ui.waitForIdle()
             ui.onNodeWithTag("tab_1").performClick()
-            shot("sales")
+            shot("sales");checkCard("Sales")
             ui.onNodeWithTag("tab_2").performClick()
-            shot("orders")
+            shot("orders");checkCard("Purchase")
             ui.onNodeWithText("院外").assertDoesNotExist()
             ui.onNodeWithText("明湖医院").performClick()
             ui.waitUntil(10000){ui.onNodeWithText("返回  /  明湖医院").isDisplayed()}
@@ -119,7 +126,8 @@ class VisualCheckTest {
                 ui.waitForIdle()
             }
             fun back(){ui.onNodeWithContentDescription("返回").performClick();ui.waitForIdle()}
-            tap("库存");shot("inventory")
+            tap("库存");shot("inventory");checkCard("Inventory")
+            ui.onNodeWithText("搜索终端").assertDoesNotExist()
             tap("明湖医院");shot("stock-detail");back()
             tap("库存盘点")
             ui.onNodeWithTag("实盘南山医院").performTextReplacement("220")
@@ -129,7 +137,7 @@ class VisualCheckTest {
             ui.waitUntil(10000){ui.onNodeWithText("220 盒").isDisplayed()}
             ui.onNodeWithTag("tab_3").performClick()
             ui.waitUntil(10000){ui.onNodeWithText("明湖医院").isDisplayed()}
-            shot("balance")
+            shot("balance");checkCard("Balance")
             tap("明湖医院")
             ui.waitUntil(10000){ui.onNodeWithText("林悦").isDisplayed()}
             shot("hospital")

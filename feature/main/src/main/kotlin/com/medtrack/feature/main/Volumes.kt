@@ -116,7 +116,7 @@ internal fun SourcePage(kind:String,initial:String,back:()->Unit){
         if(pharmacy && !order)r.sale?.pharmacyId?:"legacy:"+r.shop.orEmpty() else r.hospital
     }}
     Page(kind,back){
-        item {Hero(summary=true,purchase=order){
+        item {SummaryCard(if(order)SummaryKind.Purchase else SummaryKind.Sales){
             Strip(if(order)"总进货量" else "总纯销量"){
                 TextButton({choosing=true}){Text(periodLabel(period))}
             }
@@ -223,7 +223,11 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                 val crumb=listOfNotNull(d.names[hospital],dept?.let {d.names[it]?:"未设科室"})
                 Text("返回  /  "+crumb.joinToString(" · ").ifBlank {"全部终端"})
             }}
-            item {Hero(purchase=view==Report.Purchases,summary=true,performance=view==Report.Performance) {
+            item {SummaryCard(when(view){
+                Report.Purchases->SummaryKind.Purchase
+                Report.Sales->SummaryKind.Sales
+                Report.Performance->SummaryKind.Performance
+            }) {
                 Strip("期间"+label){
                     TextButton({choosing=true},colors=ButtonDefaults.textButtonColors(contentColor=LocalContentColor.current),
                         contentPadding=PaddingValues(0.dp)){
@@ -340,7 +344,7 @@ internal fun Doctor(id:String,go:(String)->Unit,back:()->Unit){
     var filter by rememberSaveable(id,p?.id){mutableIntStateOf(0)}
     Page("个人账本",back){
         if(p==null){item {EmptyProducts(go)};return@Page}
-        item {Hero {
+        item {SummaryCard(SummaryKind.Detail) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){BadgeIcon(DoctorMark);Text(d.name(id)+" · "+p.full)}
             Text(d.info(id),color=hint)
             BigNumber(balanceText(d.left(id)))

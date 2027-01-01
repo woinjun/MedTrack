@@ -65,35 +65,6 @@ private val tablet=ImageVector.Builder("Tablet",24.dp,24.dp,24f,24f).apply {
 internal val glyphs=listOf(Icons.Outlined.Vaccines,capsule,tablet,Icons.Outlined.Medication,Icons.Outlined.WaterDrop)
 internal val Product.symbol get()=glyphs.getOrNull(glyph?:0)?:glyphs.first()
 internal val Product.full get()=listOf(name,spec).filter {it.isNotBlank()}.joinToString(" · ")+(if(active)"" else "（已删除）")
-internal class Desk(selected:String,val products:List<Product>,val all:List<Sale>,val rates:List<ProductRate>,val entries:List<BookEntry>,val people:List<Customer>,val directory:List<DirectoryItem>,val rules:List<PerformanceRule>,val orders:List<Purchase>,val defaults:List<BusinessMode>,val overrides:List<ProductMode>,val stock:Inventory=Inventory(),previous:Desk?=null,val select:(String)->Unit) {
-    val current=products.find {it.id==selected}?:products.firstOrNull {it.active}
-    fun settings(id:String)=defaults.forProduct(id,overrides)
-    val modes=settings(current?.id.orEmpty())
-    val mode=modes.mode()
-    val tracking=current?.active==true && current.id in stock.products
-    val excluded=stock.excluded[current?.id].orEmpty()
-    val linked=stock.terminals(current?.id.orEmpty())
-    fun terminals(channels:Boolean)=directory.filter {it.active && (it.kind==Kind.HOSPITAL || channels && it.kind==Kind.PHARMACY && !isPharmacyHeader(it.name))}
-    val tracked=if(tracking)terminals(mode.channels).filter {it.id in linked}.sortedBy {it.kind!=Kind.HOSPITAL} else emptyList()
-    val counts=stock.counts.filter {it.product==current?.id}.groupBy {it.terminal}
-    val latest=tracked.mapNotNull {counts[it.id]?.firstOrNull()}
-    val rows:List<Sale> = previous?.takeIf {it.current?.id==current?.id && it.all===all}?.rows?:all.filter {it.product==current?.id}
-    val pharmacies=directory.filter {it.kind==Kind.PHARMACY}.map {it.id}.toSet()
-    val productOrders:List<Purchase> = previous?.takeIf {it.current?.id==current?.id && it.orders===orders}?.productOrders?:orders.filter {it.product==current?.id}
-    val activity:List<ActivityRow> = previous?.takeIf {it.rows===rows && it.productOrders===productOrders && it.pharmacies==pharmacies}?.activity?:activityRows(current?.id.orEmpty(),rows,productOrders,pharmacies)
-    val stockActivity=if(tracking)activity.groupBy {it.stockTerminal()} else emptyMap()
-    val performance:List<ActivityRow> = previous?.takeIf {it.current?.id==current?.id && it.activity===activity && it.rules===rules && it.modes==modes}?.performance?:activity.performance(current?.id.orEmpty(),rules,modes)
-    val bills:List<BookEntry> = previous?.takeIf {it.current?.id==current?.id && it.entries===entries}?.bills?:entries.filter {it.product==current?.id}
-    val balances:Map<String,Position> = previous?.takeIf {it.current?.id==current?.id && it.rows===rows && it.rates===rates && it.bills===bills}?.balances?:positions(current?.id.orEmpty(),rows,rates,bills)
-    val missing:Int = previous?.takeIf {it.rows===rows && it.rates===rates}?.missing?:rows.count {it.lockedPrice==null && it.earned(rates)==null}
-    val doctors=people.associateBy {it.id}
-    val names=directory.associate {it.id to it.name}
-    fun name(id:String)=doctors[id]?.name?:"已归档"
-    fun info(id:String)=doctors[id]?.let {listOfNotNull(names[it.hospital],names[it.department]).joinToString(" · ")}.orEmpty()
-    fun left(id:String)=balances[id]?.left?:0L
-    fun qty(q:Long)=amount(q)+" "+current?.unit.orEmpty()
-}
-internal val LocalDesk=compositionLocalOf<Desk>{error("缺少产品信息")}
 internal fun balanceText(left:Long)=if(left<0)"超兑 "+displayMoney(-left) else displayMoney(left)
 internal fun YearMonth.cn()="${year}年${monthValue}月"
 
@@ -144,10 +115,7 @@ internal fun EmptyProducts(go:(String)->Unit){
 private fun Totals(go:(String)->Unit,board:Boolean=false){
     val d=LocalDesk.current
     val labels=listOf("应结算","已结算","未结算")
-    val values=remember(d.balances){
-        val a=d.balances.values
-        listOf(a.sumOf {it.due},a.sumOf {it.paid},a.sumOf {it.left.coerceAtLeast(0)})
-    }
+    val values=listOf(d.totals.due,d.totals.paid,d.totals.outstanding)
     val muted=hint
     Column(Modifier.fillMaxWidth().clickable {go("summary/2")}){
         Strip(labels[2]){
@@ -203,7 +171,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
         }
         item {
             val setGoal={ failed=false; edit=target?.let {amount(it)}.orEmpty() }
-            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF203E78),Color(0xFF2663A8))),RoundedCornerShape(22.dp)).padding(horizontal=18.dp,vertical=12.dp)) {
+            Column(Modifier.fillMaxWidth().testTag("primary-performance").heightIn(min=244.dp).background(Brush.linearGradient(listOf(Color(0xFF203E78),Color(0xFF2663A8))),RoundedCornerShape(22.dp)).padding(horizontal=18.dp,vertical=12.dp)) {
                 CompositionLocalProvider(LocalContentColor provides Color.White) {
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text(title,style=MaterialTheme.typography.titleMedium)
@@ -255,7 +223,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
                 if(failed)Text("目标未保存，请检查存储空间",color=MaterialTheme.colorScheme.error)
             }
         }}
-        item {Paper {
+        item {SummaryCard(SummaryKind.Trend) {
             Strip("月度业绩"){Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.height(34.dp)){
                 IconButton({year--},enabled=year>1900){Icon(Icons.Outlined.Remove,"上一年")}
                 Text(year.toString()+"年")
@@ -265,7 +233,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
             MonthlyLine(data,if(now.year==year)now.monthValue else 0){monthClick(YearMonth.of(year,it).toString())}
             Caption("全年合计  "+d.qty(data.sum()))
         }}
-        item {Hero(blue=true) {Totals(go,board=true)}}
+        item {SummaryCard(SummaryKind.BoardBalance) {Totals(go,board=true)}}
         if(d.tracking)item {StockSummary(go)}
     }
     if(calendar)Months(period,true,close={calendar=false}){period=it;edit=null;calendar=false}
@@ -282,9 +250,8 @@ internal fun Settlement(go:(String)->Unit){
         }.sortedByDescending {it.third}
     }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing){
-        val p=d.current
-        if(p==null){item {EmptyProducts(go)};return@LazyColumn}
-        item {Hero(blue=true,summary=true) {Totals(go)}}
+        if(d.current==null){item {EmptyProducts(go)};return@LazyColumn}
+        item {SummaryCard(SummaryKind.Balance) {Totals(go)}}
         item {Text("各医院未结算",style=MaterialTheme.typography.titleMedium)}
         if(groups.isEmpty())item {Caption("暂无记录")}
         items(groups,key={it.first}){(id,ids,total)->
@@ -303,7 +270,7 @@ internal fun Balances(route:String,id:String,go:(String)->Unit,back:()->Unit){
         .mapValues {(_,v)->when {hospital->v.left;id=="0"->v.due;id=="1"->v.paid;else->v.left}}
         .filterValues {hospital || it>0}.toList().sortedByDescending {it.second}
     Page(label,back){
-        item {Hero {Text(d.current?.full.orEmpty()+" · "+if(hospital)"未结算" else label);BigNumber(displayMoney(rows.sumOf {it.second.coerceAtLeast(0)}))}}
+        item {SummaryCard(SummaryKind.Detail) {Text(d.current?.full.orEmpty()+" · "+if(hospital)"未结算" else label);BigNumber(displayMoney(rows.sumOf {it.second.coerceAtLeast(0)}))}}
         if(rows.isEmpty())item {Caption("暂无记录")}
         items(rows,key={it.first}){(key,v)->Line(d.name(key),d.info(key),balanceText(v),DoctorMark){go("account/"+key)}}
     }

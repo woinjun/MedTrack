@@ -10,6 +10,8 @@ import javax.crypto.spec.*
 import java.time.*
 import kotlinx.coroutines.flow.first
 
+// Index-only Room migrations do not change the portable row layout.
+private const val BACKUP_VERSION=16
 private const val LIMIT=32*1024*1024
 private val magic="MEDTRACK-5-01".toByteArray()
 private val tables=listOf("app_settings","dashboard_widgets","DirectoryItem","Customer","Affiliation",
@@ -76,7 +78,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         val buf=Bounded()
         try {
             val out=DataOutputStream(buf)
-            out.writeInt(16);out.writeLong(System.currentTimeMillis())
+            out.writeInt(BACKUP_VERSION);out.writeLong(System.currentTimeMillis())
             val secrets=db.contacts().fields().filter {it.type==FieldType.SECRET}.map {it.id}.toSet()
             for(table in tables) {
                 val names=fields(table)
@@ -146,7 +148,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
     private suspend fun unpack(bytes:ByteArray,files:MutableList<File>?):String {
         val src=DataInputStream(bytes.inputStream())
         val version=src.readInt()
-        require(version in 5..16) {"不支持的备份版本"}
+        require(version in 5..BACKUP_VERSION) {"不支持的备份版本"}
         val time=Instant.ofEpochMilli(src.readLong()).atZone(ZoneId.systemDefault()).toLocalDateTime().withNano(0)
         if(files!=null) tables.reversed().forEach {sql.execSQL("DELETE FROM `$it`")}
         val counts=tables.dropLast((if(version<16)1 else 0)+(if(version<15)3 else 0)+(if(version<14)2 else 0)+when(version){5->6;6->4;7->3;8->1;else->0}).associateWith {loadRows(src,it,files!=null,version)}

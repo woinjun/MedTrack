@@ -8,6 +8,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import java.time.*
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
@@ -15,28 +19,37 @@ import androidx.compose.ui.draw.clip
 internal val mainInsets=PaddingValues(16.dp,4.dp,16.dp,110.dp)
 internal val sectionSpacing=Arrangement.spacedBy(12.dp)
 
+internal enum class SummaryKind { Trend, BoardBalance, Sales, Purchase, Inventory, Balance, Performance, Detail }
+
 @Composable
-internal fun Hero(modifier:Modifier=Modifier,blue:Boolean=false,purchase:Boolean=false,summary:Boolean=false,performance:Boolean=false,content:@Composable ColumnScope.()->Unit) {
-    val dark=MaterialTheme.colorScheme.background.luminance()<.45f
+internal fun SummaryCard(kind:SummaryKind,content:@Composable ColumnScope.()->Unit) {
+    val colors=MaterialTheme.colorScheme
+    val dark=colors.background.luminance()<.45f
     val ink=when {
+        kind==SummaryKind.Trend->colors.onSurface
         dark->Color(0xFFF1F6FF)
-        blue && summary->Color(0xFF323B78)
-        purchase->Color(0xFF114863)
+        kind==SummaryKind.Balance->Color(0xFF323B78)
+        kind==SummaryKind.Purchase || kind==SummaryKind.Inventory->Color(0xFF114863)
         else->Color(0xFF163C70)
     }
-    val shades=remember(dark,blue,purchase,summary){
-        when {
-            blue && !summary->if(dark)listOf(Color(0xFF1D395C),Color(0xFF1D395C)) else listOf(Color(0xFFDCEAFF),Color(0xFFDCEAFF))
-            blue->if(dark)listOf(Color(0xFF262C4B),Color(0xFF353F67)) else listOf(Color(0xFFEAEDFF),Color(0xFFD8DFFD))
-            purchase->if(dark)listOf(Color(0xFF123041),Color(0xFF174C60)) else listOf(Color(0xFFE0F7FB),Color(0xFFC3E9F5))
-            else->if(dark)listOf(Color(0xFF162F50),Color(0xFF204976)) else listOf(Color(0xFFE4F2FF),Color(0xFFCDE5FF))
-        }.let {Brush.linearGradient(it)}
+    val shades=remember(kind,colors.surface,dark){
+        when(kind){
+            SummaryKind.Trend->SolidColor(colors.surface)
+            SummaryKind.BoardBalance->SolidColor(if(dark)Color(0xFF1D395C) else Color(0xFFDCEAFF))
+            SummaryKind.Balance->Brush.linearGradient(if(dark)listOf(Color(0xFF262C4B),Color(0xFF353F67)) else listOf(Color(0xFFEAEDFF),Color(0xFFD8DFFD)))
+            SummaryKind.Purchase,SummaryKind.Inventory->Brush.linearGradient(if(dark)listOf(Color(0xFF123041),Color(0xFF174C60)) else listOf(Color(0xFFE0F7FB),Color(0xFFC3E9F5)))
+            else->Brush.linearGradient(if(dark)listOf(Color(0xFF162F50),Color(0xFF204976)) else listOf(Color(0xFFE4F2FF),Color(0xFFCDE5FF)))
+        }
     }
+    // Keep one baseline for overview cards. Let large accessibility text expand instead of clipping.
+    val detail=kind==SummaryKind.Detail
+    val scale=LocalDensity.current.fontScale.coerceAtLeast(1f)
     CompositionLocalProvider(LocalContentColor provides ink) {
-        Column(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
-            .background(shades)
-            .heightIn(min=if(performance)234.dp else if(summary)196.dp else 0.dp).padding(horizontal=18.dp,vertical=if(summary)15.dp else 12.dp),
-            verticalArrangement=if(summary)Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp),content=content)
+        Column(Modifier.fillMaxWidth().testTag("summary-"+kind.name)
+            .heightIn(min=if(detail)0.dp else 208.dp*scale)
+            .clip(RoundedCornerShape(22.dp)).background(shades).padding(horizontal=18.dp,vertical=15.dp),
+            verticalArrangement=if(detail)Arrangement.spacedBy(8.dp) else Arrangement.SpaceBetween,
+            content=content)
     }
 }
 

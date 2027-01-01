@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.Flow
 @Entity data class StockProduct(@PrimaryKey val product:String)
 @Entity(primaryKeys=["product","terminal"])
 data class StockLink(val product:String,val terminal:String)
-@Entity(primaryKeys=["product","terminal","day"])
+@Entity(primaryKeys=["product","terminal","day"],indices=[Index("day")])
 data class StockCount(val product:String,val terminal:String,val day:String,val quantity:Long,
     val zeroSince:String?=null,val manual:Boolean?=null)
 

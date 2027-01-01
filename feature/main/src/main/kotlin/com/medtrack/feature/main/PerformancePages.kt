@@ -172,7 +172,7 @@ internal fun RuleEditor(p:Product,draft:PerformanceRule?,back:()->Unit,enabled:B
             }
             if(!historical && !base.paired)Caption("当前沿用旧规则。应用后按上方选择重新计算。")
         }}
-        item {Hero {
+        item {SummaryCard(SummaryKind.Detail) {
             Strip("当月试算"){Text(YearMonth.parse(month).cn(),color=hint)}
             BigNumber(amount(rows.sumOf {it.quantity})+" "+p.unit)
             Text(activeRule.label(periodMode.channels),color=hint,fontWeight=FontWeight.SemiBold)

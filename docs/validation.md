@@ -1,3 +1,11 @@
+# Medtrack 2.5.0 验证记录
+
+- Gradle 完成 testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease。154 项通过，零失败、零跳过。数据模块保留三条 KTX 建议。首轮 Android 10 转院录入用例导航超时，明确等待设置入口前后界面空闲后整套复测通过。
+- 使用 Android 15、390 × 900 dp 测试布局，比较趋势、看板未结算、纯销、进货、库存和结算六张卡片的实际宽高，并断言本月业绩更高。检查库存总览不含搜索终端。
+- 在 Android 10 与 15 的 Robolectric 环境从 1 至 16 各历史结构升级到 Room 17。检查既有客户、纯销、进货、实盘、进货排除和分配记录。加密备份继续使用格式 16。
+- 比对导出的 16 与 17 结构，28 张表仅索引变化。用本机 SQLite 在新结构上检查 EXPLAIN QUERY PLAN，纯销查重命中组合索引，纯销、进货、账本和实盘按日期排序均采用对应索引。没有测量真机提速幅度。
+- 正式包 com.medtrack.app，版本码 32。zipalign、apksigner 校验通过，证书与 2.2.3 相同。未在实体手机安装，未连接真实 WebDAV 服务。
+
 # Medtrack 2.2.3 验证记录
 
 - 执行 testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease。152 项通过，零失败、零跳过。数据模块仍有 3 条 KTX 建议。

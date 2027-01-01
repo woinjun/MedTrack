@@ -2,11 +2,17 @@
 
 以下截图使用示例账本。点击图片可查看原图。
 
-## 2.2.3 深海蓝
+## 2.5.0 深海蓝
 
 | 看板 | 纯销 | 结算 |
 | :---: | :---: | :---: |
 | ![深海蓝看板](screenshots/home.png) | ![纯销](screenshots/sales.png) | ![结算](screenshots/balance.png) |
+
+## 设置与概览
+
+| 设置 | 进货 | 库存 |
+| :---: | :---: | :---: |
+| ![设置入口](screenshots/settings.png) | ![进货](screenshots/orders.png) | ![库存](screenshots/inventory.png) |
 
 ## 终端与库存
 

@@ -14,7 +14,8 @@ data class SalesOption(@PrimaryKey val id:String=newId(),val name:String,val cha
 @Entity
 data class SalesConfig(@PrimaryKey val id:Int=1,val channels:Boolean=true,val yearStart:Int=1)
 
-@Entity(indices=[Index("customer"),Index("product"),Index("bucket"),Index("batch"),Index("month")],
+@Entity(indices=[Index("customer"),Index("product"),Index("bucket"),Index("batch"),
+    Index("product","customer","month","voided"),Index("month","day","created")],
     foreignKeys=[ForeignKey(entity=Customer::class,parentColumns=["id"],childColumns=["customer"]),
         ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"])])
 data class Sale(@PrimaryKey val id:String=newId(),val batch:String,val bucket:String,
@@ -36,7 +37,7 @@ data class MonthlyGoal(val month:String,val unit:String,val quantity:Long)
 @Entity(indices=[Index("product")],foreignKeys=[ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"],onDelete=ForeignKey.CASCADE)])
 data class ProductRate(@PrimaryKey val id:String=newId(),val product:String,val start:String,val end:String,val cents:Long)
 
-@Entity(indices=[Index("customer"),Index("product"),Index("recipient")],foreignKeys=[
+@Entity(indices=[Index("customer"),Index("product"),Index("recipient"),Index("date","created")],foreignKeys=[
     ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"]),
     ForeignKey(entity=Customer::class,parentColumns=["id"],childColumns=["customer"]),
     ForeignKey(entity=Customer::class,parentColumns=["id"],childColumns=["recipient"])])
@@ -49,7 +50,7 @@ data class BookEntry(@PrimaryKey val id:String=newId(),val product:String,val cu
 data class PerformanceRule(val product:String,val start:String,val inside:Int=1,val outside:Int=1,
     @ColumnInfo(defaultValue="0") val paired:Boolean=true)
 
-@Entity(indices=[Index("product","hospital","date"),Index("hospital")],foreignKeys=[
+@Entity(indices=[Index("product","hospital","date"),Index("hospital"),Index("date","created")],foreignKeys=[
     ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"]),
     ForeignKey(entity=DirectoryItem::class,parentColumns=["id"],childColumns=["hospital"])])
 // The existing hospital column references DirectoryItem.id for either type of terminal.

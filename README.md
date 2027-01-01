@@ -12,7 +12,7 @@
 ![Android 10 及以上](https://img.shields.io/badge/Android-10%2B-15836C)
 [![Android checks](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml)
 
-**[下载 2.2.3 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v2.2.3/MedTrack-2.2.3.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)
+**[下载 2.5.0 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v2.5.0/MedTrack-2.5.0.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)
 
 </div>
 
@@ -22,7 +22,14 @@
 | :---: | :---: | :---: |
 | ![产品看板](docs/screenshots/home.png) | ![按医院查看纯销](docs/screenshots/sales.png) | ![核对医院未结余额](docs/screenshots/balance.png) |
 
-## 2.2.3 更新
+## 2.5.0 更新
+
+- 设置页的客户、终端和产品管理采用统一的深底白色图标。
+- 看板月度业绩与未结算、纯销、进货、库存、结算共用同一尺寸的概览卡片，本月业绩单独放大。
+- 库存总览直接展示终端，选终端和录入盘点时仍可搜索。
+- 升级纯销查重和日期排序索引。详见[代码与账本结构](docs/architecture.md)。
+
+## 业务设置
 
 - **设置随改随存。** 药店销售、进货管理和库存管理按当前产品独立生效。选择进货或盘点终端后点一次「确定」即可，关闭弹窗会放弃本次勾选。
 - **更容易辨认业务对象。** 医院、药店、医生和科室采用不同的图标。纯销、进货与结算分别使用浅天蓝、浅青蓝和浅靛蓝。

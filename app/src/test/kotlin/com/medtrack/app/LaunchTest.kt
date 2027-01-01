@@ -34,7 +34,11 @@ class LaunchTest {
         compose.onNodeWithContentDescription("返回").performClick()
         compose.waitForIdle()
     }
-    private fun settings() {compose.onNodeWithTag("settings").performClick()}
+    private fun settings() {
+        compose.waitForIdle()
+        compose.onNodeWithTag("settings").performClick()
+        compose.waitForIdle()
+    }
     private fun addCustomer() {
         settings();click("客户管理");click("新增客户")
         compose.waitUntil(10000) { compose.onNodeWithTag("姓名 *").isDisplayed() }
@@ -83,7 +87,10 @@ class LaunchTest {
     @Test fun saleAfterTransferCanBeAllocated(){
         addCustomer()
         createProduct()
-        settings();click("客户管理");click("林示例");click("编辑")
+        settings()
+        click("客户管理")
+        click("林示例")
+        click("编辑")
         compose.waitUntil(10000){compose.onNodeWithTag("医院名称").isDisplayed()}
         compose.onNodeWithTag("医院名称").performTextReplacement("新医院")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存客户"))

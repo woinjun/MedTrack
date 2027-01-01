@@ -29,6 +29,7 @@ class DatabasePersistenceTest {
     @Test fun upgradeFrom192KeepsLedger() = upgrade(13)
     @Test fun upgradeFrom212KeepsLedger() = upgrade(14)
     @Test fun upgradeFrom220KeepsLedger() = upgrade(15)
+    @Test fun upgradeFrom223KeepsTerminalSettingsAndLedger() = upgrade(16)
     private fun upgrade(version:Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val directory = java.io.File("build/tmp/room-test").apply { mkdirs() }
@@ -63,6 +64,10 @@ class DatabasePersistenceTest {
                 old.execSQL("INSERT INTO StockLink(product,terminal) VALUES('p','h')")
                 old.execSQL("INSERT INTO StockCount(product,terminal,day,quantity) VALUES('p','h','2025-01-31',42000)")
             }
+            if(version>=16){
+                old.execSQL("INSERT INTO PurchaseExclusion(product,terminal) VALUES('p','h')")
+                old.execSQL("UPDATE StockCount SET manual=1 WHERE terminal='h'")
+            }
             if(version==10)old.execSQL("UPDATE Sale SET outlet='康宁药店'")
             if(version>=7)old.execSQL("UPDATE Sale SET lockedPrice=8000")
             if(version>=4) {
@@ -83,10 +88,10 @@ class DatabasePersistenceTest {
                 assertEquals(140000L,paid-db.finance().links().single().cents)
             } else assertEquals(0, db.finance().documents().size)
             if(version>=15){
-                assertEquals(StockCount("p","h","2025-01-31",42000),db.stock().counts().first().single())
+                assertEquals(StockCount("p","h","2025-01-31",42000,manual=if(version>=16)true else null),db.stock().counts().first().single())
                 assertEquals(StockLink("p","h"),db.stock().links().first().single())
                 assertEquals(StockProduct("p"),db.stock().products().first().single())
-                assertEquals(false,db.stock().excluded("p","h"))
+                assertEquals(version>=16,db.stock().excluded("p","h"))
             }
             if(version>=8){assertEquals(false,db.sales().purchases().first().single().unified);assertEquals(true,db.sales().purchases().first().single().restorable);val rules=db.sales().rules().first();assertEquals(0,rules.single {!it.paired}.inside);if(version<12)assertEquals(java.time.YearMonth.now().toString(),rules.single {it.paired}.start);assertEquals(null,db.sales().purchases().first().single().through)}
             if(version>=3) {

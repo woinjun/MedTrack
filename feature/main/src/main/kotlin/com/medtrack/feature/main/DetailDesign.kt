@@ -26,16 +26,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 
 @Composable
-internal fun BadgeIcon(icon:ImageVector,large:Boolean=false){
-    val tint=when(icon){
+internal fun BadgeIcon(icon:ImageVector,large:Boolean=false,solid:Boolean=false){
+    val tint=when {
+        solid && icon===DoctorMark->Color(0xFF5353BA)
+        solid && icon===HospitalMark->Color(0xFF2366BF)
+        else->when(icon){
         HospitalMark,PharmacyMark,DoctorMark,DepartmentMark -> markTint(icon)
         Icons.Outlined.Inventory2,Icons.Outlined.Vaccines,Icons.Outlined.Medication -> Color(0xFF6559D8)
         Icons.Outlined.Storage -> Color(0xFF148779)
         Icons.Outlined.Tune,Icons.Outlined.Event -> Color(0xFFD56A08)
         Icons.Outlined.Info -> Color(0xFF687284)
         else -> lake
+        }
     }
-    val medical=icon===HospitalMark || icon===PharmacyMark || icon===DoctorMark || icon===DepartmentMark
+    val medical=!solid && (icon===HospitalMark || icon===PharmacyMark || icon===DoctorMark || icon===DepartmentMark)
     Box(Modifier.size(if(large)42.dp else 34.dp).background(if(medical)tint.copy(.12f) else tint,RoundedCornerShape(if(large)14.dp else 10.dp)),contentAlignment=Alignment.Center){
         Icon(icon,null,Modifier.size(if(large)27.dp else 22.dp),tint=if(medical)tint else Color.White)
     }

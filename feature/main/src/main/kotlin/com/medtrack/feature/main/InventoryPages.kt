@@ -40,38 +40,37 @@ internal fun PurchaseStock(go:(String)->Unit,active:Boolean){
 internal fun StockSummary(go:(String)->Unit){
     val d=LocalDesk.current
     Line("终端库存","最近实盘 · 已盘 "+d.latest.size+" / "+d.tracked.size+" 家",
-        if(d.latest.isEmpty())"待盘点" else d.qty(d.latest.sumOf {it.quantity}),Icons.Outlined.Inventory2){go("inventory")}
+        if(d.latest.isEmpty())"待盘点" else d.qty(d.stockTotal),Icons.Outlined.Inventory2){go("inventory")}
 }
 
 @Composable
 internal fun StockPage(go:(String)->Unit,back:(()->Unit)?=null){
     val d=LocalDesk.current
-    var query by rememberSaveable(d.current?.id){mutableStateOf("")}
     val content:LazyListScope.()->Unit={
-        item {Hero(purchase=true){
-            Text(d.current?.full.orEmpty(),fontWeight=FontWeight.SemiBold)
-            Text("各终端最近实盘合计")
-            BigNumber(if(d.latest.isEmpty())"—" else d.qty(d.latest.sumOf {it.quantity}))
-            Text("已盘 "+d.latest.size+" 家     待首次盘点 "+(d.tracked.size-d.latest.size)+" 家")
+        item {SummaryCard(SummaryKind.Inventory){
+            Strip("各终端最近实盘合计"){}
+            if(d.latest.isEmpty())BigNumber("—") else VolumeNumber(d.stockTotal)
+            Caption(d.current?.full.orEmpty())
+            HorizontalDivider(color=hint.copy(alpha=.2f))
+            Row {
+                Column(Modifier.weight(1f)){Caption("已盘");Text(d.latest.size.toString()+" 家",fontWeight=FontWeight.Bold)}
+                Column(Modifier.weight(1f)){Caption("待首次盘点");Text((d.tracked.size-d.latest.size).toString()+" 家",fontWeight=FontWeight.Bold)}
+            }
         }}
         item {Button({go(if(d.tracked.isEmpty())"business" else "stocktake")},Modifier.fillMaxWidth().heightIn(min=48.dp)){
             Text(if(d.tracked.isEmpty())"选择盘点终端" else "库存盘点")
         }}
-        if(d.tracked.isNotEmpty())item {ManagementSearch("搜索终端",query){query=it}}
-        d.tracked.groupBy {it.kind}.forEach {(kind,all)->
-            val list=all.filter {it.name.contains(query.trim(),true)}
-            val records=all.mapNotNull {d.counts[it.id]?.firstOrNull()}
-            if(list.isNotEmpty())item {Strip(kind.terminalLabel+" · "+all.size+" 家"){
-                Text(if(records.isEmpty())"待盘点" else d.qty(records.sumOf {it.quantity}),fontWeight=FontWeight.Bold)
+        d.stockSections.forEach {(kind,all,total)->
+            item {Strip(kind.terminalLabel+" · "+all.size+" 家"){
+                Text(total?.let {d.qty(it)}?:"待盘点",fontWeight=FontWeight.Bold)
             }}
-            items(list,key={it.id}){row->
+            items(all,key={it.id}){row->
                 val last=d.counts[row.id]?.firstOrNull()
                 Line(row.name,last?.day?:"待首次盘点",last?.let {d.qty(it.quantity)}?:"—",kind.terminalIcon){
                     go(if(last==null)"stocktake" else "stock/"+row.id)
                 }
             }
         }
-        if(query.isNotBlank() && d.tracked.none {it.name.contains(query.trim(),true)})item {Caption("未找到匹配的终端")}
     }
     if(back==null)LazyColumn(contentPadding=mainInsets,verticalArrangement=sectionSpacing,content=content)
     else Page("终端库存",back,content)
