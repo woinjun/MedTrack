@@ -18,6 +18,37 @@ import org.robolectric.annotation.Config
 class TransferTest {
     private val ctx=ApplicationProvider.getApplicationContext<Application>()
     private fun open()=Room.inMemoryDatabaseBuilder(ctx,MedTrackDatabase::class.java).build()
+    @Test fun hospitalOrderFilteredSlotsAndBackup()=runBlocking {
+        val db=open()
+        val dir=java.io.File(ctx.filesDir,newId()).apply {mkdirs()}
+        try {
+            val repo=ContactRepository(db)
+            val people=listOf("甲","乙","丙","丁").mapIndexed {index,name->
+                val c=Customer(name=name)
+                repo.saveNamed(c,if(index==3)"乙医院" else "甲医院",if(index==1)"外科" else "内科","主任",emptyMap(),false)
+                requireNotNull(db.contacts().customer(c.id))
+            }
+            val ids=people.map {it.id}
+            val hospitals=listOf(people[0].hospital!!,people[3].hospital!!)
+            db.saveOrder(OrderList.HOSPITALS,hospitals,hospitals.reversed())
+            val visible=listOf(ids[0],ids[2])
+            db.saveOrder(OrderList.CUSTOMERS,visible,visible.reversed())
+            suspend fun order()=db.contacts().customers().first().map {it.id}
+            assertEquals(ids.reversed(),order())
+            assertTrue(runCatching {db.saveOrder(OrderList.CUSTOMERS,ids,ids.reversed())}.isFailure)
+            assertTrue(runCatching {db.saveOrder(OrderList.CUSTOMERS,visible,visible.reversed())}.isFailure)
+            val vault=Portable(db,dir)
+            var first=""
+            val backup=vault.create("test-pass"){first=it}
+            vault.create("test-pass"){assertEquals(first,it)}
+            db.saveOrder(OrderList.HOSPITALS,hospitals.reversed(),hospitals)
+            vault.create("test-pass"){assertNotEquals(first,it)}
+            assertTrue(vault.preview(backup.inputStream(),"test-pass").contains("医院 2"))
+            vault.restore(backup.inputStream(),"test-pass",java.io.File(dir,"saved.mtb"))
+            assertEquals(ids.reversed(),order())
+        }finally {db.close();dir.deleteRecursively()}
+    }
+
     @Test fun channelPerformanceAndPurchaseOverlap()=runBlocking {
         val db=open()
         val dir=java.io.File(ctx.filesDir,newId()).apply {mkdirs()}

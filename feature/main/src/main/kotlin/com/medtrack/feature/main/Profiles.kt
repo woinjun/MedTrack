@@ -48,7 +48,7 @@ internal fun ProductSheet(close:()->Unit){
         if(history)Caption("仅查看历史记录。恢复产品后可继续录入。")
         Input("搜索产品名称或规格",search){search=it}
         LazyColumn(Modifier.heightIn(max=420.dp)){
-            items(d.products.filter {it.active!=history && it.full.contains(search.trim(),true)},key={it.id}){p->
+            items(d.products.filter {it.active!=history && it.full.matchesSearch(search)},key={it.id}){p->
                 Line(p.name,listOfNotNull(p.spec.takeIf {it.isNotBlank()},"已选".takeIf {p==d.current}).joinToString(" · "),amount(totals[p.id]?:0L)+" "+p.unit,p.symbol){d.select(p.id);close()}
             }
         }
@@ -60,17 +60,18 @@ internal fun Catalog(go:(String)->Unit,back:()->Unit){
     var search by rememberSaveable {mutableStateOf("")}
     var month by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
     var open by remember {mutableStateOf(false)}
-    val totals=d.all.filter {it.month==month}.groupBy {it.product}.mapValues {it.value.sumOf {r->r.quantity}}
+    val totals=remember(d.all,month){d.all.asSequence().filter {it.month==month}.groupingBy {it.product}.fold(0L){sum,row->sum+row.quantity}}
     var deleted by rememberSaveable {mutableStateOf(false)}
-    val visible=d.products.filter {it.active!=deleted && it.full.contains(search.trim(),true)}
-    Page("产品管理",back){
+    val visible=d.products.filter {it.active!=deleted && it.full.matchesSearch(search)}
+    val order=orderFor(visible,com.medtrack.data.OrderList.PRODUCTS,!deleted && search.isBlank(),{it.id})
+    Page("产品管理",back,order){
         item {ManagementSearch("搜索产品",search){search=it}}
         if(deleted || d.products.any {!it.active})item {Segments(listOf("在用","已删除"),if(deleted)1 else 0){deleted=it==1}}
         item {Strip("产品 · "+visible.size){Button({go("product")}){Icon(Icons.Outlined.Add,null);Text("新增产品")}}}
         item {Strip(if(d.mode.purchases)"当月纯销" else "当月销量"){TextButton({open=true}){Icon(Icons.Outlined.DateRange,null);Text("  "+YearMonth.parse(month).cn())}}}
         if(visible.isEmpty())item {Caption(if(deleted)"没有匹配的已删除产品" else "没有匹配的在用产品")}
-        items(visible,key={it.id}){p->
-            Line(p.full+" · "+p.unit,p.note.take(30),amount(totals[p.id]?:0L)+" "+p.unit,p.symbol){go("productEdit/"+p.id)}
+        items(order.rows,key={it.id}){p->order.cell(this,p.id){
+            Line(p.full+" · "+p.unit,p.note.take(30),amount(totals[p.id]?:0L)+" "+p.unit,p.symbol){go("productEdit/"+p.id)}}
         }
     }
     if(open)Months(month,close={open=false}){month=it;open=false}
@@ -191,7 +192,7 @@ private fun PriceEditor(r:ProductRate,unit:String,back:()->Unit,save:(ProductRat
     val finish=when(type){0->"9999-12-31";1->YearMonth.parse(start).atEndOfMonth().toString();else->YearMonth.parse(end).atEndOfMonth().toString()}
     Page("结算价",back){
         item {Paper {
-            Input("结算价（元 / $unit）",value){value=it}
+            Input("结算价（元 / $unit）",value,decimals=2){value=it}
             Segments(listOf("长期有效","仅当月","指定区间"),type){type=it}
             Selector("生效月份",YearMonth.parse(start).cn(),Icons.Outlined.DateRange){month=1}
             if(type==2)Selector("截止月份",YearMonth.parse(end).cn(),Icons.Outlined.DateRange){month=2}

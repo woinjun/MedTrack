@@ -40,7 +40,7 @@ private fun Methods(repo:SalesRepository,selected:String,close:()->Unit,pick:(St
         } else {
             TextButton({adding=true}){Text("＋ 新增结算方式")}
             LazyColumn(Modifier.heightIn(max=340.dp)){
-                items(names.filter {it.contains(query.trim(),true)}){name->
+                items(names.filter {it.matchesSearch(query)}){name->
                     Row(Modifier.fillMaxWidth().clickable {pick(name)}.padding(14.dp)){
                         Text(name,Modifier.weight(1f))
                         if(name==selected)Icon(Icons.Outlined.Check,"已选",tint=MaterialTheme.colorScheme.primary)
@@ -155,7 +155,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
     }
     if(pick){
         BackHandler {pick=false}
-        CustomerDirectory(d.people.filter {!move || it.id!=customer},d.directory,true,{pick=false}){
+        CustomerDirectory(d.people.filter {!move || it.id!=customer},d.directory,true,{pick=false},recommend=!move){
             if(move)recipient=it else {customer=it;outlet=null}
             pick=false
         }
@@ -187,10 +187,10 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
         }}
         if(sale){
             item {Paper {
-                Input("销量 "+p.unit,value){value=it}
+                Input("销量 "+p.unit,value,decimals=3){value=it}
                 if(months.size>120 || !monthly && end<start)Caption("请检查日期范围")
             }}
-            if(months.size in 2..120)items(months){m->Input(m.cn()+"销量",split[m.toString()].orEmpty()){split[m.toString()]=it}}
+            if(months.size in 2..120)items(months){m->Input(m.cn()+"销量",split[m.toString()].orEmpty(),decimals=3){split[m.toString()]=it}}
             item {Paper {
                 val valid=parts.filter {it.quantity!=0L}
                 if(parts.any {price(it)==null && (it.quantity!=0L || parts.size==1)})
@@ -206,7 +206,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
                 Text(balanceText(left),fontWeight=FontWeight.Bold)
                 if(left>0)TextButton({value=amount(left,2)}){Text(if(move)"全部转出" else "全部结算")}
             }
-            Input(if(move)"转账金额（元）" else "结算金额（元）",value){value=it}
+            Input(if(move)"转账金额（元）" else "结算金额（元）",value,decimals=2){value=it}
             if(customer!="")Caption("操作后余额  "+balanceText(left-q))
             if(!move)Selector("结算方式",method,Icons.Outlined.AccountBalanceWallet){methods=true}
             else if(recipient!="")Caption(d.name(recipient)+" 接收后  "+balanceText(d.left(recipient)+q))

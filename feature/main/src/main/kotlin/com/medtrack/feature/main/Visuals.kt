@@ -42,5 +42,7 @@ internal fun Segments(labels:List<String>,selected:Int,enabled:Boolean=true,choo
 internal fun Caption(text:String)=Text(text,color=MaterialTheme.colorScheme.onSurfaceVariant,fontSize=13.sp,lineHeight=20.sp)
 
 internal fun displayMoney(value:Long):String =
-    java.text.DecimalFormat("#,##0.##",java.text.DecimalFormatSymbols(java.util.Locale.US))
-        .format(value.toBigDecimal().movePointLeft(2)).let {"¥ "+it}
+    java.text.DecimalFormat(if(value%100L==0L)"#,##0" else "#,##0.00",java.text.DecimalFormatSymbols(java.util.Locale.US))
+        .format(value.toBigDecimal().movePointLeft(2)).let {"¥"+it}
+
+internal fun displayQty(value:Long)=java.text.DecimalFormat("#,##0.###",java.text.DecimalFormatSymbols(java.util.Locale.US)).format(java.math.BigDecimal.valueOf(value,3))

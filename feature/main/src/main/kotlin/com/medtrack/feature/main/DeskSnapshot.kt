@@ -69,6 +69,6 @@ internal class Desk(
     fun name(id:String)=doctors[id]?.name?:"已归档"
     fun info(id:String)=doctors[id]?.let {listOfNotNull(names[it.hospital],names[it.department]).joinToString(" · ")}.orEmpty()
     fun left(id:String)=balances[id]?.left?:0L
-    fun qty(q:Long)=amount(q)+" "+current?.unit.orEmpty()
+    fun qty(q:Long)=displayQty(q)+" "+current?.unit.orEmpty()
 }
 internal val LocalDesk=compositionLocalOf<Desk>{error("缺少产品信息")}

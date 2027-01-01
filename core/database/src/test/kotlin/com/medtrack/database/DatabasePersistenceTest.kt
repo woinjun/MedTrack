@@ -30,6 +30,7 @@ class DatabasePersistenceTest {
     @Test fun upgradeFrom212KeepsLedger() = upgrade(14)
     @Test fun upgradeFrom220KeepsLedger() = upgrade(15)
     @Test fun upgradeFrom223KeepsTerminalSettingsAndLedger() = upgrade(16)
+    @Test fun upgradeFrom250PreservesUnsortedLedger() = upgrade(17)
     private fun upgrade(version:Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val directory = java.io.File("build/tmp/room-test").apply { mkdirs() }

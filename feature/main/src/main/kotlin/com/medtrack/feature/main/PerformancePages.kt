@@ -239,6 +239,7 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit,o
                     repo.changeOrder(old,parts.single(),decisions[old.id])
                 }else repo.buyRange(parts.filter {it.quantity>0},decisions)
                 Diagnostics.record(ctx,"purchase.saved parts="+parts.size)
+                android.widget.Toast.makeText(ctx,"进货已保存",android.widget.Toast.LENGTH_SHORT).show()
                 back()
             } catch(e:ReviewPurchase){review=e}
             catch(e:CancellationException){throw e}
@@ -256,8 +257,8 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit,o
             Selector("归属终端",terminal?.name.orEmpty(),terminal?.kind?.terminalIcon?:HospitalMark){pick=true}
             Selector("进货日期",periodLabel(period),Icons.Outlined.DateRange){calendar=true}
         }}
-        item {Paper {Input("进货量 "+p.unit,quantity){quantity=it}}}
-        if(months.size in 2..120)items(months){m->Input(m.cn()+"进货量",amounts[m.toString()].orEmpty()){amounts[m.toString()]=it}}
+        item {Paper {Input("进货量 "+p.unit,quantity,decimals=3){quantity=it}}}
+        if(months.size in 2..120)items(months){m->Input(m.cn()+"进货量",amounts[m.toString()].orEmpty(),decimals=3){amounts[m.toString()]=it}}
         item {Input("备注",note){note=it}}
         item {Button({submit()},Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=!busy){Text(if(old==null)"保存进货" else "保存修改")}}
     }

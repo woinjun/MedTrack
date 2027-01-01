@@ -111,7 +111,7 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
         val old=dao.product(p.id)
         require(old?.unit==p.unit || merge(dao.optionRows()).any { !it.channel && it.active && it.name==p.unit }) { "请选择有效单位" }
         if(old!=null && (dao.used(p.id)||dao.prices(p.id).isNotEmpty())) require(old.unit==p.unit && old.spec==p.spec) { "已有业务记录，变更规格或单位请新建产品" }
-        dao.save(p.copy(name=p.name.trim(),spec=p.spec.trim()))
+        dao.save(p.copy(name=p.name.trim(),spec=p.spec.trim(),sortOrder=if(old==null)dao.nextProduct() else old.sortOrder))
     }
     // 只更新启用状态，不能用编辑页尚未保存的草稿覆盖历史资料。
     suspend fun setProductActive(id:String,active:Boolean)=db.withTransaction {

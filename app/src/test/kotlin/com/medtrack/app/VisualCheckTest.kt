@@ -54,7 +54,8 @@ class VisualCheckTest {
                     if(h!=mainHospital)contacts.saveItem(h)
                     val dept=DirectoryItem(kind=Kind.DEPARTMENT,parent=h.id,name=listOf("心内科","内科","外科","内科","呼吸科","门诊部")[i])
                     contacts.saveItem(dept)
-                    val c=Customer(name=listOf("林悦","王晓","李晴","孙晓","周宁","吴辰")[i],hospital=h.id,department=dept.id)
+                    val title=if(i==0)DirectoryItem(kind=Kind.TITLE,name="主任医师").also {contacts.saveItem(it)}.id else null
+                    val c=Customer(title=title,note=if(i==0)"每月月底核对纯销与结算记录" else "",name=listOf("林悦","王晓","李晴","孙晓","周宁","吴辰")[i],hospital=h.id,department=dept.id)
                     contacts.save(c,emptyMap(),false)
                     val q=listOf(250L,400L,260L,120L,150L,100L)[i]*1000
                     sales.record(SaleInput(c.id,p.id,"_",m.toString(),true,q,outlet=if(i>=4)"康宁药房" else null))
@@ -181,6 +182,17 @@ class VisualCheckTest {
             tap("终端管理");shot("terminals");tap("药店");shot("pharmacies");back()
             tap("客户管理")
             shot("manage")
+            val first=ui.onNodeWithText("林悦")
+            val second=ui.onNodeWithText("周宁")
+            val dy=second.fetchSemanticsNode().boundsInRoot.center.y-first.fetchSemanticsNode().boundsInRoot.center.y
+            first.performTouchInput {
+                down(center)
+                repeat(14){moveBy(androidx.compose.ui.geometry.Offset.Zero,60)}
+                repeat(12){moveBy(androidx.compose.ui.geometry.Offset(0f,dy/12),24)}
+                up()
+            }
+            ui.waitForIdle()
+            ui.waitUntil(10000){runBlocking {db.contacts().customers().first().first().name=="周宁"}}
             tap("新增客户")
             ui.waitUntil(10000){ui.onNodeWithTag("医院名称",useUnmergedTree=true).isDisplayed()}
             ui.onNodeWithText("明湖医院").assertDoesNotExist()
@@ -216,7 +228,10 @@ class VisualCheckTest {
             shot("deleted-products")
             ui.onNodeWithText("产品 A（已删除）",substring=true).performClick()
             tap("恢复产品");confirm("确认恢复")
-            tap("在用")
+            ui.waitUntil(10000){ui.onNodeWithText("没有匹配的已删除产品").isDisplayed()}
+            ui.waitForIdle()
+            ui.onNodeWithText("在用").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            ui.waitForIdle()
             ui.waitUntil(10000){ui.onNodeWithText("产品 A ·",substring=true).isDisplayed()}
         } finally {
             ui.runOnIdle {visible.value=false}

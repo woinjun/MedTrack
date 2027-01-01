@@ -40,7 +40,24 @@ private fun String.mask()=if(length>=7) take(3)+" **** "+takeLast(3) else "•�
 internal typealias Submit = (suspend ()->Unit)->Unit
 
 @Composable
-internal fun Input(label:String,v:String,secret:Boolean=false,multi:Boolean=false,focus:((Boolean)->Unit)?=null,change:(String)->Unit) {
+internal fun Input(label:String,v:String,secret:Boolean=false,multi:Boolean=false,decimals:Int?=null,focus:((Boolean)->Unit)?=null,change:(String)->Unit) {
+    if(decimals!=null){
+        var field by remember {mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(v))}
+        val current=if(field.text==v)field else androidx.compose.ui.text.input.TextFieldValue(v)
+        OutlinedTextField(current,{input->
+            val raw=input.text.replace('。','.').replace('．','.')
+            val clean=decimalValue(raw,decimals)
+            if(clean!=null){
+                field=if(clean==input.text)input else androidx.compose.ui.text.input.TextFieldValue(clean,androidx.compose.ui.text.TextRange(clean.length))
+                change(clean)
+            }
+        },Modifier.fillMaxWidth().testTag(label).onFocusChanged {
+            if(it.isFocused)field=current.copy(selection=androidx.compose.ui.text.TextRange(0,v.length))
+        },label={Text(label)},singleLine=true,shape=paperShape,
+        keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Decimal),
+        colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surface,focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant))
+        return
+    }
     OutlinedTextField(v,change,Modifier.fillMaxWidth().testTag(label).onFocusChanged {focus?.invoke(it.isFocused)},label={Text(label)},singleLine=!multi,
         shape=paperShape,colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surface,focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant),minLines=if(multi) 3 else 1, visualTransformation=if(secret) PasswordVisualTransformation() else VisualTransformation.None)
 }
@@ -310,4 +327,11 @@ private fun FieldsPage(fields:List<FieldDefinition>,repo:ContactRepository,submi
     removing?.let { f->AlertDialog({removing=null},title={Text("删除字段“"+f.name+"”？")},
         confirmButton={TextButton({removing=null;submit { repo.deleteField(f) }}) { Text("删除") }},
         dismissButton={TextButton({removing=null}) { Text("取消") }}) }
+}
+
+internal fun decimalValue(raw:String,scale:Int):String? {
+    if(raw.isEmpty())return ""
+    if(raw.any {it !in '0'..'9' && it!='.'} || raw.count {it=='.'}>1 || raw.substringAfter('.', "").length>scale)return null
+    val whole=raw.substringBefore('.').trimStart('0').ifEmpty {"0"}
+    return if('.' in raw)whole+"."+raw.substringAfter('.') else whole
 }

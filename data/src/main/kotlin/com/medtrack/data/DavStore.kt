@@ -13,7 +13,7 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 
 class DavSettings(val url:String="",val user:String="",val token:String="",val folder:String="/Medtrack/",
-                  val password:String="",val days:Int=0)
+                  val password:String="",val days:Int=0,val keep:Int=10)
 
 private val davHttp by lazy {
     OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)

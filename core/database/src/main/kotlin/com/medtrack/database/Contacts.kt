@@ -8,7 +8,7 @@ fun newId() = UUID.randomUUID().toString()
 enum class Kind { HOSPITAL, DEPARTMENT, TITLE, PHARMACY }
 @Entity(indices = [Index(value=["kind","parent","name"], unique=true)])
 data class DirectoryItem(@PrimaryKey val id:String = newId(), val kind:Kind, val parent:String = "",
-    val name:String, val active:Boolean = true,val additionalHospitals:String?=null)
+    val name:String, val active:Boolean = true,val additionalHospitals:String?=null,val sortOrder:Long?=null)
 
 val DirectoryItem.hospitalIds:List<String> get()=(listOf(parent)+additionalHospitals.orEmpty().lines()).filter {it.isNotBlank()}.distinct()
 
@@ -20,7 +20,7 @@ val DirectoryItem.hospitalIds:List<String> get()=(listOf(parent)+additionalHospi
 data class Customer(@PrimaryKey val id:String=newId(), val name:String="", val phone:String="",
     val hospital:String?=null, val department:String?=null, val title:String?=null,
     val note:String="", val archived:Boolean=false, val created:Long=System.currentTimeMillis(),
-    val modified:Long=created)
+    val modified:Long=created,val sortOrder:Long?=null)
 
 @Entity(indices=[Index("customerId")], foreignKeys=[
     ForeignKey(entity=Customer::class,parentColumns=["id"],childColumns=["customerId"],onDelete=ForeignKey.CASCADE)])
@@ -43,9 +43,17 @@ data class FieldValue(val customerId:String,val fieldId:String,val value:String)
 
 @Dao
 interface ContactDao {
-    @Query("SELECT * FROM Customer ORDER BY name, id") fun customers():Flow<List<Customer>>
+    @Query("SELECT COALESCE(MAX(sortOrder),0)+1 FROM Customer WHERE hospital=:hospital")
+    suspend fun nextCustomer(hospital:String):Long
+    @Query("SELECT COALESCE(MAX(sortOrder),0)+1 FROM DirectoryItem WHERE kind=:kind")
+    suspend fun nextTerminal(kind:Kind):Long
+    @Query("UPDATE Customer SET sortOrder=:rank WHERE id=:id")
+    suspend fun rankCustomer(id:String,rank:Long)
+    @Query("UPDATE DirectoryItem SET sortOrder=:rank WHERE id=:id")
+    suspend fun rankTerminal(id:String,rank:Long)
+    @Query("SELECT c.* FROM Customer c LEFT JOIN DirectoryItem h ON h.id=c.hospital ORDER BY h.active DESC,h.sortOrder,h.name,h.id,c.sortOrder,c.name,c.id") fun customers():Flow<List<Customer>>
     @Query("SELECT * FROM Customer WHERE id=:id") suspend fun customer(id:String):Customer?
-    @Query("SELECT * FROM DirectoryItem ORDER BY name") fun directory():Flow<List<DirectoryItem>>
+    @Query("SELECT * FROM DirectoryItem ORDER BY sortOrder,name,id") fun directory():Flow<List<DirectoryItem>>
     @Query("SELECT * FROM FieldDefinition ORDER BY position,name") fun definitions():Flow<List<FieldDefinition>>
     @Query("SELECT * FROM FieldValue WHERE customerId=:id") fun values(id:String):Flow<List<FieldValue>>
     @Query("SELECT * FROM FieldValue WHERE customerId=:id") suspend fun storedValues(id:String):List<FieldValue>

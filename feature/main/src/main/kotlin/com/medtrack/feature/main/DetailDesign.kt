@@ -72,7 +72,7 @@ private fun RowScope.DirectoryFilter(all:String,options:List<Pair<String,String>
     Box(Modifier.weight(1f)){
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surface)
             .clickable {open=true}.heightIn(min=48.dp).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
-            Text(options.find {it.first==id}?.second?:all,Modifier.weight(1f),maxLines=2,overflow=TextOverflow.Ellipsis,fontSize=14.sp)
+            Text(options.find {it.first==id}?.second?:all,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=14.sp)
             Icon(Icons.Outlined.KeyboardArrowDown,null,tint=colors.primary)
         }
         DropdownMenu(open,{open=false}){
@@ -84,22 +84,22 @@ private fun RowScope.DirectoryFilter(all:String,options:List<Pair<String,String>
 }
 
 @Composable
-internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryItem>,pick:Boolean,back:()->Unit,add:(()->Unit)?=null,select:(String)->Unit){
+internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryItem>,pick:Boolean,back:()->Unit,add:(()->Unit)?=null,recommend:Boolean=true,select:(String)->Unit){
     var query by rememberSaveable {mutableStateOf("")}
     var archived by rememberSaveable {mutableStateOf(false)}
     var hospital by rememberSaveable {mutableStateOf("")}
     var department by rememberSaveable {mutableStateOf("")}
     val labels=remember(directory){directory.associate {it.id to it.name}}
     val pool=remember(people,archived){people.filter {it.archived==archived}}
-    val hospitals=remember(pool,labels){pool.mapNotNull {it.hospital}.distinct().map {it to labels[it].orEmpty()}.sortedBy {it.second}}
+    val hospitals=remember(pool,directory){val used=pool.mapNotNull {it.hospital}.toSet();directory.filter {it.id in used}.sortedByDescending {it.active}.map {it.id to it.name}}
     val scope=remember(pool,hospital){pool.filter {hospital=="" || it.hospital==hospital}}
     val departments=remember(scope,labels){scope.mapNotNull {labels[it.department]}.distinct().sorted().map {it to it}}
     val matches=remember(scope,labels,department,query){scope.filter {p->(department=="" || labels[p.department]==department) &&
-        listOfNotNull(p.name,p.phone,labels[p.hospital],labels[p.department],labels[p.title]).any {it.contains(query.trim(),true)}
-    }.sortedBy {it.name}}
+        listOfNotNull(p.name,p.phone,labels[p.hospital],labels[p.department],labels[p.title]).any {it.matchesSearch(query)}
+    }}
     val desk=LocalDesk.current
-    val frequent=remember(pick,desk.rows,desk.bills,matches,query){
-        if(!pick || query.isNotBlank())emptyList() else {
+    val frequent=remember(pick,recommend,desk.rows,desk.bills,matches,query){
+        if(!pick || !recommend || query.isNotBlank())emptyList() else {
             val count=mutableMapOf<String,Int>()
             val recent=mutableMapOf<String,Long>()
             fun visit(id:String,created:Long){
@@ -111,8 +111,9 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
             matches.filter {it.id in count}.sortedWith(compareByDescending<Customer>{count[it.id]}.thenByDescending {recent[it.id]}).take(3)
         }
     }
-    val other=matches.filterNot {it in frequent}
-    Page(if(pick)"选择客户" else "客户管理",back){
+    val other=remember(matches,frequent){if(frequent.isEmpty())matches else matches.filterNot {it in frequent}}
+    val order=orderFor(if(frequent.isEmpty())matches else frequent+other,com.medtrack.data.OrderList.CUSTOMERS,!pick && !archived && query.isBlank(),{it.id},{it.hospital.orEmpty()})
+    Page(if(pick)"选择客户" else "客户管理",back,order){
         item {
             ManagementSearch(if(pick)"搜索姓名、医院、科室或手机" else "搜索客户",query,"customerSearch"){query=it}
         }
@@ -125,22 +126,26 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
         else item {Caption("共 "+matches.size+" 位客户")}
         if(matches.isEmpty())item {Text("没有符合条件的客户")}
         if(frequent.isNotEmpty())item {SectionLabel("常用客户")}
-        items(frequent+other,key={it.id}){p->
+        items(order.rows,key={it.id}){p->
             if(frequent.isNotEmpty() && p==other.firstOrNull()) {
                 SectionLabel("其他客户")
                 Spacer(Modifier.height(8.dp))
             }
-            Card({select(p.id)},Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
+            order.cell(this,p.id){Card({select(p.id)},Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
                 Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     BadgeIcon(DoctorMark,large=true)
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        Text(p.name,fontWeight=FontWeight.Bold)
-                        Caption(listOfNotNull(labels[p.hospital],labels[p.department],labels[p.title]).joinToString(" · "))
-                        if(p.phone.isNotBlank())Caption(if(p.phone.length>=7)p.phone.take(3)+" **** "+p.phone.takeLast(4) else "••••")
+                        Text(p.name,fontSize=18.sp,fontWeight=FontWeight.Bold)
+                        val location=listOfNotNull(labels[p.hospital],labels[p.department]).joinToString(" · ")
+                        if(location.isNotBlank())Text(location,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        if(!pick){
+                            labels[p.title]?.takeIf {it.isNotBlank()}?.let {Text(it,fontSize=13.sp,color=MaterialTheme.colorScheme.primary)}
+                            if(p.note.isNotBlank())Text(p.note,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                     Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-            }
+            }}
         }
     }
 }

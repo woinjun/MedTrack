@@ -1,4 +1,7 @@
 package com.medtrack.feature.main
+import com.medtrack.data.saveOrder
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
@@ -94,7 +97,18 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     LaunchedEffect(desk.current?.id,desk.current?.active) {
         desk.current?.let {if(it.active && (it.id!=selected || history.isNotEmpty()))desk.select(it.id)}
     }
-    CompositionLocalProvider(LocalDesk provides desk) {
+    val orderScope=rememberCoroutineScope()
+    val writer:Writer={kind,before,after,rollback->
+        orderScope.launch {
+            try {exchange?.db?.saveOrder(kind,before,after)}
+            catch (e:kotlinx.coroutines.CancellationException){throw e}
+            catch (_:Exception){
+                rollback()
+                android.widget.Toast.makeText(context,"排序未保存，请重试",android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    CompositionLocalProvider(LocalDesk provides desk, LocalWriter provides writer.takeIf {exchange!=null}) {
     NavHost(navController=nav,startDestination="main",
         enterTransition={slideInHorizontally(tween(220)){it/5}+fadeIn(tween(170))},
         exitTransition={slideOutHorizontally(tween(180)){-it/10}+fadeOut(tween(150))},
@@ -205,7 +219,7 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
     var showEntries by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(tabs[pager.targetPage.coerceAtMost(tabs.lastIndex)].label, fontSize=27.sp,letterSpacing=(-0.6).sp,fontWeight = FontWeight.Bold) }, actions = {
+        topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,scrolledContainerColor=androidx.compose.ui.graphics.Color.Transparent),title = { Text(tabs[pager.targetPage.coerceAtMost(tabs.lastIndex)].label, fontSize=27.sp,letterSpacing=(-0.6).sp,fontWeight = FontWeight.Bold) }, actions = {
             IconButton(onClick = onSettings, modifier = Modifier.testTag("settings")) { Icon(Icons.Outlined.Settings, "设置",Modifier.background(MaterialTheme.colorScheme.surface,RoundedCornerShape(12.dp)).padding(8.dp),tint=MaterialTheme.colorScheme.primary) }
         }) },
         bottomBar = {
@@ -316,17 +330,18 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Page(title: String, onBack: () -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    PageWithFooter(title,onBack,{},content)
+internal fun Page(title: String, onBack: () -> Unit, order:DragOrder<*>?=null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    PageWithFooter(title,onBack,{},order,content)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PageWithFooter(title:String,onBack:()->Unit,footer:@Composable ()->Unit,content:androidx.compose.foundation.lazy.LazyListScope.()->Unit){
-    Scaffold(containerColor = MaterialTheme.colorScheme.background,bottomBar=footer, topBar = {
-        CenterAlignedTopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),title = { Text(title,fontSize=18.sp,fontWeight=FontWeight.SemiBold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "返回",Modifier.size(32.dp),tint=MaterialTheme.colorScheme.primary) } })
+internal fun PageWithFooter(title:String,onBack:()->Unit,footer:@Composable ()->Unit,order:DragOrder<*>?=null,content:androidx.compose.foundation.lazy.LazyListScope.()->Unit){
+    val focus=androidx.compose.ui.platform.LocalFocusManager.current
+    Scaffold(modifier=Modifier.pointerInput(focus){detectTapGestures {focus.clearFocus()}},containerColor = MaterialTheme.colorScheme.background,bottomBar=footer, topBar = {
+        CenterAlignedTopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,scrolledContainerColor=androidx.compose.ui.graphics.Color.Transparent),title = { Text(title,fontSize=18.sp,fontWeight=FontWeight.SemiBold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "返回",Modifier.size(32.dp),tint=MaterialTheme.colorScheme.primary) } })
     }) { padding ->
-        LazyColumn(modifier = Modifier.padding(padding).fillMaxSize(), contentPadding = PaddingValues(16.dp,6.dp,16.dp,28.dp), verticalArrangement = sectionSpacing, content = content)
+        LazyColumn(state=order?.scroll?:androidx.compose.foundation.lazy.rememberLazyListState(),modifier = Modifier.padding(padding).fillMaxSize().then(order?.gesture()?:Modifier), contentPadding = PaddingValues(16.dp,6.dp,16.dp,28.dp), verticalArrangement = sectionSpacing, content = content)
     }
 }
 

@@ -1,4 +1,5 @@
 package com.medtrack.feature.main
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -124,6 +125,7 @@ private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
     var saved by remember {mutableStateOf<ByteArray?>(null)}
     var automatic by remember {mutableStateOf(lock.auto)}
     var point by remember {mutableStateOf<File?>(null)}
+    var manual by remember {mutableStateOf(lock.prefs.getString("manual.last",null))}
     var last by remember {mutableStateOf(lock.prefs.getString("last",null))}
     var local by remember {mutableStateOf(false)}
     fun upgrades()=ctx.filesDir.listFiles().orEmpty().filter {it.name.startsWith("upgrade-") && it.extension=="mtb"}.sortedByDescending {it.lastModified()}
@@ -136,6 +138,10 @@ private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
                 val raw=point?.readBytes()?:vault.create(key)
                 checkNotNull(r.openOutputStream(uri)).use {it.write(raw)}
                 checkNotNull(r.openInputStream(uri)).use {check(it.limited(raw.size).contentEquals(raw))}
+            }
+            if(point==null){
+                manual=java.time.LocalDateTime.now().withSecond(0).withNano(0).toString().replace('T',' ')
+                lock.prefs.edit().putString("manual.last",manual).apply()
             }
             point=null;key="";confirm="";notify("备份已写入并核对文件内容，请另行保存密码。")
         }
@@ -160,6 +166,7 @@ private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
     }
     Page("本地备份与恢复",back) {
         item {InfoCard("完整账本","包含敏感字段、月目标、分段单价和凭证。未加密前总大小上限 32 MB。密码遗忘无法恢复。")}
+        manual?.let {item {Caption("上次手动备份已核对 · "+it)}}
         item {Input("备份密码（至少 8 位）",key,secret=true) {key=it}}
         item {Input("再次输入（恢复时不用）",confirm,secret=true) {confirm=it}}
         item {Button({point=null;write.launch("MedTrack-"+LocalDate.now()+".mtb")},enabled=createPassword()) {Text("创建加密备份")}}
@@ -183,7 +190,7 @@ private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
         }}
     }
     if(preview!="") AlertDialog({preview="";saved=null},title={Text("确认整库替换？")},
-        text={Text(preview+"\n\n将先加密保存当前账本为本地恢复点，再替换全部业务数据，不会合并。")},
+        text={Text(preview+"\n\n将先加密保存当前账本为本地恢复点，再替换全部业务数据，不会合并。",Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()))},
         confirmButton={Button({
             preview=""
             submit {

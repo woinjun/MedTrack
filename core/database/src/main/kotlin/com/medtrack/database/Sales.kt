@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.Flow
 @Entity(indices=[Index(value=["name","spec","unit"],unique=true)])
 data class Product(@PrimaryKey val id:String=newId(),val name:String="",val spec:String="",
     val unit:String="盒",val cost:Long?=null,val price:Long?=null,val stock:Long?=null,
-    val note:String="",val active:Boolean=true,val created:Long=System.currentTimeMillis(),val glyph:Int?=null)
+    val note:String="",val active:Boolean=true,val created:Long=System.currentTimeMillis(),val glyph:Int?=null,val sortOrder:Long?=null)
 
 @Entity(indices=[Index(value=["name","channel"],unique=true)])
 data class SalesOption(@PrimaryKey val id:String=newId(),val name:String,val channel:Boolean,val active:Boolean=true)
@@ -106,7 +106,9 @@ interface SalesDao {
     @Upsert suspend fun save(rate:ProductRate)
     @Query("SELECT EXISTS(SELECT 1 FROM Product WHERE name=:name AND spec=:spec AND unit=:unit AND id!=:id)")
     suspend fun duplicate(name:String,spec:String,unit:String,id:String):Boolean
-    @Query("SELECT * FROM Product ORDER BY name,spec") fun products():Flow<List<Product>>
+    @Query("SELECT COALESCE(MAX(sortOrder),0)+1 FROM Product") suspend fun nextProduct():Long
+    @Query("UPDATE Product SET sortOrder=:rank WHERE id=:id") suspend fun rankProduct(id:String,rank:Long)
+    @Query("SELECT * FROM Product ORDER BY sortOrder,name,spec,id") fun products():Flow<List<Product>>
     @Query("SELECT * FROM Product WHERE id=:id") suspend fun product(id:String):Product?
     @Query("SELECT * FROM SalesOption ORDER BY name") fun options():Flow<List<SalesOption>>
     @Query("SELECT * FROM SalesConfig WHERE id=1") fun config():Flow<SalesConfig?>

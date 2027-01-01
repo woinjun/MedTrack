@@ -4,15 +4,15 @@
 
 # Medtrack
 
-**一款离线可用的 Android 医药业务账本**
+**把医院、药店和医生的业务记在同一本离线账本里**
 
-按产品跟踪医院与药店的纯销、进货和库存，按医生核对结算与转账。
+Android 10 及以上 · 无需账号 · 按产品核算业绩，按终端盘点，按医生结算
 
 [![正式版](https://img.shields.io/github/v/release/woinjun/MedTrack?label=Medtrack&color=2463EB)](https://github.com/woinjun/MedTrack/releases/latest)
 ![Android 10 及以上](https://img.shields.io/badge/Android-10%2B-15836C)
 [![Android checks](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml)
 
-**[下载 2.5.0 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v2.5.0/MedTrack-2.5.0.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)
+**[下载 3.0.0 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v3.0.0/MedTrack-3.0.0.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)　 ·　[验证记录](docs/validation.md)
 
 </div>
 
@@ -22,36 +22,18 @@
 | :---: | :---: | :---: |
 | ![产品看板](docs/screenshots/home.png) | ![按医院查看纯销](docs/screenshots/sales.png) | ![核对医院未结余额](docs/screenshots/balance.png) |
 
-## 2.5.0 更新
+## 3.0.0 · 按自己的工作顺序记账
 
-- 设置页的客户、终端和产品管理采用统一的深底白色图标。
-- 看板月度业绩与未结算、纯销、进货、库存、结算共用同一尺寸的概览卡片，本月业绩单独放大。
-- 库存总览直接展示终端，选终端和录入盘点时仍可搜索。
-- 升级纯销查重和日期排序索引。详见[代码与账本结构](docs/architecture.md)。
-
-## 业务设置
-
-- **设置随改随存。** 药店销售、进货管理和库存管理按当前产品独立生效。选择进货或盘点终端后点一次「确定」即可，关闭弹窗会放弃本次勾选。
-- **更容易辨认业务对象。** 医院、药店、医生和科室采用不同的图标。纯销、进货与结算分别使用浅天蓝、浅青蓝和浅靛蓝。
-- **减少重复处理。** 只写入发生变化的终端关联，复用未变化的业绩和账本汇总，缓存月度折线图路径。
-
-## 深海蓝看板
-
-- 本月业绩、月度趋势和未结算各自独立。医院和药店用不同图标标识。
-- 点击圆环设置当月目标，点击业绩数字查看明细。超过目标时圆环保持满格，百分比显示实际完成率。
-- 点击折线图中的月份查看当月明细，年份仍可独立切换。
-
-## 进货与盘点
-
-- **分别选择进货和盘点终端。** 同一家医院可以只记纯销，也可以只做盘点。升级后保留原有进货权限，取消勾选不影响历史账目。
-- **保存前核对交叉日期。** 同一来源的分段纯销或进货日期交叉时，可查看已有记录。确认是额外发生的业务后再追加。
-- **更可靠的盘点核对。** 可以明确勾选「本期无进货」。缺少销售日期或某月进货信息时暂不计算差额。历史业绩试算也按所选月份的业务规则计算。
-
-| 业务管理 · 分别勾选 | 终端库存 · 最近实盘 | 盘点历史 · 账实差异 |
+| 客户档案 | 终端管理 | 盘点历史 |
 | :---: | :---: | :---: |
-| ![独立设置进货和盘点](docs/screenshots/business.png) | ![按终端查看实盘](docs/screenshots/inventory.png) | ![核对盘点历史](docs/screenshots/stock-detail.png) |
+| ![姓名、归属、职称和备注](docs/screenshots/manage.png) | ![医院列表](docs/screenshots/terminals.png) | ![盘点历史](docs/screenshots/stock-detail.png) |
 
-以上截图来自 Android 界面测试，使用虚构的示例账本。
+- **常跑的医院放前面。** 在终端管理长按医院或药店，拖动后松手保存。医院顺序同步到客户管理。产品也能单独排序，切换产品时沿用。
+- **在科室里整理客户。** 按医院、科室筛选，再长按客户调整顺序。其他科室的位置保留。搜索时可输入姓名、拼音或首字母，清空搜索后再拖动。
+- **看清业绩进度。** 点击圆环设置目标，达标后圆环变绿，百分比继续显示实际完成率。月度折线只绘制到当前月，点月份可查明细。
+- **恢复前先核对。** 备份和本机的医院、药店、客户、产品及各类业务记录数量并列展示。本地与 WebDAV 自动备份会检查数据变化。
+
+截图来自 Android 界面测试，使用虚构账本。[浏览更多页面](docs/screens.md) · [查看更新记录](CHANGELOG.md)
 
 ## 从第一次录入到月底核对
 
@@ -93,7 +75,7 @@
 | 方式 | 用途 | 注意事项 |
 | --- | --- | --- |
 | 本地加密备份 | 手动导出或每日备份 | 保留最近 7 份自动备份，换机时请携带 .mtb 文件和密码 |
-| WebDAV 云备份 | 上传到自己的 HTTPS 服务 | 支持手动、每日或每周备份，保留当前配置下最近 10 份自动备份 |
+| WebDAV 云备份 | 上传到自己的 HTTPS 服务 | 支持手动、每日或每周备份，可保留最近 7、10 或 30 份自动备份 |
 | 本机恢复点 | 升级或恢复前留存 | 依赖原安装环境，卸载前另存外部备份 |
 | 表格交换 | 分析和对账 | 导出内容为明文，无法恢复完整账本 |
 
@@ -101,14 +83,16 @@
 
 ## 更新与反馈
 
-正式版包名为 `com.medtrack.app`。应用内更新会核对安装包摘要、包名、版本与签名，最后由 Android 提示确认安装。所有正式版及 SHA256SUMS 见 [Releases](https://github.com/woinjun/MedTrack/releases)。
+正式版包名为 `com.medtrack.app`。应用内更新会核对安装包摘要、包名、版本与签名，最后由 Android 提示确认安装。仅保留最新正式版与 SHA256SUMS，见 [Releases](https://github.com/woinjun/MedTrack/releases)。
 
 遇到问题请[提交反馈](https://github.com/woinjun/MedTrack/issues)，附应用版本、Android 版本、复现步骤和预期结果。在「版本与关于」连续点三次版本号可导出日志。**请先移除个人信息，不要公开客户资料、账本、备份或授权码。**
 
 <details>
 <summary>开发环境与本地构建</summary>
 
-使用 Kotlin、Jetpack Compose、Room 和 Hilt。准备 JDK 17、Android SDK 35 和 Build Tools 35.0.0，设置 `ANDROID_HOME` 或在本机 `local.properties` 指定 `sdk.dir`。
+使用 Kotlin、Jetpack Compose、Room 和 Hilt。[代码结构与数据库](docs/architecture.md) · [构建与发布](docs/release.md) · [真机验收](docs/device-acceptance.md)
+
+准备 JDK 17、Android SDK 35 和 Build Tools 35.0.0，设置 `ANDROID_HOME` 或在本机 `local.properties` 指定 `sdk.dir`。
 
 ```sh
 ./gradlew :app:assembleDebug

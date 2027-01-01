@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.luminance
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.medtrack.designsystem.MedTrackTheme
 import com.medtrack.feature.main.MainViewModel
@@ -42,6 +43,13 @@ class MainActivity : ComponentActivity() {
             }
             val state by viewModel.state.collectAsStateWithLifecycle()
             MedTrackTheme(state.preferences.theme) {
+                val light=androidx.compose.material3.MaterialTheme.colorScheme.background.luminance()>.45f
+                LaunchedEffect(light){
+                    androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).apply {
+                        isAppearanceLightStatusBars=light
+                        isAppearanceLightNavigationBars=light
+                    }
+                }
                 MedTrackApp(state, viewModel::updatePreferences, viewModel.contacts, viewModel.sales, viewModel.exchange,BuildConfig.REPOSITORY)
             }
         }

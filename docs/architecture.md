@@ -1,4 +1,4 @@
-# Medtrack 2.5.0 代码与账本结构
+# Medtrack 3.0.0 代码与账本结构
 
 ## 修改功能时从哪里开始
 
@@ -15,7 +15,7 @@ MedTrackApp 收集数据库变化，在后台构建当前产品的 Desk。DeskSn
 
 OverviewPages.kt 的 SummaryCard 管理卡片尺寸、内边距、圆角和配色。默认字号的基准高度为 208 dp，超长内容和辅助功能大字可扩展。看板本月业绩独立显示。VisualCheckTest 直接比较六个界面组件的实际尺寸。
 
-## Room 17 的 28 张业务表
+## Room 18 的 28 张业务表
 
 | 业务范围 | 表 |
 | --- | --- |
@@ -32,7 +32,9 @@ StockProduct 表示某产品开启库存管理，StockLink 保存所选终端，
 
 ## 版本与迁移
 
-数据库由 16 自动升级到 17。保留表、字段及业务键，变动仅涉及索引。
+数据库由 17 自动升级到 18。Product、DirectoryItem 与 Customer 新增可空整数 sortOrder，保留历史业务键和原有索引。旧记录的顺序值为空，按名称兜底。新增档案按所属列表追加。
+
+客户查询关联医院的排序字段。ManualOrder.kt 在事务内重新读取当前顺序，校验可见 ID 集合、相对顺序与医院归属，再替换可见位置。拖动中的调整只存在于界面层。取消不写库，提交失败恢复原顺序。业务统计继续按原口径计算。
 
 | 查询 | 索引字段 |
 | --- | --- |
@@ -41,6 +43,6 @@ StockProduct 表示某产品开启库存管理，StockLink 保存所选终端，
 | 进货和账本的日期排序 | Purchase(date, created)、BookEntry(date, created) |
 | 实盘日期排序 | StockCount(day) |
 
-[结构文件](../core/database/schemas/com.medtrack.database.MedTrackDatabase/17.json)记录当前实体定义。DatabasePersistenceTest 从历史结构创建带样例数据的数据库，通过 Room 正常打开并核对数据。
+[结构文件](../core/database/schemas/com.medtrack.database.MedTrackDatabase/18.json)记录当前实体定义。DatabasePersistenceTest 从历史结构创建带样例数据的数据库，通过 Room 正常打开并核对数据。
 
-Portable.kt 单独维护备份格式版本。本次沿用格式 16，读取范围为 5 到 16。索引由目标数据库建立，无须写入备份。如果以后变更数据列，应同步检查导出表顺序、旧列映射、恢复校验和迁移测试。
+Portable.kt 单独维护备份格式版本。写入格式 17，读取范围为 5 到 17。旧备份省略排序列，按空值恢复。索引由目标数据库建立，无须写入备份。如果以后变更数据列，应同步检查导出表顺序、旧列映射、恢复校验和迁移测试。

@@ -26,6 +26,7 @@ import com.medtrack.database.*
 import java.time.*
 import kotlinx.coroutines.*
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -89,7 +90,7 @@ internal fun Line(title:String,subtitle:String,value:String,icon:ImageVector,act
 internal fun VolumeNumber(quantity:Long){
     val unit=LocalDesk.current.current?.unit.orEmpty()
     Text(buildAnnotatedString {
-        append(amount(quantity))
+        append(displayQty(quantity))
         withStyle(SpanStyle(fontSize=17.sp,fontWeight=FontWeight.SemiBold)){append(" "+unit)}
     },fontWeight=FontWeight.Bold,fontSize=34.sp,lineHeight=41.sp,letterSpacing=(-.6).sp)
 }
@@ -185,7 +186,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
                         Column(Modifier.weight(1f)){
                             Row(Modifier.heightIn(min=48.dp).testTag("performanceCard").clickable(onClickLabel="查看业绩详情"){monthClick(period.replace("/","~"))},verticalAlignment=Alignment.CenterVertically){
                                 Text(buildAnnotatedString {
-                                    append(amount(q))
+                                    append(displayQty(q))
                                     withStyle(SpanStyle(fontSize=14.sp)){append(" "+p.unit)}
                                 },Modifier.weight(1f,false),fontWeight=FontWeight.Bold,fontSize=37.sp,lineHeight=42.sp)
                                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,"业绩详情",Modifier.size(19.dp),tint=hint)
@@ -209,7 +210,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
         edit?.let {raw->item {
             val number=runCatching {parseAmount(raw)}.getOrNull()
             Paper {
-                Input("目标（"+p.unit+"）",raw){edit=it}
+                Input("目标（"+p.unit+"）",raw,decimals=3){edit=it}
                 Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
                     Button({if(!saving)scope.launch(Dispatchers.Main.immediate){
                         saving=true
@@ -230,7 +231,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
                 IconButton({year++},enabled=year<9999){Icon(Icons.Outlined.Add,"下一年")}
             }}
             val data=remember(amounts,year){(1..12).map {amounts[YearMonth.of(year,it).toString()]?:0L}}
-            MonthlyLine(data,if(now.year==year)now.monthValue else 0){monthClick(YearMonth.of(year,it).toString())}
+            MonthlyLine(data,year,if(now.year==year)now.monthValue else 0){monthClick(YearMonth.of(year,it).toString())}
             Caption("全年合计  "+d.qty(data.sum()))
         }}
         item {SummaryCard(SummaryKind.BoardBalance) {Totals(go,board=true)}}
@@ -283,15 +284,18 @@ private fun MetricLabel(label:String){
 
 @Composable
 private fun GoalRing(ratio:Float?,enabled:Boolean,edit:()->Unit){
-    val ice=Color(0xFFA3EFFF)
-    val percent=ratio?.let {java.text.DecimalFormat("0.#").format(it*100)+"%"}?:"—"
+    val progress=remember {androidx.compose.animation.core.Animatable(0f)}
+    LaunchedEffect(ratio){progress.animateTo((ratio?:0f).coerceIn(0f,1f),androidx.compose.animation.core.tween(500))}
+    val reached=(ratio?:0f)>=1f
+    val ice=if(reached)Color(0xFF86F4BF) else Color(0xFFA3EFFF)
+    val percent=ratio?.let {java.text.DecimalFormat("0.#").format(it*100)+"%"}?:"未设置"
     Box(Modifier.size(106.dp).testTag("goalRing").clickable(enabled=enabled,onClickLabel="设置目标",onClick=edit),contentAlignment=Alignment.Center){
         Canvas(Modifier.fillMaxSize().padding(6.dp)){
             val stroke=Stroke(9.dp.toPx(),cap=StrokeCap.Round)
             drawCircle(Color.White.copy(.16f),style=stroke)
-            val sweep=(ratio?:0f).coerceIn(0f,1f)*360f
+            val sweep=progress.value*360f
             if(sweep>0f){
-                drawArc(Brush.linearGradient(listOf(ice,Color(0xFF53CAFF))),-90f,sweep,false,style=stroke)
+                drawArc(Brush.linearGradient(listOf(ice,if(reached)Color(0xFF49DFA3) else Color(0xFF53CAFF))),-90f,sweep,false,style=stroke)
                 val angle=Math.toRadians(sweep.toDouble())
                 drawCircle(Color(0xFF203E78),3.dp.toPx(),center+Offset(kotlin.math.sin(angle).toFloat(),-kotlin.math.cos(angle).toFloat())*(size.width/2))
             }
@@ -304,19 +308,25 @@ private fun GoalRing(ratio:Float?,enabled:Boolean,edit:()->Unit){
 }
 
 @Composable
-private fun MonthlyLine(data:List<Long>,selected:Int,open:(Int)->Unit){
+private fun MonthlyLine(data:List<Long>,year:Int,selected:Int,open:(Int)->Unit){
     val line=if(MaterialTheme.colorScheme.background.luminance()<.45f)Color(0xFF79BCFF) else Color(0xFF3182DF)
     val paper=MaterialTheme.colorScheme.surface
+    val reveal=remember(year){androidx.compose.animation.core.Animatable(0f)}
+    LaunchedEffect(year){reveal.animateTo(1f,androidx.compose.animation.core.tween(450))}
     Box(Modifier.fillMaxWidth()){
         Spacer(Modifier.fillMaxWidth().height(96.dp).padding(vertical=7.dp).drawWithCache {
-            val max=data.max().coerceAtLeast(1)
-            val points=data.mapIndexed {i,v->Offset(size.width*(i+.5f)/12,size.height*(1-v.toFloat()/max))}
+            val today=YearMonth.now()
+            val visible=data.take(when{year<today.year->12;year==today.year->today.monthValue;else->0})
+            val max=visible.maxOrNull()?.coerceAtLeast(1)?:1L
+            val points=visible.mapIndexed {i,v->Offset(size.width*(i+.5f)/12,size.height*(1-v.toFloat()/max))}
             val dash=PathEffect.dashPathEffect(floatArrayOf(6f,8f))
             val curve=Path().apply {
+                if(points.isEmpty())return@apply
                 moveTo(points.first().x,points.first().y)
                 for(i in 1 until points.size)lineTo(points[i].x,points[i].y)
             }
             val fill=Path().apply {
+                if(points.isEmpty())return@apply
                 addPath(curve)
                 lineTo(points.last().x,size.height)
                 lineTo(points.first().x,size.height)
@@ -329,12 +339,14 @@ private fun MonthlyLine(data:List<Long>,selected:Int,open:(Int)->Unit){
                     val y=size.height*i/2
                     drawLine(line.copy(.23f),Offset(0f,y),Offset(size.width,y),pathEffect=dash)
                 }
+                clipRect(top=-10.dp.toPx(),right=size.width*reveal.value,bottom=size.height+10.dp.toPx()){
                 drawPath(fill,fade)
                 drawPath(curve,line,style=stroke)
                 points.forEachIndexed {i,pt->
                     if(i+1==selected)drawCircle(line.copy(.17f),9.dp.toPx(),pt)
                     drawCircle(if(i+1==selected)paper else line,if(i+1==selected)6.dp.toPx() else 3.dp.toPx(),pt)
                     drawCircle(if(i+1==selected)line else paper,if(i+1==selected)4.dp.toPx() else 1.6.dp.toPx(),pt)
+                }
                 }
             }
         })

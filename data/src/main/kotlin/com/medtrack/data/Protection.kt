@@ -61,6 +61,7 @@ class Protection(val ctx:Context) {
     fun configure(uri:Uri?,password:String) {
         val previous=prefs.getString("tree",null)
         persist {
+            remove("daily.hash")
             if(uri==null) remove("tree").remove("protected").remove("copies")
             else {
                 require(password.length>=8)
@@ -79,16 +80,27 @@ class Protection(val ctx:Context) {
         val destination=prefs.getString("tree",null)?:return
         val uri=Uri.parse(destination)
         val password=Secrets.decrypt(requireNotNull(prefs.getString("protected",null)),"medtrack:auto-backup")
-        val bytes=Portable(db,ctx.filesDir).create(password)
+        var hash=""
+        val bytes=Portable(db,ctx.filesDir).create(password){hash=it}
         val r=ctx.contentResolver
+        val previous=prefs.getString("copies","").orEmpty().lines().filter {it.isNotBlank()}
+        val digest=java.security.MessageDigest.getInstance("SHA-256")
+        if(previous.isNotEmpty() && hash==prefs.getString("daily.hash",null) &&
+            runCatching {r.openInputStream(Uri.parse(previous.first()))?.use {input->
+                val block=ByteArray(65536)
+                while(true){val n=input.read(block);if(n<0)break;digest.update(block,0,n)}
+                digest.digest().joinToString(""){"%02x".format(it)}==prefs.getString("daily.check",null)
+            }==true}.getOrDefault(false)){
+            persist {putString("last","无变化，已跳过 · "+LocalDate.now())}
+            return
+        }
         val parent=DocumentsContract.buildDocumentUriUsingTree(uri,DocumentsContract.getTreeDocumentId(uri))
         val target=checkNotNull(DocumentsContract.createDocument(r,parent,"application/octet-stream","MedTrack-"+LocalDate.now()+"-"+newId().take(6)+".mtb"))
         checkNotNull(r.openOutputStream(target)).use {it.write(bytes)}
         checkNotNull(r.openInputStream(target)).use {check(it.limited(bytes.size).contentEquals(bytes))}
         if(destination!=prefs.getString("tree",null)) return
-        val previous=prefs.getString("copies","").orEmpty().lines().filter {it.isNotBlank()}
         val entries=(listOf(target.toString())+previous).distinct()
-        persist {putString("copies",entries.take(7).joinToString("\n")).putString("last","已完成 "+LocalDate.now())}
+        persist {putString("daily.check",digest.digest(bytes).joinToString(""){"%02x".format(it)}).putString("daily.hash",hash).putString("copies",entries.take(7).joinToString("\n")).putString("last","已完成 "+LocalDate.now())}
         entries.drop(7).forEach {runCatching {DocumentsContract.deleteDocument(r,Uri.parse(it))}}
     }
 }

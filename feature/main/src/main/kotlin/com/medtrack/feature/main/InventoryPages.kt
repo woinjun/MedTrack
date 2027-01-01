@@ -73,7 +73,7 @@ internal fun StockPage(go:(String)->Unit,back:(()->Unit)?=null){
         }
     }
     if(back==null)LazyColumn(contentPadding=mainInsets,verticalArrangement=sectionSpacing,content=content)
-    else Page("终端库存",back,content)
+    else Page("终端库存",back,content=content)
 }
 
 @Composable
@@ -133,6 +133,7 @@ internal fun StockForm(repo:SalesRepository,back:()->Unit,terminal:String?=null,
     val rows=d.tracked.filter {terminal==null || terminal==it.id}
     val filled=values.filterValues {it.isNotBlank()}
     val old=remember(d,day){d.stock.counts.filter {it.product==p.id && it.day==day}.associate {it.terminal to it.quantity}}
+    val toastContext=androidx.compose.ui.platform.LocalContext.current
     fun leave(){if(!busy){if(filled.isEmpty())back() else discard=true}}
     fun submit(approved:Map<String,Long>?=null){
         if(busy)return
@@ -143,6 +144,7 @@ internal fun StockForm(repo:SalesRepository,back:()->Unit,terminal:String?=null,
         scope.launch(Dispatchers.Main.immediate) {
             try {
                 repo.takeStock(p.id,day,filled.mapValues {parseAmount(it.value)},approved.orEmpty(),zero.filterKeys {it in filled})
+                android.widget.Toast.makeText(toastContext,"盘点已保存",android.widget.Toast.LENGTH_SHORT).show()
                 back()
             }catch(e:CancellationException){throw e}
             catch(e:IllegalArgumentException){error=e.message.orEmpty()}
@@ -167,10 +169,10 @@ internal fun StockForm(repo:SalesRepository,back:()->Unit,terminal:String?=null,
             Caption("填 0 表示没有库存，留空的终端保持不变")
         }}
         if(rows.isEmpty())item {Caption("请先在业务管理中选择盘点终端")}
-        else if(rows.none {it.name.contains(query.trim(),true)})item {Caption("未找到匹配的终端")}
+        else if(rows.none {it.name.matchesSearch(query)})item {Caption("未找到匹配的终端")}
         if(terminal==null && rows.isNotEmpty())item {ManagementSearch("搜索终端",query){query=it}}
 
-        rows.filter {it.name.contains(query.trim(),true)}.groupBy {it.kind}.forEach {(kind,list)->
+        rows.filter {it.name.matchesSearch(query)}.groupBy {it.kind}.forEach {(kind,list)->
             item {Text(kind.terminalLabel+" · "+list.size+" 家",fontWeight=FontWeight.SemiBold)}
             items(list,key={it.id}){row->
                 val previous=d.counts[row.id]?.firstOrNull {it.day<day}
@@ -185,7 +187,7 @@ internal fun StockForm(repo:SalesRepository,back:()->Unit,terminal:String?=null,
                         val prev=d.counts[row.id]?.firstOrNull {it.day<=day}
                         Caption(if(prev==null)"尚未盘点" else (if(prev.day==day)"当日已盘" else prev.day)+" · "+d.qty(prev.quantity))
                     }
-                    OutlinedTextField(values[row.id].orEmpty(),{values[row.id]=it},Modifier.width(126.dp).testTag("实盘"+row.name),
+                    OutlinedTextField(values[row.id].orEmpty(),{decimalValue(it,3)?.let {value->values[row.id]=value}},Modifier.width(126.dp).testTag("实盘"+row.name),
                         enabled=!busy,label={Text("实盘 / "+p.unit)},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Decimal))
                 }
                 if(manual)Caption("仅记录实盘")
@@ -212,7 +214,7 @@ internal fun StockForm(repo:SalesRepository,back:()->Unit,terminal:String?=null,
 internal fun TerminalChoices(title:String,rows:List<DirectoryItem>,selected:Set<String>,close:()->Unit,save:(Set<String>)->Unit){
     var query by remember {mutableStateOf("")}
     var draft by remember {mutableStateOf(selected)}
-    val list=remember(rows,query){rows.filter {it.name.contains(query.trim(),true)}.sortedBy {it.kind!=Kind.HOSPITAL}}
+    val list=remember(rows,query){rows.filter {it.name.matchesSearch(query)}.sortedBy {it.kind!=Kind.HOSPITAL}}
     Sheet(title,close){
         ManagementSearch("搜索终端",query){query=it}
         Row {

@@ -26,8 +26,9 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
     val label=kind.terminalLabel
     var query by rememberSaveable{mutableStateOf("")}
     var edit by remember {mutableStateOf<DirectoryItem?>(null)}
-    val list=d.directory.filter {it.visibleTerminal && it.kind==kind && (it.name.contains(query.trim(),true) || kind==Kind.PHARMACY && it.hospitalIds.any {id->d.names[id].orEmpty().contains(query.trim(),true)})}.sortedByDescending {it.active}
-    Page("终端管理",back){
+    val list=d.directory.filter {it.visibleTerminal && it.kind==kind && (it.name.matchesSearch(query) || kind==Kind.PHARMACY && it.hospitalIds.any {id->d.names[id].orEmpty().matchesSearch(query)})}.sortedByDescending {it.active}
+    val order=orderFor(list,if(kind==Kind.HOSPITAL)com.medtrack.data.OrderList.HOSPITALS else com.medtrack.data.OrderList.PHARMACIES,query.isBlank(),{it.id},{it.active.toString()})
+    Page("终端管理",back,order){
         item {ManagementSearch("搜索终端",query){query=it}}
         if(d.mode.channels)item {Segments(listOf("医院","药店"),type){type=it}}
         item {Strip(label+" · "+list.size){
@@ -36,13 +37,13 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
             }
         }}
         if(list.isEmpty())item {Caption("没有匹配的"+label)}
-        items(list,key={it.id}){row->
+        items(order.rows,key={it.id}){row->order.cell(this,row.id){
             val info=if(kind==Kind.PHARMACY)row.hospitalIds.mapNotNull {d.names[it]}.joinToString("、").ifBlank {"未关联医院"} else {
                 val clients=d.people.count {!it.archived && it.hospital==row.id}
                 val stores=d.directory.count {it.visibleTerminal && it.kind==Kind.PHARMACY && it.active && row.id in it.hospitalIds}
                 "$clients 位客户"+if(d.mode.channels)" · $stores 家药店" else ""
             }
-            Line(row.name,listOfNotNull(info,if(!row.active)"已停用" else null).joinToString(" · "),"",kind.terminalIcon){edit=row}
+            Line(row.name,listOfNotNull(info,if(!row.active)"已停用" else null).joinToString(" · "),"",kind.terminalIcon){edit=row}}
         }
     }
     edit?.let {row->
@@ -84,7 +85,7 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
                 var draft by remember {mutableStateOf(links)}
                 var search by remember {mutableStateOf("")}
                 Input("搜索医院",search){search=it}
-                val hospitals=d.directory.filter {it.kind==Kind.HOSPITAL && (it.active || it.id in links) && it.name.contains(search.trim(),true)}
+                val hospitals=d.directory.filter {it.kind==Kind.HOSPITAL && (it.active || it.id in links) && it.name.matchesSearch(search)}
                 Button({links=draft;selecting=false;error=""},Modifier.fillMaxWidth(),enabled=draft.isNotEmpty()){Text("确定关联")}
                 LazyColumn(Modifier.heightIn(max=320.dp)){
                     if(hospitals.isEmpty())item {Caption("暂无匹配医院，请先在医院列表新增")}
@@ -112,7 +113,7 @@ internal fun TerminalPicker(pharmacyOnly:Boolean,allowPharmacy:Boolean,selected:
     val d=LocalDesk.current
     var query by remember {mutableStateOf("")}
     var filter by remember {mutableIntStateOf(if(pharmacyOnly)2 else 0)}
-    val list=d.directory.filter {it.visibleTerminal && it.active && (pharmacyOnly || it.id !in d.excluded) && (!pharmacyOnly || hospital!=null && hospital in it.hospitalIds) && (allowPharmacy || it.kind==Kind.HOSPITAL) && it.kind in kinds && (filter==0 || it.kind==kinds[filter-1]) && it.name.contains(query.trim(),true)}
+    val list=d.directory.filter {it.visibleTerminal && it.active && (pharmacyOnly || it.id !in d.excluded) && (!pharmacyOnly || hospital!=null && hospital in it.hospitalIds) && (allowPharmacy || it.kind==Kind.HOSPITAL) && it.kind in kinds && (filter==0 || it.kind==kinds[filter-1]) && it.name.matchesSearch(query)}
     Sheet(if(pharmacyOnly)"选择药店" else "选择终端",close){
         if(pharmacyOnly)Caption(d.names[hospital]?:"请先选择客户")
         if(!pharmacyOnly && allowPharmacy)Segments(listOf("全部","医院","药店"),filter){filter=it}

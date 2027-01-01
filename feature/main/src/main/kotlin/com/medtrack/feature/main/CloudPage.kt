@@ -1,4 +1,5 @@
 package com.medtrack.feature.main
+import androidx.compose.foundation.verticalScroll
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
@@ -20,6 +21,7 @@ internal fun CloudPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
     var token by remember {mutableStateOf("")}
     var password by remember {mutableStateOf("")}
     var confirm by remember {mutableStateOf("")}
+    var keep by remember {mutableIntStateOf(10)}
     var days by remember {mutableIntStateOf(0)}
     var files by remember {mutableStateOf<List<String>?>(null)}
     var last by remember {mutableStateOf(cloud.last)}
@@ -32,9 +34,9 @@ internal fun CloudPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
     val intervals=listOf(0,1,7)
     fun populate(c:DavSettings) {
         url=c.url;folder=c.folder;user=c.user;token=c.token
-        password=c.password;confirm=c.password;days=c.days
+        password=c.password;confirm=c.password;days=c.days;keep=c.keep
     }
-    fun draft()=DavSettings(url.trim(),user.trim(),token,folder.trim(),password,days)
+    fun draft()=DavSettings(url.trim(),user.trim(),token,folder.trim(),password,days,keep)
     fun runCloud(action:suspend ()->Unit)=submit {
         try {action()}
         catch(e:CancellationException){throw e}
@@ -62,7 +64,8 @@ internal fun CloudPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
             item {Input("再次输入备份密码",confirm,secret=true){confirm=it}}
             item {Caption("自动备份")}
             item {Segments(listOf("关闭","每天","每周"),intervals.indexOf(days)){days=intervals[it]}}
-            item {Caption("凭据和备份密码加密保存在本机。请另存密码，换机恢复时需要使用。自动备份保留最近 10 份。")}
+            if(days>0)item {Segments(listOf("保留 7 份","10 份","30 份"),listOf(7,10,30).indexOf(keep)){keep=listOf(7,10,30)[it]}}
+            item {Caption("凭据和备份密码加密保存在本机。请另存密码，换机恢复时需要使用。自动备份在数据无变化时跳过。")}
             item {Button({
                 val c=draft()
                 runCloud {
@@ -74,7 +77,7 @@ internal fun CloudPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
             if(saved!=null)item {TextButton({populate(requireNotNull(saved));editing=false}){Text("取消修改")}}
         }else{
             saved?.let {c->
-                item {InfoCard(c.url,c.folder+" · "+when(c.days){1->"每天备份";7->"每周备份";else->"手动备份"})}
+                item {InfoCard(c.url,c.folder+" · "+when(c.days){1->"每天备份 · 保留 "+c.keep+" 份";7->"每周备份 · 保留 "+c.keep+" 份";else->"手动备份"})}
                 if(last.isNotBlank())item {Caption(last)}
                 item {Button({runCloud {
                     withContext(Dispatchers.IO){cloud.backup(false)}
@@ -105,7 +108,7 @@ internal fun CloudPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
         fun cancel(){selection=null;bytes=null;key="";preview=""}
         AlertDialog({cancel()},title={Text(if(bytes==null)"预览云端备份" else "确认替换整个账本？")},
             text={if(bytes==null)Input("创建此备份时的密码",key,secret=true){key=it}
-                else Text(preview+"\n\n将先建立本地恢复点，再替换当前账本。恢复点使用本次输入的密码。")},
+                else Text(preview+"\n\n将先建立本地恢复点，再替换当前账本。恢复点使用本次输入的密码。",Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()))},
             confirmButton={TextButton({
                 val raw=bytes
                 val passwordUsed=key

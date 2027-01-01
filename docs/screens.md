@@ -2,7 +2,7 @@
 
 以下截图使用示例账本。点击图片可查看原图。
 
-## 2.5.0 深海蓝
+## 3.0.0 深海蓝
 
 | 看板 | 纯销 | 结算 |
 | :---: | :---: | :---: |
@@ -13,6 +13,12 @@
 | 设置 | 进货 | 库存 |
 | :---: | :---: | :---: |
 | ![设置入口](screenshots/settings.png) | ![进货](screenshots/orders.png) | ![库存](screenshots/inventory.png) |
+
+## 医院、药店与产品
+
+| 医院 | 药店与关联医院 | 产品与当月纯销 |
+| :---: | :---: | :---: |
+| ![医院](screenshots/terminals.png) | ![药店](screenshots/pharmacies.png) | ![产品](screenshots/products.png) |
 
 ## 终端与库存
 

@@ -315,7 +315,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
     if(back==null)content(Modifier) else Scaffold(
         containerColor=MaterialTheme.colorScheme.background,
         topBar={TopAppBar(title={Text(if(view==report)"业绩详情" else label+"明细")},
-            colors=TopAppBarDefaults.topAppBarColors(containerColor=MaterialTheme.colorScheme.background),
+            colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,scrolledContainerColor=androidx.compose.ui.graphics.Color.Transparent),
             navigationIcon={IconButton({up()}){Icon(Icons.AutoMirrored.Outlined.ArrowBack,"返回")}})}
     ){padding->content(Modifier.padding(padding))}
     if(choosing)Months(period,true,close={choosing=false}){period=it;choosing=false;mode=0;dept=null}

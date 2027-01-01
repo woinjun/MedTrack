@@ -1,3 +1,12 @@
+# Medtrack 3.0.0 验证记录
+
+- 执行 testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease。158 项测试通过，0 失败、0 跳过。Lint 无错误，7 条提示涉及 Kotlin 扩展用法、Compose 命名和 Modifier 工厂。
+- Room 升级到 18，新增从第 17 版迁移的回归用例。Android 10 与 15 的 Robolectric 测试覆盖医院排列、科室可见位置交换、跨院与过期顺序拒绝、加密备份恢复及内容摘要随数据变更。
+- 用 Android 15 的 Compose 测试模拟连续长按拖动，从数据库回读确认客户顺序。产品恢复后等待列表更新，再检查在用页。仓库截图来自测试账本。
+- 使用 Node.js 24 运行 scripts/volume-check.mjs，按 Room 18 结构创建内存 SQLite 库。100 家医院、300 家药店、1,000 名客户、50 个产品、10 万条纯销、2 万条进货、5 万条账本记录和 1 万条实盘。逐产品核对数量或金额总和，检查医院排序联动和 quick_check。该检查不测量手机性能或大文件备份容量。
+- 包名 com.medtrack.app，版本码 33。通过 zipalign、apksigner 与 aapt 核验，签名证书与 2.5.0 一致。保留现有非混淆构建配置。
+- 未执行实体手机覆盖安装、真实 WebDAV 服务器轮换及多机型触控、输入法和拼音测试，详见[真机复测清单](device-acceptance.md)。
+
 # Medtrack 2.5.0 验证记录
 
 - Gradle 完成 testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease。154 项通过，零失败、零跳过。数据模块保留三条 KTX 建议。首轮 Android 10 转院录入用例导航超时，明确等待设置入口前后界面空闲后整套复测通过。

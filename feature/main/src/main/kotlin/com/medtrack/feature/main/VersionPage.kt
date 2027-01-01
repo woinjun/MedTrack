@@ -156,7 +156,7 @@ private fun assetConnection(source:String):HttpsURLConnection{
 }
 
 @Suppress("DEPRECATION")
-private suspend fun download(ctx:Context,update:Update,installed:PackageInfo):File=withContext(Dispatchers.IO){
+private suspend fun download(ctx:Context,update:Update,installed:PackageInfo,progress:(Int)->Unit):File=withContext(Dispatchers.IO){
     val version=update.version
     val digest=java.security.MessageDigest.getInstance("SHA-256")
     val dir=File(ctx.cacheDir,"updates").apply {mkdirs()}
@@ -175,6 +175,7 @@ private suspend fun download(ctx:Context,update:Update,installed:PackageInfo):Fi
                     require(size<=(update.size?:256L*1024*1024))
                     digest.update(buf,0,count)
                     out.write(buf,0,count)
+                    update.size?.takeIf {it>0}?.let {progress((size*100/it).toInt())}
                 }
             }
         }
@@ -197,9 +198,11 @@ internal fun VersionPage(exchange:com.medtrack.data.Exchange?,defaultRepo:String
     val installed=current.versionName.orEmpty().substringBefore("-")
     val notes=remember {ctx.assets.open("CHANGELOG.md").bufferedReader().use {it.readText()}.split("## ").drop(1).firstOrNull {it.substringBefore('\n').substringBefore("-")==installed}?.substringAfter('\n')?.trim().orEmpty()}
     var checking by remember {mutableStateOf(false)}
+    var percent by remember {mutableStateOf(0)}
     var busy by remember {mutableStateOf(false)}
     var message by remember {mutableStateOf("")}
     var next by remember {mutableStateOf<Update?>(null)}
+    var retry by remember {mutableStateOf<Update?>(null)}
     var ready by remember {mutableStateOf<File?>(null)}
     val scope=rememberCoroutineScope()
     val repo=defaultRepo.ifBlank {"woinjun/MedTrack"}
@@ -234,6 +237,7 @@ internal fun VersionPage(exchange:com.medtrack.data.Exchange?,defaultRepo:String
     }
     fun checkUpdate(){
         if(checking || busy)return
+        retry=null
         checking=true
         message=""
         scope.launch {
@@ -246,12 +250,15 @@ internal fun VersionPage(exchange:com.medtrack.data.Exchange?,defaultRepo:String
         }
     }
     fun fetch(update:Update){
+        if(busy)return
+        percent=0
+        retry=null
         next=null
         busy=true
         message=""
         scope.launch{
             try {
-                val apk=download(ctx,update,current)
+                val apk=download(ctx,update,current){percent=it}
                 try {
                     com.medtrack.data.Protection(ctx).checkpoint(requireNotNull(exchange).db,update.version,true)
                 }catch(e:CancellationException){throw e}
@@ -260,7 +267,7 @@ internal fun VersionPage(exchange:com.medtrack.data.Exchange?,defaultRepo:String
                 Diagnostics.record(ctx,"apk.verified")
             }
             catch(e:CancellationException){throw e}
-            catch(e:Exception){failure(ctx,"apk.download",e);message=reason(e)}
+            catch(e:Exception){failure(ctx,"apk.download",e);message=reason(e);retry=update}
             finally{busy=false}
         }
     }
@@ -277,10 +284,12 @@ internal fun VersionPage(exchange:com.medtrack.data.Exchange?,defaultRepo:String
             Button(::checkUpdate,Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.small,enabled=!busy && !checking){
                 Icon(Icons.Outlined.SystemUpdate,null,Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(when{checking->"正在检查…";busy->"下载并校验中…";else->"检查更新"})
+                Text(when{checking->"正在检查…";busy->when(percent){0->"正在下载…";100->"校验并创建恢复点…";else->"正在下载 $percent%"};else->"检查更新"})
             }
-            if(busy || checking)LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(busy && percent in 1..99)LinearProgressIndicator({percent/100f},Modifier.fillMaxWidth())
+            else if(busy || checking)LinearProgressIndicator(Modifier.fillMaxWidth())
             if(message.isNotEmpty())Caption(message)
+            retry?.let {update->TextButton({fetch(update)},enabled=!busy && !checking){Text("重新下载")}}
         }}
         item {Paper {
             Strip("更新日志"){StatusTag(installed)}
@@ -314,6 +323,7 @@ internal fun VersionPage(exchange:com.medtrack.data.Exchange?,defaultRepo:String
                     }else{
                         val uri=FileProvider.getUriForFile(ctx,ctx.packageName+".updates",file)
                         ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                        message="已打开系统安装程序，请确认安装"
                         ready=null
                     }
                 }catch(e:Exception){failure(ctx,"apk.install",e);message="无法启动系统安装程序";ready=null}

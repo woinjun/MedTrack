@@ -11,7 +11,7 @@ import java.time.*
 import kotlinx.coroutines.flow.first
 
 // Index-only Room migrations do not change the portable row layout.
-private const val BACKUP_VERSION=16
+private const val BACKUP_VERSION=17
 private const val LIMIT=32*1024*1024
 private val magic="MEDTRACK-5-01".toByteArray()
 private val tables=listOf("app_settings","dashboard_widgets","DirectoryItem","Customer","Affiliation",
@@ -73,12 +73,12 @@ private fun payload(input:InputStream,password:String):ByteArray {
 class Portable(private val db:MedTrackDatabase,private val dir:File) {
     private val sql get()=db.openHelper.writableDatabase
     private fun fields(table:String)=sql.query("SELECT * FROM `$table` LIMIT 0").use {it.columnNames.sorted()}
-    private suspend fun snapshot(password:String):ByteArray {
+    private suspend fun snapshot(password:String,fingerprint:((String)->Unit)?=null):ByteArray {
         require(password.length>=8) {"备份密码至少 8 位"}
         val buf=Bounded()
         try {
             val out=DataOutputStream(buf)
-            out.writeInt(BACKUP_VERSION);out.writeLong(System.currentTimeMillis())
+            out.writeInt(BACKUP_VERSION);out.writeLong(System.currentTimeMillis());out.text(BuildConfig.BACKUP_APP_VERSION)
             val secrets=db.contacts().fields().filter {it.type==FieldType.SECRET}.map {it.id}.toSet()
             for(table in tables) {
                 val names=fields(table)
@@ -117,13 +117,15 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
             val salt=randomBytes(16)
             val iv=randomBytes(12)
             val plain=buf.toByteArray()
-            return try {magic+salt+iv+crypt(Cipher.ENCRYPT_MODE,password,salt,iv).doFinal(plain)}
+            return try {
+                fingerprint?.invoke(java.security.MessageDigest.getInstance("SHA-256").apply {update(plain,12,plain.size-12)}.digest().joinToString(""){"%02x".format(it)})
+                magic+salt+iv+crypt(Cipher.ENCRYPT_MODE,password,salt,iv).doFinal(plain)}
             finally {plain.fill(0)}
         } finally {buf.wipe()}
     }
-    suspend fun create(password:String)=db.withTransaction {snapshot(password)}
-    private fun loadRows(src:DataInputStream,table:String,write:Boolean,version:Int) :Int {
-        val names=fields(table).filterNot {version<16 && table=="StockCount" && it in setOf("zeroSince","manual") || version<14 && table=="DirectoryItem" && it=="additionalHospitals" || version<13 && table=="Purchase" && it=="through" || version<12 && table=="PerformanceRule" && it=="paired" || version<11 && table=="Sale" && it=="pharmacyId" || version<10 && table=="Purchase" && it=="unified" || version<9 && table=="Purchase" && it=="restorable" || version<8 && table=="Sale" && it=="outlet" || version<7 && (table=="Product" && it=="glyph" || table=="Sale" && it in listOf("through","lockedPrice"))}
+    suspend fun create(password:String,fingerprint:((String)->Unit)?=null)=db.withTransaction {snapshot(password,fingerprint)}
+    private fun loadRows(src:DataInputStream,table:String,write:Boolean,version:Int,terminals:MutableMap<String,Int>) :Int {
+        val names=fields(table).filterNot {version<17 && it=="sortOrder" || version<16 && table=="StockCount" && it in setOf("zeroSince","manual") || version<14 && table=="DirectoryItem" && it=="additionalHospitals" || version<13 && table=="Purchase" && it=="through" || version<12 && table=="PerformanceRule" && it=="paired" || version<11 && table=="Sale" && it=="pharmacyId" || version<10 && table=="Purchase" && it=="unified" || version<9 && table=="Purchase" && it=="restorable" || version<8 && table=="Sale" && it=="outlet" || version<7 && (table=="Product" && it=="glyph" || table=="Sale" && it in listOf("through","lockedPrice"))}
         require(src.text()==table && src.text()==names.joinToString()) {"备份数据结构不匹配"}
         val count=src.readInt()
         require(count in 0..1000000)
@@ -134,6 +136,10 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         repeat(count) {
             val row=Array<Any?>(names.size) {
                 when(src.readUnsignedByte()) {0->null;1->src.readLong();2->src.text();else->error("数据类型无效")}
+            }
+            if(table=="DirectoryItem"){
+                val kind=row[names.indexOf("kind")] as String
+                terminals[kind]=(terminals[kind]?:0)+1
             }
             if(write) {
                 fun cell(name:String)=row[names.indexOf(name)] as String
@@ -150,8 +156,10 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         val version=src.readInt()
         require(version in 5..BACKUP_VERSION) {"不支持的备份版本"}
         val time=Instant.ofEpochMilli(src.readLong()).atZone(ZoneId.systemDefault()).toLocalDateTime().withNano(0)
+        val source=if(version>=17)src.text() else "旧版 · 格式 "+version
+        val terminals=mutableMapOf<String,Int>()
         if(files!=null) tables.reversed().forEach {sql.execSQL("DELETE FROM `$it`")}
-        val counts=tables.dropLast((if(version<16)1 else 0)+(if(version<15)3 else 0)+(if(version<14)2 else 0)+when(version){5->6;6->4;7->3;8->1;else->0}).associateWith {loadRows(src,it,files!=null,version)}
+        val counts=tables.dropLast((if(version<16)1 else 0)+(if(version<15)3 else 0)+(if(version<14)2 else 0)+when(version){5->6;6->4;7->3;8->1;else->0}).associateWith {loadRows(src,it,files!=null,version,terminals)}
         val n=src.readInt()
         require(n in 0..counts.getValue("Voucher"))
         val vouchers=if(files!=null) db.finance().documents().filter {it.receipt!=""}.associateBy {it.id}.toMutableMap() else null
@@ -181,9 +189,25 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         if(files!=null && version<11)linkLegacyPharmacies(sql)
         if(files!=null && version<12)activatePairedRules(sql)
         if(files!=null) verify()
+        if(files==null)return buildString {
+            appendLine("备份 "+source+" · "+time.toString().replace('T',' '))
+            appendLine("备份数量  →  当前本机")
+            val labels=linkedMapOf("HOSPITAL" to "医院","PHARMACY" to "药店","Customer" to "客户","Product" to "产品","Sale" to "销量行","Purchase" to "进货","BookEntry" to "结算及转账","StockCount" to "库存盘点","Voucher" to "单据","Allocation" to "抵扣","PerformanceRule" to "考核规则")
+            for((key,label) in labels){
+                val table=if(key=="HOSPITAL" || key=="PHARMACY")"DirectoryItem WHERE kind='$key'" else key
+                val current=sql.query("SELECT COUNT(*) FROM $table").use {it.moveToFirst();it.getInt(0)}
+                appendLine(label+" "+(counts[key]?:terminals[key]?:0)+"  →  "+current)
+            }
+            append("备份凭证 "+n)
+        }
         return "$time\n库存盘点 ${counts["StockCount"]?:0} 条 · 进货 ${counts["Purchase"]?:0} 笔 · 考核规则 ${counts["PerformanceRule"]?:0} 条\n结算及转账 ${counts["BookEntry"]?:0} 笔\n客户 ${counts["Customer"]} · 产品 ${counts["Product"]} · 销量行 ${counts["Sale"]}\n单据 ${counts["Voucher"]} · 抵扣 ${counts["Allocation"]} · 凭证 $n"
     }
     private suspend fun verify() {
+        for(table in listOf("Customer","Product","DirectoryItem")){
+            sql.query("SELECT 1 FROM $table WHERE sortOrder IS NOT NULL AND (typeof(sortOrder)!='integer' OR sortOrder<=0) LIMIT 1").use {
+                require(!it.moveToFirst()){"排序数据异常 · "+table}
+            }
+        }
         for(table in listOf("StockProduct","StockLink","StockCount","PurchaseExclusion")){
             sql.query("SELECT 1 FROM $table s LEFT JOIN Product p ON s.product=p.id WHERE p.id IS NULL LIMIT 1").use {require(!it.moveToFirst()){"库存产品不存在"}}
             if(table!="StockProduct")sql.query("SELECT 1 FROM $table s LEFT JOIN DirectoryItem d ON s.terminal=d.id WHERE d.id IS NULL OR d.kind NOT IN ('HOSPITAL','PHARMACY') LIMIT 1").use {require(!it.moveToFirst()){"库存终端无效"}}
@@ -305,11 +329,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
     suspend fun preview(input:InputStream,password:String):String {
         val bytes=payload(input,password)
         return try {db.withTransaction {
-            val info=unpack(bytes,null)
-            val now=listOf("Customer","Product","Sale","Purchase","Voucher").map {table->
-                sql.query("SELECT COUNT(*) FROM `$table`").use {it.moveToFirst();it.getInt(0)}
-            }
-            info+"\n当前客户 / 产品 / 销量行 / 进货 / 单据："+now.joinToString(" / ")
+            unpack(bytes,null)
         }} finally {bytes.fill(0)}
     }
     suspend fun restore(input:InputStream,password:String,point:File)=kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {

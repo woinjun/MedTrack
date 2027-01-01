@@ -131,7 +131,8 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
         }
         val old=dao.item(item.id)
         require(old==null || old.kind==item.kind && (item.kind==Kind.PHARMACY || old.parent==item.parent)) { "不能更换字典归属" }
-        dao.save(item.copy(name=item.name.trim()))
+        val rank=if(old==null && item.kind in setOf(Kind.HOSPITAL,Kind.PHARMACY))dao.nextTerminal(item.kind) else old?.sortOrder
+        dao.save(item.copy(name=item.name.trim(),sortOrder=rank))
         inventoryChanges.forEach {(product,selected)->
             require(item.kind==Kind.HOSPITAL || item.kind==Kind.PHARMACY)
             if(selected)db.stock().link(listOf(StockLink(product,item.id))) else db.stock().remove(item.id,product)
@@ -198,7 +199,7 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
         require(c.department==null || d?.kind==Kind.DEPARTMENT && d.parent==h.id && (d.active || old?.department==d.id)) { "科室与医院不匹配" }
         require(c.title==null || t?.kind==Kind.TITLE && (t.active || old?.title==t.id)) { "请选择有效职称" }
         if(!confirmed && (old?.name!=c.name || old.phone!=c.phone) && dao.duplicates(c.id,c.name,c.phone)>0) throw DuplicateContact()
-        dao.save(c)
+        dao.save(c.copy(sortOrder=if(old?.hospital!=h.id)dao.nextCustomer(h.id) else old.sortOrder))
         if(old?.hospital!=c.hospital || old?.department!=c.department) {
             dao.closeHistory(c.id,now)
             dao.insert(Affiliation(customerId=c.id,hospital=h.id,department=d?.id,since=now,snapshot=listOfNotNull(h.name,d?.name).joinToString(" · ")))

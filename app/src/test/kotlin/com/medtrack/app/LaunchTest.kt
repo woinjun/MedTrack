@@ -271,7 +271,7 @@ class LaunchTest {
         compose.waitUntil(10000) {compose.onNodeWithTag("tab_3").isDisplayed()}
         compose.onNodeWithTag("tab_3").performClick()
         openAccount()
-        compose.waitUntil(10000) {compose.onNodeWithText("超兑 ¥ 2,000").isDisplayed()}
+        compose.waitUntil(10000) {compose.onNodeWithText("超兑 ¥2,000").isDisplayed()}
     }
 
     @Test fun paymentWithoutExpense() {recordAdvance()}
