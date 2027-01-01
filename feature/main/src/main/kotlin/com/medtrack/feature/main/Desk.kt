@@ -142,18 +142,13 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
     val p=d.current
     var period by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
     var calendar by remember {mutableStateOf(false)}
-    val now=YearMonth.parse(period.take(7))
-    val monthly=period.length==7
-    val selectedRows=remember(d.performance,period){
-        val start=period.take(10)
-        val end=period.takeLast(10)
-        if(monthly)d.months[period].orEmpty() else d.performance.filter {it.start>=start && it.end<=end}
-    }
-    val policy=d.modes.mode(period.take(7)).resolve(d.rules.policy(p?.id.orEmpty(),period.take(7)))
-    val title=if(!monthly)"期间业绩" else if(now==YearMonth.now())"本月业绩" else "月度业绩"
+    val now=YearMonth.parse(period)
+    val selectedRows=d.months[period].orEmpty()
+    val policy=d.modes.mode(period).resolve(d.rules.policy(p?.id.orEmpty(),period))
+    val title=if(now==YearMonth.now())"本月业绩" else "月度业绩"
     val target=d.plan.totals[now.toString()]
     val amounts=d.monthly
-    val q=remember(selectedRows){selectedRows.sumOf {it.quantity}}
+    val q=amounts[period]?:0L
     val ratio=target?.takeIf {it>0}?.let {q.toFloat()/it}
     var year by rememberSaveable {mutableIntStateOf(now.year)}
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing) {
@@ -171,25 +166,23 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
                     }
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f)){
-                            Row(Modifier.heightIn(min=48.dp).testTag("performanceCard").clickable(onClickLabel="查看业绩详情"){monthClick(period.replace("/","~"))},verticalAlignment=Alignment.CenterVertically){
+                            Row(Modifier.heightIn(min=48.dp).testTag("performanceCard").clickable(onClickLabel="查看业绩详情"){monthClick(period)},verticalAlignment=Alignment.CenterVertically){
                                 Text(buildAnnotatedString {
                                     append(displayQty(q))
                                     withStyle(SpanStyle(fontSize=14.sp)){append(" "+p.unit)}
                                 },Modifier.weight(1f,false),fontWeight=FontWeight.Bold,fontSize=37.sp,lineHeight=42.sp)
                                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,"业绩详情",Modifier.size(19.dp),tint=hint)
                             }
-                            if(monthly)Row(Modifier.heightIn(min=40.dp),verticalAlignment=Alignment.CenterVertically){
+                            Row(Modifier.heightIn(min=40.dp),verticalAlignment=Alignment.CenterVertically){
                                 val goal=target?.let {d.qty(it)}?:"—"
                                 Text(if(now==YearMonth.now())"本月目标" else "月度目标",fontSize=13.sp,color=hint)
                                 Text(goal,Modifier.weight(1f,false).padding(start=6.dp),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold)
                             }
                         }
-                        if(monthly)GoalRing(ratio)
+                        GoalRing(ratio)
                     }
-                    if(monthly || period.take(7)==period.takeLast(10).take(7)){
-                        HorizontalDivider(Modifier.padding(top=12.dp,bottom=6.dp),color=Color.White.copy(.18f))
-                        Sources(policy,selectedRows,compact=true,open={go(sourcePath("考核"+it,period))})
-                    }
+                    HorizontalDivider(Modifier.padding(top=12.dp,bottom=6.dp),color=Color.White.copy(.18f))
+                    Sources(policy,selectedRows,compact=true,open={go(sourcePath("考核"+it,period))})
                 }
             }
         }
@@ -207,7 +200,7 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
         if(d.fees.company)item {Line("账户余额",p.name,if(d.funding==null)"设置账户" else displayMoney(d.book.balance),Icons.Outlined.AccountBalanceWallet){go("account")}}
         if(d.tracking)item {StockSummary(go)}
     }
-    if(calendar)Months(period,true,close={calendar=false}){period=it;calendar=false}
+    if(calendar)Months(period,close={calendar=false}){period=it;calendar=false}
 
 }
 

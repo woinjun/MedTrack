@@ -276,12 +276,21 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
                 LocalDesk.current.current?.let {Caption(it.full)}
                 entryLabels.forEach { (route,label) ->
                     val colors=MaterialTheme.colorScheme
-                    val ink=when(route){"purchase"->if(colors.background.luminance()>.5f)Color(0xff00766b) else Color(0xff6cd9c0);"sales"->colors.primary;else->if(colors.background.luminance()>.5f)Color(0xff6951bc) else Color(0xffcabaff)}
-                    val icon=when(route){"stocktake"->Icons.AutoMirrored.Outlined.FactCheck;"purchase"->Icons.Outlined.Inventory2;"sales"->Icons.Outlined.BarChart;else->Icons.Outlined.AccountBalanceWallet}
+                    val dark=colors.background.luminance()<.45f
+                    val (icon,ink)=when(route){
+                        "sales"->Icons.Outlined.BarChart to colors.primary
+                        "purchase"->Icons.Outlined.MoveToInbox to if(dark)Color(0xff6cd9c0) else Color(0xff00766b)
+                        "stocktake"->Icons.AutoMirrored.Outlined.FactCheck to if(dark)Color(0xffcabaff) else Color(0xff6951bc)
+                        "payment"->Icons.Outlined.NorthEast to if(dark)Color(0xffffa6ad) else Color(0xffb8314c)
+                        else->Icons.Outlined.SouthWest to if(dark)Color(0xffffc072) else Color(0xffad5800)
+                    }
                     Card({showEntries=false;onEntry(route)},Modifier.fillMaxWidth().testTag("entry_"+route),shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=ink.copy(.07f))) {
                         Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                            Box(Modifier.size(44.dp).background(ink.copy(.12f),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){
-                                Icon(icon,null,Modifier.size(24.dp),tint=ink)
+                            Box(Modifier.size(46.dp).background(ink.copy(.12f),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){
+                                if(route=="credit" || route=="payment"){
+                                    Icon(Icons.Outlined.AccountBalanceWallet,null,Modifier.size(25.dp),tint=ink)
+                                    Icon(icon,null,Modifier.align(Alignment.BottomEnd).padding(2.dp).background(colors.surface,RoundedCornerShape(6.dp)).size(16.dp),tint=ink)
+                                }else Icon(icon,null,Modifier.size(26.dp),tint=ink)
                             }
                             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                                 Text(label,fontWeight=FontWeight.SemiBold,fontSize=16.sp,color=colors.onSurface)

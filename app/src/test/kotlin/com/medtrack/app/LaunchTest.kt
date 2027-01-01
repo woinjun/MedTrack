@@ -238,6 +238,12 @@ class LaunchTest {
         compose.onNodeWithText("按客户").assertDoesNotExist()
         back()
         click("星河医院")
+        compose.onNodeWithContentDescription("筛选").performClick()
+        compose.onNodeWithText("确认选择").assertDoesNotExist()
+        click("全选")
+        compose.onNodeWithText("已选 1").assertIsDisplayed()
+        compose.onNodeWithContentDescription("关闭").performClick()
+        compose.waitForIdle()
         click("按客户 ▾")
         compose.onNodeWithText("按药店").assertDoesNotExist()
         click("按科室")
@@ -292,6 +298,27 @@ class LaunchTest {
         compose.onNodeWithTag("entry_product").assertDoesNotExist()
         compose.onNodeWithTag("entry_expense").assertDoesNotExist()
     }
+    @Test fun monthOnlyAndInstantTrends(){
+        createProduct();addCustomer()
+        val month=java.time.YearMonth.now()
+        click(month.monthValue.toString()+"月")
+        listOf("自定义区间","今天","昨天","本月","上月").forEach {compose.onNodeWithText(it).assertDoesNotExist()}
+        click("取消")
+        compose.onNodeWithText("趋势分析",substring=true).performClick()
+        compose.waitUntil(10000){compose.onNodeWithText("恢复全部").isDisplayed()}
+        compose.onNodeWithText("业绩").assertIsSelected()
+        click("全部考核终端 ▾")
+        compose.onNodeWithText("确认选择").assertDoesNotExist()
+        click("星河医院")
+        compose.onNodeWithText("已选 1 / 10").assertIsDisplayed()
+        compose.onNodeWithContentDescription("关闭").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("   至   ",substring=true).performClick()
+        compose.onNodeWithText("确定").assertDoesNotExist()
+        click("近3月")
+        compose.waitUntil(10000){compose.onNodeWithText("近3月").isDisplayed().not()}
+    }
+
     @Test fun changeGoal(){
         createProduct()
         for(value in listOf("123","456")){

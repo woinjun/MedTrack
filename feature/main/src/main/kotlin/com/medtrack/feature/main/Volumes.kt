@@ -43,12 +43,12 @@ internal fun periodLabel(period:String):String {
 internal val Purchase.period get()=if(monthly)month else date+through?.let {"/"+it}.orEmpty()
 
 @Composable
-internal fun Months(period:String,range:Boolean=false,close:()->Unit,choose:(String)->Unit){
+internal fun Months(period:String,range:Boolean=false,close:()->Unit,minimum:String?=null,maximum:String?=null,choose:(String)->Unit){
     val m=YearMonth.parse(period.take(7))
     var year by remember {mutableIntStateOf(m.year)}
     var start by remember {mutableStateOf(if(period.length==7)m.atDay(1).toString() else period.take(10))}
     var end by remember {mutableStateOf(if(period.length==7)m.atEndOfMonth().toString() else period.takeLast(10))}
-    AlertDialog(close,title={Text(if(range)"选择日期" else "选择月份")},
+    AlertDialog(close,title={Text(when {range->"选择日期";minimum!=null->"结束月份";maximum!=null->"开始月份";else->"选择月份"})},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
                 IconButton({year--},enabled=year>1900){Icon(Icons.Outlined.Remove,"上一年")}
@@ -58,10 +58,11 @@ internal fun Months(period:String,range:Boolean=false,close:()->Unit,choose:(Str
             repeat(3){i->Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 repeat(4){j->
                     val date=YearMonth.of(year,i*4+j+1)
+                    val enabled=(minimum==null || date.toString()>=minimum) && (maximum==null || date.toString()<=maximum)
                     val selected=date==m && period.length==7
                     Box(Modifier.weight(1f).clip(paperShape).background(if(selected)lake else MaterialTheme.colorScheme.surface)
-                        .clickable {choose(date.toString())}.padding(vertical=12.dp),contentAlignment=Alignment.Center){
-                        Text("${date.monthValue}月",color=if(selected)Color.White else MaterialTheme.colorScheme.onSurface)
+                        .clickable(enabled=enabled){choose(date.toString())}.padding(vertical=12.dp),contentAlignment=Alignment.Center){
+                        Text("${date.monthValue}月",color=if(selected)Color.White else MaterialTheme.colorScheme.onSurface.copy(alpha=if(enabled)1f else .32f))
                     }
                 }
             }}
@@ -76,10 +77,10 @@ internal fun Months(period:String,range:Boolean=false,close:()->Unit,choose:(Str
                 TextButton(close){Text("取消")}
                 if(range)TextButton({choose("$start/$end")},enabled=start<=end){Text("应用区间")}
             }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
+            if(range)Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 val today=LocalDate.now()
                 val quick=buildList {
-                    if(range){add("今天" to today.toString());add("昨天" to today.minusDays(1).toString())}
+                    add("今天" to today.toString());add("昨天" to today.minusDays(1).toString())
                     add("本月" to YearMonth.now().toString());add("上月" to YearMonth.now().minusMonths(1).toString())
                 }
                 for((label,value) in quick){
@@ -144,7 +145,7 @@ internal fun SourcePage(sourceKind:String,initial:String,back:()->Unit){
             }}
         }
     }
-    if(choosing)Months(period,true,close={choosing=false}){period=it;choosing=false}
+    if(choosing)Months(period,kind==sourceKind,close={choosing=false}){period=it;choosing=false}
 }
 
 internal enum class Report { Performance,Sales,Purchases }
@@ -163,7 +164,6 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
     val a=if(period.length==7)month.atDay(1) else LocalDate.parse(period.take(10))
     val b=if(period.length==7)month.atEndOfMonth() else LocalDate.parse(period.takeLast(10))
     var view by rememberSaveable(p?.id,report){mutableStateOf(report)}
-    var archive by rememberSaveable(p?.id) {mutableStateOf(false)}
     val label=when(view){
         Report.Performance->"业绩"
         Report.Sales->"纯销"
@@ -183,10 +183,16 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
         (when(view){Report.Performance->true;Report.Sales->it.sale!=null;Report.Purchases->it.order!=null}) &&
         (dept==null || it.sale?.department.orEmpty()==dept)
     }}
+    val orders=remember(d.productOrders,hospital,view,from,through){
+        if(view!=Report.Purchases)emptyList() else d.productOrders.filter {
+            (hospital==null || it.hospital==hospital) && it.date>=from &&
+                (if(it.monthly)YearMonth.parse(it.month).atEndOfMonth().toString() else it.through?:it.date)<=through
+        }
+    }
     val byDept=detail && mode==1 && dept==null
     val hasStores=remember(rows,stores,view){rows.any {it.hospital in stores || view==Report.Performance && it.pharmacy}}
-    val grouped=remember(rows,detail,byDept,archive,view){
-        if(archive || detail && view==Report.Purchases)emptyList()
+    val grouped=remember(rows,detail,byDept,view){
+        if(detail && view==Report.Purchases)emptyList()
         else (if(detail)rows.filter {it.sale!=null} else rows).volumeGroups {
             when {
                 !detail->if(view==Report.Performance)it.terminalKey() else it.hospital
@@ -194,6 +200,9 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                 else->requireNotNull(it.sale).customer
             }
         }
+    }
+    val archiveOnly=remember(orders,grouped,detail){
+        if(detail || orders.isEmpty())emptySet() else orders.map {it.hospital}.toSet()-grouped.map {it.id}.toSet()
     }
     val inactiveTargets=remember(grouped,view,detail,period,d.plan){
         if(detail || view!=Report.Performance || period.length!=7)emptyList()
@@ -214,24 +223,23 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
     if(popup==1)Sheet("查看方式",{popup=0}){
         listOf("按客户","按科室").forEachIndexed {i,t->TextButton({mode=i;popup=0},Modifier.fillMaxWidth()){Text(t)}}
     }
-    if(popup==2)SelectObjects(if(byDept)"选择科室" else "选择客户",options,filter,{popup=0}){
-        filters[mode]=it;popup=0
+    if(popup==2)SelectObjects(if(byDept)"选择科室" else "选择客户",options,filter,{popup=0},instant=true){
+        filters[mode]=it
     }
     fun up(){
         when {
-            archive->archive=false
             dept!=null->dept=null
             view!=report->{view=report;mode=0}
             hospital!=null->{hospital=null;mode=0}
             else->back?.invoke()
         }
     }
-    BackHandler(active && (detail || archive || back!=null)){up()}
+    BackHandler(active && (detail || back!=null)){up()}
     val content:@Composable (Modifier)->Unit={modifier->
-      key(hospital,dept,view,archive,mode){
+      key(hospital,dept,view,mode){
         LazyColumn(modifier.fillMaxSize().testTag(if(view==Report.Purchases)"purchaseList" else "volumeList"),contentPadding=if(back==null)mainInsets else PaddingValues(16.dp,4.dp,16.dp,24.dp),verticalArrangement=sectionSpacing){
             if(p==null){item {EmptyProducts(go)};return@LazyColumn}
-            if(detail || archive)item {TextButton({up()}){
+            if(detail)item {TextButton({up()}){
                 val crumb=listOfNotNull(d.names[hospital],dept?.let {d.names[it]?:"未设科室"})
                 Text("返回  /  "+crumb.joinToString(" · ").ifBlank {"全部终端"})
             }}
@@ -254,11 +262,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                 if(view==Report.Performance && rule==null)Text("跨月业绩按各月生效规则计算",color=hint,fontSize=13.sp)
             }}
             if(period.length!=7)item {Caption("仅统计完整落在所选日期内的区间和整月记录。")}
-            if(view==Report.Purchases && !archive)item {Line("进货记录","含未计入的留档记录","",Icons.Outlined.Inventory2){archive=true}}
-            if(archive || hospital!=null && view==Report.Purchases){
-                val orders=d.orders.filter {it.product==p.id && (hospital==null || hospital==it.hospital) &&
-                    (archive || it.counted) && it.date>=a.toString() &&
-                    (if(it.monthly)YearMonth.parse(it.month).atEndOfMonth().toString() else it.through?:it.date)<=b.toString()}
+            if(hospital!=null && view==Report.Purchases){
                 if(orders.isEmpty())item {Caption("暂无进货记录")}
                 items(orders,key={it.id}){o->Box(Modifier.fillMaxWidth().clip(paperShape).clickable {go("record/order/"+o.id)}){Paper {
                     Strip((if(o.hospital in stores)"药店 · " else "医院 · ")+d.names[o.hospital].orEmpty()){Text(d.qty(o.quantity),fontWeight=FontWeight.Bold)}
@@ -286,7 +290,11 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                     item {Paper {
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                             OutlinedButton({popup=1}){Text(if(byDept)"按科室 ▾" else "按客户 ▾")}
-                            TextButton({popup=2}){Text(if(filter.isEmpty())"全部 · 筛选" else "已选 "+filter.size+" · 筛选")}
+                            IconButton({popup=2}){
+                                BadgedBox(badge={if(filter.isNotEmpty())Badge(containerColor=MaterialTheme.colorScheme.primary)}){
+                                    Icon(Icons.Outlined.FilterList,"筛选",tint=if(filter.isEmpty())MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+                                }
+                            }
                         }
                         val sum=shown.sumOf {it.total}
                         Caption("全院合计 "+d.qty(total)+" · 小计 "+d.qty(sum)+" · "+if(total==0L)"—" else "%.1f%%".format(sum*100.0/total))
@@ -299,7 +307,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                     byDept->"科室"+label
                     else->"客户"+label
                 },style=MaterialTheme.typography.titleMedium)}
-                if(grouped.isEmpty() && inactiveTargets.isEmpty())item {Caption(if(view==Report.Performance && hospital!=null)"本期没有直接计入医生的业绩" else "暂无记录")}
+                if(grouped.isEmpty() && inactiveTargets.isEmpty() && archiveOnly.isEmpty())item {Caption(if(view==Report.Performance && hospital!=null)"本期没有直接计入医生的业绩" else "暂无记录")}
                 items(shown,key={it.id}){(id,first,count,quantity)->
                     val s=first.sale
                     val value=d.qty(quantity)
@@ -332,6 +340,9 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                     }
                     if(goal!=null)GoalBar(quantity,goal)
                 }
+                items(archiveOnly.toList(),key={it}){id->
+                    Line(d.terminalName(id),"仅留档",d.qty(0),if(id in stores)PharmacyMark else HospitalMark){hospital=id}
+                }
                 items(inactiveTargets,key={it}){id->
                     val goal=d.plan.targets(period).getValue(id)
                     Line(d.terminalName(id),"目标 "+d.qty(goal)+" · 0%",d.qty(0),if(id in stores || id==UNKNOWN_SHOP)PharmacyMark else HospitalMark){hospital=id}
@@ -347,7 +358,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
             colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,scrolledContainerColor=androidx.compose.ui.graphics.Color.Transparent),
             navigationIcon={IconButton({up()}){Icon(Icons.AutoMirrored.Outlined.ArrowBack,"返回")}})}
     ){padding->content(Modifier.padding(padding))}
-    if(choosing)Months(period,true,close={choosing=false}){period=it;choosing=false;mode=0;dept=null}
+    if(choosing)Months(period,report!=Report.Performance,close={choosing=false}){period=it;choosing=false;mode=0;dept=null}
 }
 
 @Composable

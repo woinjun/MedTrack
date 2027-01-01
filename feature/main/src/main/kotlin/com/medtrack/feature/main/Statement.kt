@@ -42,46 +42,65 @@ internal fun LedgerEvent.description(d:Desk,p:Product,names:Boolean,privateView:
     return (s.day?:s.month)+(s.through?.let {" 至 "+it}?:"")+channel+" · "+displayQty(s.quantity)+p.unit+(price?.let {" × "+displayMoney(it)}?:"")
 }
 
-private data class PrintRow(val kind:Int,val label:String,val text:String,val amount:String)
-private data class Receipt(val title:String,val dates:String,val data:StatementData,val partial:Boolean,val rows:List<PrintRow>){
-    val pages=rows.chunked(14)
+private data class PrintRow(val kind:Int,val label:String,val text:String,val amount:String,val summary:Boolean=false)
+private data class Receipt(val title:String,val affiliation:String,val product:String,val dates:String,val data:StatementData,val partial:Boolean,val rows:List<PrintRow>){
+    // A total and its first detail always travel together.
+    val pages=buildList<List<PrintRow>> {
+        var page=mutableListOf<PrintRow>()
+        for(row in rows){
+            if(page.size==14 || row.summary && page.size==13){
+                add(page)
+                page=mutableListOf()
+            }
+            page.add(row)
+        }
+        if(page.isNotEmpty())add(page)
+    }
+    fun height(index:Int)=464+pages[index].size*114
     fun bitmap(index:Int):Bitmap {
         val page=pages[index]
-        val height=430+page.size*108
+        val height=height(index)
         val image=createBitmap(920,height)
         val canvas=android.graphics.Canvas(image)
         canvas.drawColor(0xfff2f6fc.toInt())
         val paint=Paint(Paint.ANTI_ALIAS_FLAG)
         val navy=0xff183766.toInt()
         val muted=0xff536887.toInt()
-        fun text(value:String,x:Int,y:Int,size:Int,color:Int=navy,right:Boolean=false,width:Int=822){
+        fun text(value:String,x:Int,y:Int,size:Int,color:Int=navy,right:Boolean=false,width:Int=822,center:Boolean=false,bold:Boolean=false){
             paint.color=color
             paint.textSize=size.toFloat()
-            paint.textAlign=if(right)Paint.Align.RIGHT else Paint.Align.LEFT
+            paint.isFakeBoldText=bold
+            paint.textAlign=when {center->Paint.Align.CENTER;right->Paint.Align.RIGHT;else->Paint.Align.LEFT}
             val count=paint.breakText(value,true,width.toFloat(),null)
             canvas.drawText(if(count<value.length)value.take((count-1).coerceAtLeast(0))+"…" else value,x.toFloat(),y.toFloat(),paint)
         }
-        text(title,44,65,37)
-        text(dates,44,112,25,muted)
+        text(title,44,66,39,width=400,bold=true)
+        text(dates,875,62,24,muted,right=true,width=410)
+        text(affiliation,44,109,25,muted)
+        text(product,44,148,23,muted)
         paint.color=navy
-        canvas.drawRoundRect(36f,142f,884f,282f,24f,24f,paint)
+        canvas.drawRoundRect(36f,176f,884f,316f,24f,24f,paint)
         listOf("期初余额" to data.opening,"期末余额" to data.closing).forEachIndexed {i,pair->
-            text(pair.first,64+416*i,191,24,0xffbfdbff.toInt())
+            text(pair.first,64+416*i,225,24,0xffbfdbff.toInt())
             val amount=balanceText(pair.second)
-            text(amount,64+416*i,247,if(amount.length>16)24 else 36,-1,width=392)
+            text(amount,64+416*i,281,if(amount.length>16)24 else 36,-1,width=392)
         }
-        text(if(data.missing>0)"含 "+data.missing+" 笔待定价，余额仅含已定价款项" else if(partial)"已选明细 · 余额按完整账本计算" else "个人对账单 · 销量按区间结束日入账",44,328,24,muted)
+        text(if(data.missing>0)"含 "+data.missing+" 笔待定价，余额仅含已定价款项" else if(partial)"已选明细 · 余额按完整账本计算" else "个人对账单 · 销量按区间结束日入账",44,361,24,muted)
         val inks=intArrayOf(0xff096540.toInt(),0xffa32a40.toInt(),0xff804900.toInt())
         val fills=intArrayOf(0xffd9f6ea.toInt(),0xffffe4e8.toInt(),0xffffedba.toInt())
         page.forEachIndexed {i,row->
-            val y=350+i*108
-            paint.color=fills[row.kind]
-            canvas.drawRoundRect(36f,y.toFloat(),884f,y+98f,17f,17f,paint)
-            text(row.label,58,y+39,27,inks[row.kind])
-            text(row.amount,860,y+39,28,inks[row.kind],true)
-            text(row.text,58,y+78,23,inks[row.kind])
+            val y=384+i*114
+            paint.color=if(row.summary)fills[row.kind] else android.graphics.Color.WHITE
+            canvas.drawRoundRect(36f,y.toFloat(),884f,y+104f,17f,17f,paint)
+            if(row.summary){
+                text(row.label+"   ·   "+row.text,460,y+37,24,inks[row.kind],center=true)
+                text(row.amount,460,y+82,34,inks[row.kind],center=true,bold=true)
+            }else{
+                text(row.label,62,y+42,26,navy)
+                text(row.amount,858,y+42,27,inks[row.kind],right=true,width=640)
+                text(row.text,62,y+82,23,muted,width=794)
+            }
         }
-        text("Medtrack",44,height-27,23,muted)
         text((index+1).toString()+" / "+pages.size,875,height-27,23,muted,true)
         return image
     }
@@ -127,7 +146,9 @@ internal fun Statement(id:String,back:()->Unit){
     val context=LocalContext.current
     var product by rememberSaveable {mutableStateOf(d.current?.id)}
     val p=d.products.find {it.id==product}
-    var period by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
+    val now=YearMonth.now()
+    var first by rememberSaveable {mutableStateOf(now.withMonth(1).toString())}
+    var last by rememberSaveable {mutableStateOf(now.toString())}
     var kinds by remember {mutableStateOf(setOf(0,1,2))}
     var names by rememberSaveable {mutableStateOf(false)}
     var modal by remember {mutableIntStateOf(0)}
@@ -138,11 +159,10 @@ internal fun Statement(id:String,back:()->Unit){
     val events by key(p.id,d.all,d.rates,d.entries){produceState<List<LedgerEvent>?>(null){
         value=withContext(Dispatchers.Default){ledger(id,p.id,d.all,d.rates,d.entries)}
     }}
-    val receipt by key(events,period,kinds,names,d.people){produceState<Receipt?>(null){
+    val receipt by key(id,p,events,first,last,kinds,names,d.people,d.directory){produceState<Receipt?>(null){
         val list=events?:return@produceState
-        val ym=YearMonth.parse(period.take(7))
-        val from=if(period.length==7)ym.atDay(1).toString() else period.take(10)
-        val to=if(period.length==7)ym.atEndOfMonth().toString() else period.takeLast(10)
+        val from=YearMonth.parse(first).atDay(1).toString()
+        val to=YearMonth.parse(last).atEndOfMonth().toString()
         val showNames=names
         val showKinds=kinds
         value=withContext(Dispatchers.Default){
@@ -151,11 +171,11 @@ internal fun Statement(id:String,back:()->Unit){
                 data.events.groupBy {it.label}.toSortedMap(compareBy {listOf("纯销","兑现","转入","转出").indexOf(it)}).forEach {(label,group)->
                     val kind=group.first().kind
                     add(PrintRow(kind,label+"合计",group.size.toString()+" 笔"+if(kind==0)" · "+displayQty(group.sumOf {it.sale!!.quantity})+p.unit else "",
-                        if(group.any {it.change==null})"含待定价" else displayMoney(kotlin.math.abs(group.sumOf {it.change!!}))))
+                        if(group.any {it.change==null})"含待定价" else displayMoney(kotlin.math.abs(group.sumOf {it.change!!})),summary=true))
                     for(e in group)add(PrintRow(kind,label,e.description(d,p,showNames),e.change?.let {(if(it<0)"−" else "+")+displayMoney(kotlin.math.abs(it))}?:"待定价"))
                 }
             }
-            Receipt(d.name(id)+" · "+p.full,from+" 至 "+to,data,showKinds.size<3,rows)
+            Receipt(d.name(id),d.info(id),p.full,if(first==last)first else first+" 至 "+last,data,showKinds.size<3,rows)
         }
     }}
     fun export(share:Boolean){
@@ -180,10 +200,19 @@ internal fun Statement(id:String,back:()->Unit){
     }
     Page("个人对账单",back){
         item {Paper {
-            Strip(d.name(id)){TextButton({modal=1}){Text(periodLabel(period)+" ▾")}}
-            TextButton({modal=2}){Text(p.full+" ▾")}
+            Strip(d.name(id)){TextButton({modal=2},Modifier.widthIn(max=168.dp)){
+                Text(p.full+" ▾",fontSize=13.sp,maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            }}
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                OutlinedButton({modal=1},Modifier.weight(1f),contentPadding=PaddingValues(5.dp)){
+                    Text("开始 "+first,fontSize=14.sp)
+                }
+                OutlinedButton({modal=3},Modifier.weight(1f),contentPadding=PaddingValues(5.dp)){
+                    Text("结束 "+last,fontSize=14.sp)
+                }
+            }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                listOf("销售","兑现","转账").forEachIndexed {i,t->FilterChip(i in kinds,{kinds=if(i in kinds)kinds-i else kinds+i},{Text(t)})}
+                listOf("纯销","兑现","转账").forEachIndexed {i,t->FilterChip(i in kinds,{kinds=if(i in kinds)kinds-i else kinds+i},{Text(t)})}
             }
             if(2 in kinds)Strip("显示转账对象姓名"){Switch(names,{names=it})}
             Caption("区间与整月销量按结束日入账，余额按完整账本计算。")
@@ -198,14 +227,15 @@ internal fun Statement(id:String,back:()->Unit){
                 items(image.pages.size){i->
                     key(image,i){
                         val bitmap by produceState<Bitmap?>(null){value=withContext(Dispatchers.Default){image.bitmap(i)}}
-                        val modifier=Modifier.fillMaxWidth().aspectRatio(920f/(430+image.pages[i].size*108))
+                        val modifier=Modifier.fillMaxWidth().aspectRatio(920f/image.height(i))
                         bitmap?.let {Image(it.asImageBitmap(),"对账单第"+(i+1)+"页",modifier)}?:Spacer(modifier)
                     }
                 }
             }
         }
     }
-    if(modal==1)Months(period,true,close={modal=0}){period=it;modal=0}
+    if(modal==1)Months(first,close={modal=0},maximum=last){first=it;modal=0}
+    if(modal==3)Months(last,close={modal=0},minimum=first,maximum=now.toString()){last=it;modal=0}
     if(modal==2)Sheet("对账产品",{modal=0}){LazyColumn {items(d.products){item->TextButton({product=item.id;modal=0}){Text(item.full)}}}}
     Failure(error){error=""}
 }

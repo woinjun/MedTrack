@@ -79,7 +79,7 @@ class VisualCheckTest {
                     val image=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
                     val canvas=Canvas(image)
                     view.draw(canvas)
-                    if(name=="sales-calendar" || name=="purchase-terminals"){
+                    if(name=="sales-calendar" || name=="purchase-terminals" || name=="new-entry"){
                         val dialog=requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog().window).decorView
                         check(dialog.width>0 && dialog.height>0)
                         canvas.drawColor(0x50000000)
@@ -119,6 +119,7 @@ class VisualCheckTest {
             ui.onNodeWithTag("tab_1").performClick()
             shot("sales");checkCard("Sales")
             ui.onNodeWithTag("tab_2").performClick()
+            ui.onNodeWithText("进货记录").assertDoesNotExist()
             shot("orders");checkCard("Purchase")
             ui.onNodeWithText("院外").assertDoesNotExist()
             ui.onNodeWithText("明湖医院").performClick()
@@ -135,7 +136,9 @@ class VisualCheckTest {
             tap("库存");shot("inventory");checkCard("Inventory")
             ui.onNodeWithText("搜索终端").assertDoesNotExist()
             tap("明湖医院");shot("stock-detail");back()
-            tap("库存盘点")
+            ui.onNodeWithText("库存盘点").assertDoesNotExist()
+            ui.onNodeWithTag("add").performClick()
+            ui.onNodeWithTag("entry_stocktake").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             ui.onNodeWithTag("实盘南山医院").performTextReplacement("220")
             ui.onNodeWithTag("实盘明湖医院").performTextReplacement("0")
             shot("stocktake")
@@ -148,9 +151,11 @@ class VisualCheckTest {
             tap("明湖医院")
             ui.waitUntil(10000){ui.onNodeWithText("林悦").isDisplayed()}
             shot("hospital")
-            tap("林悦");ui.onNodeWithText("医生档案").assertDoesNotExist();shot("personal");ui.onNodeWithContentDescription("分享对账单").performClick();ui.waitUntil(10000){ui.onNodeWithContentDescription("对账单第1页").isDisplayed()};shot("statement");back();ui.onNode(hasText("记兑现") and hasClickAction()).performClick();shot("payment");tap("兑现方式");ui.onNodeWithText("现金").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick);ui.waitForIdle();back();back()
+            tap("林悦");ui.onNodeWithText("医生档案").assertDoesNotExist();shot("personal");ui.onNodeWithContentDescription("分享对账单").performClick();ui.waitUntil(10000){ui.onNodeWithContentDescription("对账单第1页").isDisplayed()};shot("statement");ui.onNodeWithText("开始 "+m.withMonth(1)).assertIsDisplayed();ui.onNodeWithText("结束 "+m).assertIsDisplayed();back();ui.onNode(hasText("记兑现") and hasClickAction()).performClick();shot("payment");tap("兑现方式");ui.onNodeWithText("现金").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick);ui.waitForIdle();back();back()
             back()
             ui.onNodeWithTag("add").performClick()
+            ui.waitUntil(10000){ui.onNodeWithTag("entry_purchase").isDisplayed()}
+            shot("new-entry")
             ui.onNodeWithTag("entry_purchase").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             ui.onNodeWithText("院外").assertDoesNotExist()
             tap("归属终端");ui.onNodeWithTag("搜索医院或药店").performTextReplacement("康宁大药房连锁");tap(longName);shot("purchase")

@@ -12,7 +12,7 @@ Android 10 及以上 · 无需账号 · 按产品核算业绩，按终端盘点�
 ![Android 10 及以上](https://img.shields.io/badge/Android-10%2B-15836C)
 [![Android checks](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml)
 
-**[下载 3.3.0 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v3.3.0/MedTrack-3.3.0.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)　 ·　[验证记录](docs/validation.md)
+**[下载 3.3.1 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v3.3.1/MedTrack-3.3.1.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)　 ·　[验证记录](docs/validation.md)
 
 </div>
 
@@ -22,17 +22,18 @@ Android 10 及以上 · 无需账号 · 按产品核算业绩，按终端盘点�
 | :---: | :---: | :---: |
 | ![产品看板](docs/screenshots/home.png) | ![按医院查看纯销](docs/screenshots/sales.png) | ![核对医院未兑余额](docs/screenshots/balance.png) |
 
-## 3.3.0 · 流向与费用
+## 3.3.1 · 月度业绩与对账单
 
 | 业绩管理 | 趋势分析 | 个人对账单 |
 | :---: | :---: | :---: |
 | ![按产品设置目标与考核来源](docs/screenshots/rules.png) | ![比较终端、客户或科室](docs/screenshots/trends.png) | ![按区间分享明细](docs/screenshots/statement.png) |
 
+- **月度业绩。** 看板与业绩详情直接选择年月。趋势分析默认按业绩展示近 12 个月，切换纯销、进货或勾选对比对象后立即刷新。
 - **流向。** 进货和库存分别开关、分别选择终端。用最近实盘加后续进货、减后续纯销，查看预计库存。没有参与库存管理的药店会隐藏。
 - **费用。** 原医生账款改称「兑现」。如需核对公司款项，开启「结算管理」，在产品资料设置结算价、起算月与期初余额。两项都关闭时隐藏费用底栏。
 - **分配指标。** 在「设置 → 业绩管理」选择考核来源、参与的终端和每月目标。未勾选的终端照常记账，业绩汇总排除该终端。
 - **追踪变化。** 看板的「趋势分析」支持选择 1～10 个对象。纯销可以按终端、客户或科室查看，进货与业绩按终端查看。
-- **分享对账单。** 在客户详情或个人账本点击分享，选择产品、日期和明细类型。转账对象姓名默认隐藏，分享前可预览每一页。
+- **分享对账单。** 在客户详情或个人账本点击分享，默认从年初到本月，可调整产品、起止月和明细类型。图片上方标明产品，分组合计居中，移除品牌水印。转账对象姓名默认隐藏，分享前可预览每一页。
 
 ## 档案与日常操作
 
@@ -90,7 +91,7 @@ Android 10 及以上 · 无需账号 · 按产品核算业绩，按终端盘点�
 
 ## 备份、换机与隐私
 
-3.3.0 备份包含公司账户、终端考核名单与分月指标，恢复时请使用相同或更新的版本。对账图片独立保存在相册或发送给接收方，包含客户姓名和账款信息。分享前请核对预览，尤其是转账对象姓名。
+3.3.1 备份包含公司账户、终端考核名单与分月指标，恢复时请使用相同或更新的版本。对账图片独立保存在相册或发送给接收方，包含客户姓名和账款信息。分享前请核对预览，尤其是转账对象姓名。
 
 日常记账无需注册账号。普通业务表保存在手机上，未做整库加密，请设置设备锁屏。敏感自定义字段和保存的 WebDAV 凭据由设备密钥保护。
 

@@ -47,49 +47,7 @@ private val rounded=Shapes(small=RoundedCornerShape(12.dp),medium=RoundedCornerS
 @Composable
 fun MedTrackTheme(mode:ThemeMode, content:@Composable ()->Unit) {
     val dark=when(mode){ThemeMode.SYSTEM->isSystemInDarkTheme();ThemeMode.DARK->true;ThemeMode.LIGHT->false}
-    val t=androidx.compose.animation.core.animateFloatAsState(if(dark)1f else 0f,
-        androidx.compose.animation.core.tween(250),label="主题切换").value
-    val scheme=when(t){
-        0f->Light
-        1f->Dark
-        else->Light.copy(
-            primary=androidx.compose.ui.graphics.lerp(Light.primary,Dark.primary,t),
-            onPrimary=androidx.compose.ui.graphics.lerp(Light.onPrimary,Dark.onPrimary,t),
-            primaryContainer=androidx.compose.ui.graphics.lerp(Light.primaryContainer,Dark.primaryContainer,t),
-            onPrimaryContainer=androidx.compose.ui.graphics.lerp(Light.onPrimaryContainer,Dark.onPrimaryContainer,t),
-            inversePrimary=androidx.compose.ui.graphics.lerp(Light.inversePrimary,Dark.inversePrimary,t),
-            secondary=androidx.compose.ui.graphics.lerp(Light.secondary,Dark.secondary,t),
-            onSecondary=androidx.compose.ui.graphics.lerp(Light.onSecondary,Dark.onSecondary,t),
-            secondaryContainer=androidx.compose.ui.graphics.lerp(Light.secondaryContainer,Dark.secondaryContainer,t),
-            onSecondaryContainer=androidx.compose.ui.graphics.lerp(Light.onSecondaryContainer,Dark.onSecondaryContainer,t),
-            tertiary=androidx.compose.ui.graphics.lerp(Light.tertiary,Dark.tertiary,t),
-            onTertiary=androidx.compose.ui.graphics.lerp(Light.onTertiary,Dark.onTertiary,t),
-            tertiaryContainer=androidx.compose.ui.graphics.lerp(Light.tertiaryContainer,Dark.tertiaryContainer,t),
-            onTertiaryContainer=androidx.compose.ui.graphics.lerp(Light.onTertiaryContainer,Dark.onTertiaryContainer,t),
-            background=androidx.compose.ui.graphics.lerp(Light.background,Dark.background,t),
-            onBackground=androidx.compose.ui.graphics.lerp(Light.onBackground,Dark.onBackground,t),
-            surface=androidx.compose.ui.graphics.lerp(Light.surface,Dark.surface,t),
-            onSurface=androidx.compose.ui.graphics.lerp(Light.onSurface,Dark.onSurface,t),
-            surfaceVariant=androidx.compose.ui.graphics.lerp(Light.surfaceVariant,Dark.surfaceVariant,t),
-            onSurfaceVariant=androidx.compose.ui.graphics.lerp(Light.onSurfaceVariant,Dark.onSurfaceVariant,t),
-            surfaceTint=androidx.compose.ui.graphics.lerp(Light.surfaceTint,Dark.surfaceTint,t),
-            inverseSurface=androidx.compose.ui.graphics.lerp(Light.inverseSurface,Dark.inverseSurface,t),
-            inverseOnSurface=androidx.compose.ui.graphics.lerp(Light.inverseOnSurface,Dark.inverseOnSurface,t),
-            error=androidx.compose.ui.graphics.lerp(Light.error,Dark.error,t),
-            onError=androidx.compose.ui.graphics.lerp(Light.onError,Dark.onError,t),
-            errorContainer=androidx.compose.ui.graphics.lerp(Light.errorContainer,Dark.errorContainer,t),
-            onErrorContainer=androidx.compose.ui.graphics.lerp(Light.onErrorContainer,Dark.onErrorContainer,t),
-            outline=androidx.compose.ui.graphics.lerp(Light.outline,Dark.outline,t),
-            outlineVariant=androidx.compose.ui.graphics.lerp(Light.outlineVariant,Dark.outlineVariant,t),
-            scrim=androidx.compose.ui.graphics.lerp(Light.scrim,Dark.scrim,t),
-            surfaceBright=androidx.compose.ui.graphics.lerp(Light.surfaceBright,Dark.surfaceBright,t),
-            surfaceDim=androidx.compose.ui.graphics.lerp(Light.surfaceDim,Dark.surfaceDim,t),
-            surfaceContainer=androidx.compose.ui.graphics.lerp(Light.surfaceContainer,Dark.surfaceContainer,t),
-            surfaceContainerHigh=androidx.compose.ui.graphics.lerp(Light.surfaceContainerHigh,Dark.surfaceContainerHigh,t),
-            surfaceContainerHighest=androidx.compose.ui.graphics.lerp(Light.surfaceContainerHighest,Dark.surfaceContainerHighest,t),
-            surfaceContainerLow=androidx.compose.ui.graphics.lerp(Light.surfaceContainerLow,Dark.surfaceContainerLow,t),
-            surfaceContainerLowest=androidx.compose.ui.graphics.lerp(Light.surfaceContainerLowest,Dark.surfaceContainerLowest,t)
-        )
-    }
+    // Apply one consistent palette, including components that derive contrast from luminance.
+    val scheme=if(dark)Dark else Light
     MaterialTheme(colorScheme=scheme,typography=type,shapes=rounded,content=content)
 }

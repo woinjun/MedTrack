@@ -1,3 +1,10 @@
+# Medtrack 3.3.1 验证记录
+
+- testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease 运行成功。174 项测试通过，0 失败、0 跳过。Lint 0 错误、7 条警告。
+- Android 10 与 15 的 Robolectric 测试检查按月切换、趋势勾选和快捷范围、纯销筛选、盘点入口与深色设置持久化。Android 15 的示例截图覆盖个人对账单、趋势、进货、库存与新增录入。
+- 本版沿用 Room 20 和备份格式 19。包名 com.medtrack.app，版本码 36。APK 已验证对齐与签名，证书与 3.3.0 相同。SHA-256 为 df2ab8dede35af0eeeab7689d7628e237920fade9a44a6f8732f9673278b131c。
+- 没有验证实体手机覆盖升级、主题切换闪烁、相册和系统分享接收效果，详见[真机复测清单](device-acceptance.md)。
+
 # Medtrack 3.3.0 验证记录
 
 - testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease 均成功。172 项测试通过，无失败、无跳过。Lint 0 错误、6 条警告。

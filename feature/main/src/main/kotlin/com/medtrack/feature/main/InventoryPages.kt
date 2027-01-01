@@ -57,9 +57,7 @@ internal fun StockPage(go:(String)->Unit,back:(()->Unit)?=null){
                 Column(Modifier.weight(1f)){Caption("待首次盘点");Text((d.tracked.size-d.latest.size).toString()+" 家",fontWeight=FontWeight.Bold)}
             }
         }}
-        item {Button({go(if(d.tracked.isEmpty())"business" else "stocktake")},Modifier.fillMaxWidth().heightIn(min=48.dp)){
-            Text(if(d.tracked.isEmpty())"选择盘点终端" else "库存盘点")
-        }}
+        if(d.tracked.isEmpty())item {Line("选择库存终端","","",Icons.Outlined.Warehouse){go("business")}}
         d.stockSections.forEach {(kind,all)->
             val total=all.mapNotNull {d.estimates[it.id]?.quantity}.takeIf {it.isNotEmpty()}?.sum()
             item {Strip(kind.terminalLabel+" · "+all.size+" 家"){
