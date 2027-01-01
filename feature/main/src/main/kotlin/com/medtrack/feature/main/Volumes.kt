@@ -94,6 +94,12 @@ internal fun Months(period:String,range:Boolean=false,close:()->Unit,choose:(Str
 
 internal fun sourcePath(label:String,period:String)="source/"+label+"/"+period.replace("/","~")
 
+private data class VolumeGroup(val id:String,val first:ActivityRow,val count:Int,val total:Long)
+
+private fun List<ActivityRow>.volumeGroups(key:(ActivityRow)->String)=groupBy(key)
+    .map { (id,batch)->VolumeGroup(id,batch.first(),batch.size,batch.sumOf {it.quantity}) }
+    .sortedByDescending {it.total}
+
 @Composable
 internal fun SourcePage(kind:String,initial:String,back:()->Unit){
     val d=LocalDesk.current
@@ -104,28 +110,28 @@ internal fun SourcePage(kind:String,initial:String,back:()->Unit){
     val month=YearMonth.parse(period.take(7))
     val start=if(period.length==7)month.atDay(1).toString() else period.take(10)
     val end=if(period.length==7)month.atEndOfMonth().toString() else period.takeLast(10)
-    val rows=remember(d,kind,period){d.activity.filter {it.start>=start && it.end<=end && (it.order!=null)==order &&
+    val rows=remember(d.activity,kind,period){d.activity.filter {it.start>=start && it.end<=end && (it.order!=null)==order &&
         (kind=="进货" || it.pharmacy==pharmacy)}}
-    val groups=remember(rows,pharmacy,order){rows.groupBy {r->
+    val groups=remember(rows,pharmacy,order){rows.volumeGroups {r->
         if(pharmacy && !order)r.sale?.pharmacyId?:"legacy:"+r.shop.orEmpty() else r.hospital
-    }.toList().sortedByDescending {it.second.sumOf {r->r.quantity}}}
+    }}
     Page(kind,back){
         item {Hero(summary=true,purchase=order){
             Strip(if(order)"总进货量" else "总纯销量"){
                 TextButton({choosing=true}){Text(periodLabel(period))}
             }
-            BigNumber(d.qty(rows.sumOf {it.quantity}))
+            VolumeNumber(remember(rows){rows.sumOf {it.quantity}})
             Text(d.current?.full.orEmpty(),color=hint,fontSize=14.sp)
         }}
         item {Text(if(kind=="进货")"各终端进货" else "各"+kind,style=MaterialTheme.typography.titleMedium)}
         if(groups.isEmpty())item {Caption("暂无记录")}
-        items(groups){(id,group)->
+        items(groups,key={it.id}){(id,first,_,total)->
             val store=pharmacy || id in d.pharmacies
-            val name=d.names[id]?:if(store)id.removePrefix("legacy:").ifBlank {"未指定药店"} else group.first().sale?.hospitalName?:"历史医院"
+            val name=d.names[id]?:if(store)id.removePrefix("legacy:").ifBlank {"未指定药店"} else first.sale?.hospitalName?:"历史医院"
             Paper {Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                BadgeIcon(if(store)Icons.Outlined.LocalPharmacy else Icons.Outlined.Domain)
+                BadgeIcon(if(store)PharmacyMark else HospitalMark)
                 Text(name,Modifier.weight(1f),fontWeight=FontWeight.SemiBold)
-                Text(d.qty(group.sumOf {it.quantity}),fontWeight=FontWeight.Bold)
+                Text(d.qty(total),fontWeight=FontWeight.Bold)
             }}
         }
     }
@@ -145,7 +151,7 @@ private fun HospitalTabs(mode:Int,choose:(Int)->Unit){
                 val ink=if(mode==i)colors.primary else colors.onSurfaceVariant
                 Row(Modifier.weight(1f).height(48.dp).clip(shape).selectable(mode==i){choose(i)},
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.Center){
-                    Icon(if(i==0)Icons.Outlined.Person else Icons.Outlined.Groups,null,Modifier.size(19.dp),tint=ink)
+                    Icon(if(i==0)DoctorMark else DepartmentMark,null,Modifier.size(19.dp),tint=ink)
                     Spacer(Modifier.width(6.dp))
                     Text(label,color=ink,fontSize=15.sp,fontWeight=if(mode==i)FontWeight.Bold else FontWeight.Normal)
                 }
@@ -180,11 +186,25 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
     val split=view!=Report.Purchases && d.mode.channels && d.modes.mode(a.toString()).channels &&
         d.modes.none {it.start in a.toString().take(7)..b.toString().take(7) && !it.channels}
     val detail=hospital!=null
-    val scopeRows=remember(d,view,period,hospital){(if(view==Report.Performance)d.performance else d.activity).filter {it.start>=a.toString() && it.end<=b.toString() && (hospital==null || hospital==it.hospital)}}
+    val source=if(view==Report.Performance)d.performance else d.activity
+    val scopeRows=remember(source,period,hospital){source.filter {it.start>=a.toString() && it.end<=b.toString() && (hospital==null || hospital==it.hospital)}}
     val rows=remember(scopeRows,view,dept){scopeRows.filter {
         (when(view){Report.Performance->true;Report.Sales->it.sale!=null;Report.Purchases->it.order!=null}) &&
         (dept==null || it.sale?.department.orEmpty()==dept)
     }}
+    val byDept=detail && mode==1 && dept==null
+    val hasStores=remember(rows,stores){rows.any {it.hospital in stores}}
+    val grouped=remember(rows,detail,byDept,archive,view){
+        if(archive || detail && view==Report.Purchases)emptyList()
+        else (if(detail)rows.filter {it.sale!=null} else rows).volumeGroups {
+            when {
+                !detail->it.hospital
+                byDept->it.sale?.department.orEmpty()
+                else->requireNotNull(it.sale).customer
+            }
+        }
+    }
+    val total=remember(rows){rows.sumOf {it.quantity}}
     fun up(){
         when {
             archive->archive=false
@@ -205,11 +225,13 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
             }}
             item {Hero(purchase=view==Report.Purchases,summary=true,performance=view==Report.Performance) {
                 Strip("期间"+label){
-                    Text(periodLabel(period),Modifier.clip(paperShape).background(Color.White.copy(if(MaterialTheme.colorScheme.surface==Color.White).65f else .12f))
-                        .clickable {choosing=true}.padding(12.dp,7.dp),fontSize=14.sp)
+                    TextButton({choosing=true},colors=ButtonDefaults.textButtonColors(contentColor=LocalContentColor.current),
+                        contentPadding=PaddingValues(0.dp)){
+                        Text(periodLabel(period),Modifier.background(MaterialTheme.colorScheme.surface.copy(.68f),RoundedCornerShape(12.dp)).padding(12.dp,6.dp),fontSize=14.sp)
+                    }
                 }
-                BigNumber(d.qty(rows.sumOf {it.quantity}))
-                Text(p.full,color=hint,fontSize=14.sp)
+                VolumeNumber(total)
+                Text(p.full,Modifier.padding(bottom=4.dp),color=hint,fontSize=14.sp)
                 val rule=if(view==Report.Performance && YearMonth.from(a)==YearMonth.from(b))d.modes.mode(month.toString()).resolve(d.rules.policy(p.id,month.toString())) else null
                 if(split && view==Report.Sales && !detail)Sources(null,scopeRows,open={go(sourcePath(it,period))})
                 else if(split && rule!=null)Sources(rule,rows)
@@ -247,21 +269,15 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                 if(view==Report.Sales && detail && dept==null){
                     item {HospitalTabs(mode){mode=it}}
                 }
-                val byDept=detail && mode==1 && dept==null
-                val grouped=rows.filter {!detail || it.sale!=null}.groupBy {when {
-                    !detail->it.hospital
-                    byDept->it.sale?.department.orEmpty()
-                    else->it.sale!!.customer
-                }}
                 item {Text(when {
-                    !detail->(if(view==Report.Purchases || rows.any {it.hospital in stores})"各终端" else "各医院")+label
+                    !detail->(if(view==Report.Purchases || hasStores)"各终端" else "各医院")+label
                     byDept->"科室"+label
                     else->"客户"+label
                 },style=MaterialTheme.typography.titleMedium)}
                 if(grouped.isEmpty())item {Caption(if(view==Report.Performance && hospital!=null)"本期没有直接计入医生的业绩" else "暂无记录")}
-                items(grouped.toList().sortedByDescending {it.second.sumOf {r->r.quantity}}){(id,list)->
-                    val s=list.first().sale
-                    val value=d.qty(list.sumOf {it.quantity})
+                items(grouped,key={it.id}){(id,first,count,quantity)->
+                    val s=first.sale
+                    val value=d.qty(quantity)
                     val title=when {
                         !detail->d.names[id]?:s?.hospitalName?:"历史医院"
                         byDept->s?.departmentName.orEmpty().ifBlank {"未设科室"}
@@ -269,17 +285,16 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                     }
                     val sub=when {
                         !detail && view!=Report.Sales && id in stores->"药店"
-                        !detail && (view==Report.Purchases || view==Report.Performance && rows.any {it.hospital in stores})->"医院"
+                        !detail && (view==Report.Purchases || view==Report.Performance && hasStores)->"医院"
                         !detail->""
-                        byDept->if(hospital==null && id!="")s?.hospitalName.orEmpty() else "${list.size} 笔"
-                        hospital==null->list.mapNotNull {it.sale?.hospitalName}.distinct().joinToString("、")
+                        byDept->count.toString()+" 笔"
                         else->s?.departmentName.orEmpty()
                     }
                     val icon=when {
-                        !detail && id in stores->Icons.Outlined.LocalPharmacy
-                        !detail->Icons.Outlined.Domain
-                        byDept->Icons.Outlined.Groups
-                        else->Icons.Outlined.Person
+                        !detail && id in stores->PharmacyMark
+                        !detail->HospitalMark
+                        byDept->DepartmentMark
+                        else->DoctorMark
                     }
                     Line(title,sub,value,icon){
                         when {
@@ -326,7 +341,7 @@ internal fun Doctor(id:String,go:(String)->Unit,back:()->Unit){
     Page("个人账本",back){
         if(p==null){item {EmptyProducts(go)};return@Page}
         item {Hero {
-            Text(d.name(id)+" · "+p.full)
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){BadgeIcon(DoctorMark);Text(d.name(id)+" · "+p.full)}
             Text(d.info(id),color=hint)
             BigNumber(balanceText(d.left(id)))
             val v=d.balances[id]?:Position()

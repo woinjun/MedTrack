@@ -297,7 +297,7 @@ private fun SheetPage(exchange:Exchange,submit:Submit,back:()->Unit,notify:(Stri
 private fun LocalCounts(d:Desk){
     val transfers=d.entries.count {it.recipient!=null}
     val stats=buildList {
-        add(Triple("客户",d.people.size.toString()+" 位",Icons.Outlined.People))
+        add(Triple("客户",d.people.size.toString()+" 位",DoctorMark))
         add(Triple("产品",d.products.size.toString()+" 个",Icons.Outlined.Medication))
         add(Triple(if(d.mode.purchases)"有效纯销" else "有效销量",d.all.size.toString()+" 笔",Icons.Outlined.BarChart))
         if(d.mode.purchases)add(Triple("有效进货",d.orders.count {it.counted}.toString()+" 笔",Icons.Outlined.Inventory2))

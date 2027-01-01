@@ -110,7 +110,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                 val history by remember(c.id) { repo.history(c.id) }.collectAsState(emptyList())
                 Page("客户详情",back) {
                     item {Paper {
-                        Text(c.name,style=MaterialTheme.typography.headlineSmall)
+                        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){BadgeIcon(DoctorMark,true);Text(c.name,style=MaterialTheme.typography.headlineSmall)}
                         Text(listOf(label(c.hospital),label(c.department),label(c.title)).joinToString(" · "))
                         if(c.phone.isNotBlank()) Text(c.phone.mask())
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {

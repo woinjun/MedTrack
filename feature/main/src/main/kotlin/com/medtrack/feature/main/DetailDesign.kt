@@ -18,7 +18,6 @@ import com.medtrack.data.*
 import com.medtrack.database.*
 import java.time.*
 import kotlinx.coroutines.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -27,17 +26,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 
 @Composable
-internal fun BadgeIcon(icon:ImageVector){
+internal fun BadgeIcon(icon:ImageVector,large:Boolean=false){
     val tint=when(icon){
-        Icons.Outlined.People,Icons.Outlined.Person -> Color(0xFF3378EE)
+        HospitalMark,PharmacyMark,DoctorMark,DepartmentMark -> markTint(icon)
         Icons.Outlined.Inventory2,Icons.Outlined.Vaccines,Icons.Outlined.Medication -> Color(0xFF6559D8)
-        Icons.Outlined.Storage,Icons.Outlined.Domain -> Color(0xFF148779)
+        Icons.Outlined.Storage -> Color(0xFF148779)
         Icons.Outlined.Tune,Icons.Outlined.Event -> Color(0xFFD56A08)
         Icons.Outlined.Info -> Color(0xFF687284)
         else -> lake
     }
-    Box(Modifier.size(34.dp).background(tint,RoundedCornerShape(9.dp)),contentAlignment=Alignment.Center){
-        Icon(icon,null,Modifier.size(21.dp),tint=Color.White)
+    val medical=icon===HospitalMark || icon===PharmacyMark || icon===DoctorMark || icon===DepartmentMark
+    Box(Modifier.size(if(large)42.dp else 34.dp).background(if(medical)tint.copy(.12f) else tint,RoundedCornerShape(if(large)14.dp else 10.dp)),contentAlignment=Alignment.Center){
+        Icon(icon,null,Modifier.size(if(large)27.dp else 22.dp),tint=if(medical)tint else Color.White)
     }
 }
 
@@ -45,7 +45,7 @@ internal fun BadgeIcon(icon:ImageVector){
 internal fun Selector(label:String,value:String,icon:ImageVector,action:()->Unit){
     Row(Modifier.fillMaxWidth().clickable(onClick=action).padding(horizontal=14.dp,vertical=13.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        Icon(icon,null,Modifier.size(21.dp),tint=MaterialTheme.colorScheme.primary)
+        Icon(icon,null,Modifier.size(22.dp),tint=markTint(icon))
         val stacked=value.length>9 && label !in listOf("销售日期","进货日期","生效月份")
         if(stacked){
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
@@ -87,14 +87,14 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
     var department by rememberSaveable {mutableStateOf("")}
     val labels=remember(directory){directory.associate {it.id to it.name}}
     val pool=remember(people,archived){people.filter {it.archived==archived}}
-    val hospitals=pool.mapNotNull {it.hospital}.distinct().map {it to labels[it].orEmpty()}.sortedBy {it.second}
-    val scope=pool.filter {hospital=="" || it.hospital==hospital}
-    val departments=scope.mapNotNull {labels[it.department]}.distinct().sorted().map {it to it}
-    val matches=scope.filter {p->(department=="" || labels[p.department]==department) &&
+    val hospitals=remember(pool,labels){pool.mapNotNull {it.hospital}.distinct().map {it to labels[it].orEmpty()}.sortedBy {it.second}}
+    val scope=remember(pool,hospital){pool.filter {hospital=="" || it.hospital==hospital}}
+    val departments=remember(scope,labels){scope.mapNotNull {labels[it.department]}.distinct().sorted().map {it to it}}
+    val matches=remember(scope,labels,department,query){scope.filter {p->(department=="" || labels[p.department]==department) &&
         listOfNotNull(p.name,p.phone,labels[p.hospital],labels[p.department],labels[p.title]).any {it.contains(query.trim(),true)}
-    }.sortedBy {it.name}
+    }.sortedBy {it.name}}
     val desk=LocalDesk.current
-    val frequent=remember(pick,desk,matches,query){
+    val frequent=remember(pick,desk.rows,desk.bills,matches,query){
         if(!pick || query.isNotBlank())emptyList() else {
             val count=mutableMapOf<String,Int>()
             val recent=mutableMapOf<String,Long>()
@@ -128,9 +128,7 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
             }
             Card({select(p.id)},Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
                 Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    Box(Modifier.size(42.dp).background(MaterialTheme.colorScheme.primaryContainer,CircleShape),contentAlignment=Alignment.Center){
-                        Text(p.name.take(1),fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
-                    }
+                    BadgeIcon(DoctorMark,large=true)
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
                         Text(p.name,fontWeight=FontWeight.Bold)
                         Caption(listOfNotNull(labels[p.hospital],labels[p.department],labels[p.title]).joinToString(" · "))

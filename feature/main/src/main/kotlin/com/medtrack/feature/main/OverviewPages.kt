@@ -20,20 +20,22 @@ internal fun Hero(modifier:Modifier=Modifier,blue:Boolean=false,purchase:Boolean
     val dark=MaterialTheme.colorScheme.background.luminance()<.45f
     val ink=when {
         dark->Color(0xFFF1F6FF)
-        blue->Color(0xFF1E4378)
-        purchase->Color(0xFF193E72)
-        else->Color(0xFF143965)
+        blue && summary->Color(0xFF323B78)
+        purchase->Color(0xFF114863)
+        else->Color(0xFF163C70)
     }
-    val wash=when {
-        blue->if(dark)Color(0xFF1D395C) else Color(0xFFDCEAFF)
-        purchase->if(dark)Color(0xFF203E60) else Color(0xFFCDDEFA)
-        else->if(dark)Color(0xFF25476B) else Color(0xFFD5EAFF)
+    val shades=remember(dark,blue,purchase,summary){
+        when {
+            blue && !summary->if(dark)listOf(Color(0xFF1D395C),Color(0xFF1D395C)) else listOf(Color(0xFFDCEAFF),Color(0xFFDCEAFF))
+            blue->if(dark)listOf(Color(0xFF262C4B),Color(0xFF353F67)) else listOf(Color(0xFFEAEDFF),Color(0xFFD8DFFD))
+            purchase->if(dark)listOf(Color(0xFF123041),Color(0xFF174C60)) else listOf(Color(0xFFE0F7FB),Color(0xFFC3E9F5))
+            else->if(dark)listOf(Color(0xFF162F50),Color(0xFF204976)) else listOf(Color(0xFFE4F2FF),Color(0xFFCDE5FF))
+        }.let {Brush.linearGradient(it)}
     }
-    val base=if(dark)Color(0xFF1A304C) else Color.White
     CompositionLocalProvider(LocalContentColor provides ink) {
-        Column(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(20.dp))
-            .background(Brush.linearGradient(listOf(if(blue)wash else androidx.compose.ui.graphics.lerp(base,wash,.52f),wash)))
-            .heightIn(min=if(performance)234.dp else if(summary)196.dp else 0.dp).padding(horizontal=18.dp,vertical=if(performance)16.dp else 12.dp),
+        Column(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
+            .background(shades)
+            .heightIn(min=if(performance)234.dp else if(summary)196.dp else 0.dp).padding(horizontal=18.dp,vertical=if(summary)15.dp else 12.dp),
             verticalArrangement=if(summary)Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp),content=content)
     }
 }

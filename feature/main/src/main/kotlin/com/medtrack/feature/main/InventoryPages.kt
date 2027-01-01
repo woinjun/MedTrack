@@ -213,7 +213,7 @@ internal fun StockForm(repo:SalesRepository,back:()->Unit,terminal:String?=null,
 internal fun TerminalChoices(title:String,rows:List<DirectoryItem>,selected:Set<String>,close:()->Unit,save:(Set<String>)->Unit){
     var query by remember {mutableStateOf("")}
     var draft by remember {mutableStateOf(selected)}
-    val list=rows.filter {it.name.contains(query.trim(),true)}.sortedBy {it.kind!=Kind.HOSPITAL}
+    val list=remember(rows,query){rows.filter {it.name.contains(query.trim(),true)}.sortedBy {it.kind!=Kind.HOSPITAL}}
     Sheet(title,close){
         ManagementSearch("搜索终端",query){query=it}
         Row {

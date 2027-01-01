@@ -12,7 +12,7 @@
 ![Android 10 及以上](https://img.shields.io/badge/Android-10%2B-15836C)
 [![Android checks](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml)
 
-**[下载 2.2.2 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v2.2.2/MedTrack-2.2.2.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)
+**[下载 2.2.3 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v2.2.3/MedTrack-2.2.3.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)
 
 </div>
 
@@ -22,7 +22,13 @@
 | :---: | :---: | :---: |
 | ![产品看板](docs/screenshots/home.png) | ![按医院查看纯销](docs/screenshots/sales.png) | ![核对医院未结余额](docs/screenshots/balance.png) |
 
-## 2.2.2 深海蓝看板
+## 2.2.3 更新
+
+- **设置随改随存。** 药店销售、进货管理和库存管理按当前产品独立生效。选择进货或盘点终端后点一次「确定」即可，关闭弹窗会放弃本次勾选。
+- **更容易辨认业务对象。** 医院、药店、医生和科室采用不同的图标。纯销、进货与结算分别使用浅天蓝、浅青蓝和浅靛蓝。
+- **减少重复处理。** 只写入发生变化的终端关联，复用未变化的业绩和账本汇总，缓存月度折线图路径。
+
+## 深海蓝看板
 
 - 本月业绩、月度趋势和未结算各自独立。医院和药店用不同图标标识。
 - 点击圆环设置当月目标，点击业绩数字查看明细。超过目标时圆环保持满格，百分比显示实际完成率。

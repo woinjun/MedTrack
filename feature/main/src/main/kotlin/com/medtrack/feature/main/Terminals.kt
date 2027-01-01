@@ -14,7 +14,7 @@ import com.medtrack.database.*
 import kotlinx.coroutines.*
 
 internal val Kind.terminalLabel get()=if(this==Kind.PHARMACY)"药店" else "医院"
-internal val Kind.terminalIcon get()=if(this==Kind.PHARMACY)Icons.Outlined.LocalPharmacy else Icons.Outlined.Domain
+internal val Kind.terminalIcon get()=if(this==Kind.PHARMACY)PharmacyMark else HospitalMark
 private val DirectoryItem.visibleTerminal get()=kind!=Kind.PHARMACY || !isPharmacyHeader(name)
 private val kinds=listOf(Kind.HOSPITAL,Kind.PHARMACY)
 
@@ -134,7 +134,7 @@ internal fun TerminalPicker(pharmacyOnly:Boolean,allowPharmacy:Boolean,selected:
 internal fun Channel(outlet:String?,hospital:String?,go:(String)->Unit,set:(String?)->Unit){
     val d=LocalDesk.current
     var pick by remember {mutableStateOf(false)}
-    Selector("药店（选填）",d.names[outlet]?:if(hospital==null)"请先选择客户" else "默认医院",Icons.Outlined.LocalPharmacy){
+    Selector("药店（选填）",d.names[outlet]?:if(hospital==null)"请先选择客户" else "默认医院",PharmacyMark){
         if(hospital!=null)pick=true
     }
     if(pick)TerminalPicker(true,true,outlet.orEmpty(),{pick=false},{pick=false;go("pharmacies")},hospital){

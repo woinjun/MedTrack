@@ -46,7 +46,7 @@ private fun SourceRow(pharmacy:Boolean,selected:Int,choose:(Int)->Unit){
     val colors=MaterialTheme.colorScheme
     val ink=if(pharmacy)Color(0xff097c69) else Color(0xff1263cd)
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        Icon(kind.terminalIcon,null,tint=colors.primary,modifier=Modifier.size(21.dp))
+        Icon(kind.terminalIcon,null,tint=markTint(kind.terminalIcon),modifier=Modifier.size(21.dp))
         Text(kind.terminalLabel,fontWeight=FontWeight.SemiBold,modifier=Modifier.widthIn(min=40.dp))
         Row(Modifier.weight(1f).selectableGroup().clip(RoundedCornerShape(13.dp)).background(colors.background).padding(4.dp)){
             listOf("纯销","进货").forEachIndexed {i,label->
@@ -67,43 +67,51 @@ private fun SourceRow(pharmacy:Boolean,selected:Int,choose:(Int)->Unit){
 internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>,compact:Boolean=false,open:((String)->Unit)?=null){
     val d=LocalDesk.current
     if(!d.mode.channels && !compact)return
-    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
-        val parts=buildList {
+    val parts=remember(rule,rows,d.mode.channels){
+        var inside=0L
+        var outside=0L
+        var orders=0L
+        for(row in rows){
             if(rule?.paired==true){
-                if(rule.inside!=2)add(sourceLabel(false,rule.inside) to rows.filterNot {it.pharmacy})
-                if(d.mode.channels && rule.outside!=2)add(sourceLabel(true,rule.outside) to rows.filter {it.pharmacy})
+                if(row.pharmacy)outside+=row.quantity else inside+=row.quantity
             }else{
-            if(rule?.inside==0 || rule?.outside==0)add("进货" to rows.filter {it.order!=null})
-            if(rule==null || rule.inside==1)add("医院纯销" to rows.filter {it.sale!=null && it.shop==null})
-            if(rule==null || rule.outside==1)add("药店纯销" to rows.filter {it.sale!=null && it.shop!=null})
+                if(row.order!=null)orders+=row.quantity
+                if(row.sale!=null){
+                    if(row.shop==null)inside+=row.quantity else outside+=row.quantity
+                }
+            }
         }
+        buildList {
+            if(rule?.paired==true){
+                if(rule.inside!=2)add(sourceLabel(false,rule.inside) to inside)
+                if(d.mode.channels && rule.outside!=2)add(sourceLabel(true,rule.outside) to outside)
+            }else{
+                if(rule?.inside==0 || rule?.outside==0)add("进货" to orders)
+                if(rule==null || rule.inside==1)add("医院纯销" to inside)
+                if(rule==null || rule.outside==1)add("药店纯销" to outside)
+            }
         }
-        parts.forEach { (label,items)->
-            val qty=d.qty(items.sumOf {it.quantity})
-            val cell=Modifier.weight(1f).clip(MaterialTheme.shapes.small)
-                .background(LocalContentColor.current.copy(.045f))
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+        parts.forEach { (label,total)->
+            val symbol=when {
+                label.startsWith("药店")->PharmacyMark
+                label.startsWith("医院")->HospitalMark
+                else->Icons.Outlined.Inventory2
+            }
+            val ink=if(!compact)markTint(symbol) else if(symbol==HospitalMark)Color(0xFFA3EFFF) else Color.White
+            val background=if(compact)Color.White.copy(.06f) else MaterialTheme.colorScheme.surface.copy(.58f)
+            Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(background)
                 .then(if(open!=null)Modifier.heightIn(min=48.dp).clickable {open(label)} else Modifier)
-                .padding(8.dp,5.dp)
-            if(compact)Column(cell){
+                .padding(horizontal=9.dp,vertical=6.dp)){
                 Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){
-                    val symbol=when {
-                        label.startsWith("药店")->Icons.Outlined.Storefront
-                        label.startsWith("医院")->Icons.Outlined.Domain
-                        else->Icons.Outlined.Inventory2
-                    }
-                    Icon(symbol,null,Modifier.size(16.dp),tint=if(label.startsWith("医院"))androidx.compose.ui.graphics.Color(0xFFA3EFFF) else LocalContentColor.current)
-                    Text(label,fontSize=13.sp)
+                    Icon(symbol,null,Modifier.size(17.dp),tint=ink)
+                    Text(label,color=hint,fontSize=13.sp)
                 }
                 Row(verticalAlignment=Alignment.CenterVertically){
-                    Text(qty,Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=17.sp)
+                    Text(d.qty(total),Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=17.sp)
                     if(open!=null)Icon(Icons.Outlined.ChevronRight,null,Modifier.size(16.dp),tint=hint)
                 }
-            }else Column(cell){
-                Row(verticalAlignment=Alignment.CenterVertically){
-                    Text(label,color=hint,fontSize=13.sp,modifier=Modifier.weight(1f))
-                    if(open!=null)Icon(Icons.Outlined.ChevronRight,null,Modifier.size(16.dp),tint=hint)
-                }
-                Text(qty,fontWeight=FontWeight.SemiBold)
             }
         }
     }
@@ -245,7 +253,7 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit,o
                 BadgeIcon(p.symbol);Text(p.full,fontWeight=FontWeight.Bold)
             }
             HorizontalDivider()
-            Selector("归属终端",terminal?.name.orEmpty(),terminal?.kind?.terminalIcon?:Icons.Outlined.Storefront){pick=true}
+            Selector("归属终端",terminal?.name.orEmpty(),terminal?.kind?.terminalIcon?:HospitalMark){pick=true}
             Selector("进货日期",periodLabel(period),Icons.Outlined.DateRange){calendar=true}
         }}
         item {Paper {Input("进货量 "+p.unit,quantity){quantity=it}}}
@@ -286,71 +294,106 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit,o
     Failure(error){error=""}
 }
 
+private data class BusinessOptions(
+    val channels:Boolean,val purchases:Boolean,val tracking:Boolean,
+    val links:Set<String>,val excluded:Set<String>
+)
+
 @Composable
 internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
     val d=LocalDesk.current
     val p=d.current
-    var choosing by remember {mutableStateOf(false)}
-    var channels by rememberSaveable(p?.id,d.mode){mutableStateOf(d.mode.channels)}
-    var tracking by rememberSaveable(p?.id,d.tracking){mutableStateOf(d.tracking)}
-    var links by remember(p?.id,d.linked){mutableStateOf(d.linked)}
-    var picking by remember {mutableStateOf(false)}
-    val terminals=d.terminals(channels)
-    var excluded by remember(p?.id,d.excluded){mutableStateOf(d.excluded)}
-    var pickingOrders by remember {mutableStateOf(false)}
-    if(pickingOrders)TerminalChoices("进货终端",terminals,terminals.map {it.id}.toSet()-excluded,{pickingOrders=false}){selected->
-        val visible=terminals.map {it.id}.toSet()
-        excluded=(excluded-visible)+(visible-selected)
-        pickingOrders=false
+    if(p==null){
+        Page("业务管理",back){item {Caption("请先在产品管理中新增产品")}}
+        return
     }
-    if(picking)TerminalChoices("盘点终端",terminals,links,{picking=false}){links=it;picking=false}
-    var purchases by rememberSaveable(p?.id,d.mode){mutableStateOf(d.mode.purchases)}
-    var busy by remember {mutableStateOf(false)}
-    var error by remember {mutableStateOf("")}
-    val scope=rememberCoroutineScope()
-    if(choosing)ProductSheet {choosing=false}
-    Page("业务管理",back){
-        if(p==null){item {Caption("请先在产品管理中新增产品")};return@Page}
-        item {Line(p.name,p.spec,"",p.symbol){choosing=true}}
-        item {Paper {
-            ModeToggle("药店销售",channels){channels=it}
-            HorizontalDivider()
-            ModeToggle("进货管理",purchases){purchases=it}
-            if(purchases)Selector("进货终端","已选 "+terminals.count {it.id !in excluded}+" 家",Icons.Outlined.Inventory2){pickingOrders=true}
-            HorizontalDivider()
-            ModeToggle("库存管理",tracking){tracking=it}
-            if(tracking)Selector("盘点终端","已选 "+terminals.count {it.id in links}+" 家",Icons.Outlined.Inventory2){picking=true}
-        }}
-        item {Caption("底栏预览")}
-        item {
-            var selected by rememberSaveable(purchases){mutableIntStateOf(0)}
-            Box(Modifier.fillMaxWidth().clip(paperShape)){
-                AppDock(purchases,selected,preview=true){selected=it}
+    key(p.id){
+        val context=androidx.compose.ui.platform.LocalContext.current
+        val stored=BusinessOptions(d.mode.channels,d.mode.purchases,d.tracking,d.linked,d.excluded)
+        var pending by remember {mutableStateOf<BusinessOptions?>(null)}
+        var saving by remember {mutableStateOf(false)}
+        var leave by remember {mutableStateOf(false)}
+        var choosing by remember {mutableStateOf(false)}
+        var picker by remember {mutableStateOf("")}
+        var error by remember {mutableStateOf("")}
+        val scope=rememberCoroutineScope()
+        val options=pending?:stored
+        val terminals=remember(d.directory,options.channels){d.terminals(options.channels)}
+        val visible=remember(terminals){terminals.map {it.id}.toSet()}
+        // Keep optimistic edits until the Room snapshot catches up with the last transaction.
+        LaunchedEffect(stored,pending,saving){
+            if(!saving && stored==pending)pending=null
+        }
+        fun close(){if(saving)leave=true else back()}
+        BackHandler(saving && picker.isEmpty()){leave=true}
+        fun update(next:BusinessOptions){
+            if(!p.active || next==options)return
+            pending=next
+            if(saving)return
+            saving=true
+            scope.launch(Dispatchers.Main.immediate) {
+                var saved=options
+                try {
+                    while(true){
+                        val target=pending?:break
+                        if(saved==target)break
+                        repo.businessSettings(p.id,
+                            channels=target.channels.takeIf {it!=saved.channels},
+                            purchases=target.purchases.takeIf {it!=saved.purchases},
+                            enabled=target.tracking.takeIf {it!=saved.tracking},
+                            terminals=target.links.takeIf {it!=saved.links},
+                            excluded=target.excluded.takeIf {it!=saved.excluded})
+                        saved=target
+                    }
+                }catch(e:CancellationException){throw e}
+                catch(e:Exception){
+                    Diagnostics.record(context,"business.save",e)
+                    pending=saved
+                    leave=false
+                    error="设置未保存，已恢复上一次的选择。请重试。"
+                }finally{saving=false}
+                if(leave)back()
             }
         }
-        item {Paper {
-            Text(YearMonth.now().cn()+" 起生效",fontWeight=FontWeight.Bold)
-            Caption("保存后重新计算本月业绩。之前月份、原始记录和医生结算保持不变。")
-        }}
-        item {Button({
-            busy=true
-            scope.launch(Dispatchers.Main.immediate){
-                try {repo.businessSettings(p.id,channels,purchases,tracking,links,excluded.takeIf {purchases && it!=d.excluded});back()}
-                catch(e:CancellationException){throw e}
-                catch(_:Exception){error="保存失败，请重试"}
-                finally {busy=false}
+        if(choosing)ProductSheet {choosing=false}
+        if(picker.isNotEmpty()){
+            val orders=picker=="进货终端"
+            val checked=if(orders)visible-options.excluded else options.links
+            TerminalChoices(picker,terminals,checked,{picker=""}){ids->
+                picker=""
+                update(if(orders) options.copy(excluded=(options.excluded-visible)+(visible-ids))
+                    else options.copy(links=(options.links-visible)+(ids intersect visible)))
             }
-        },Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=p.active && !busy && (channels!=d.mode.channels || purchases!=d.mode.purchases || tracking!=d.tracking || tracking && links!=d.linked || purchases && excluded!=d.excluded)){Text("保存设置")}}
+        }
+        Page("业务管理",::close){
+            item {Line(p.name,p.spec,"",p.symbol){if(!saving)choosing=true}}
+            item {Paper {
+                ModeToggle("药店销售",options.channels,p.active){update(options.copy(channels=it))}
+                HorizontalDivider()
+                ModeToggle("进货管理",options.purchases,p.active){update(options.copy(purchases=it))}
+                if(options.purchases)Selector("进货终端","已选 "+visible.count {it !in options.excluded}+" 家",Icons.Outlined.Inventory2){if(p.active)picker="进货终端"}
+                HorizontalDivider()
+                ModeToggle("库存管理",options.tracking,p.active){update(options.copy(tracking=it))}
+                if(options.tracking)Selector("盘点终端","已选 "+visible.count {it in options.links}+" 家",Icons.Outlined.Warehouse){if(p.active)picker="盘点终端"}
+            }}
+            item {Caption("底栏预览")}
+            item {
+                var selected by rememberSaveable(options.purchases){mutableIntStateOf(0)}
+                Box(Modifier.fillMaxWidth().clip(paperShape)){
+                    AppDock(options.purchases,selected,preview=true){selected=it}
+                }
+            }
+        }
+        Failure(error){error=""}
     }
-    Failure(error){error=""}
 }
 
 @Composable
-private fun ModeToggle(title:String,checked:Boolean,change:(Boolean)->Unit){
-    Row(Modifier.fillMaxWidth().clickable {change(!checked)},verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+private fun ModeToggle(title:String,checked:Boolean,enabled:Boolean,change:(Boolean)->Unit){
+    Row(Modifier.fillMaxWidth().toggleable(checked,enabled,Role.Switch,change),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
         Column(Modifier.weight(1f).padding(end=12.dp,top=8.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){BadgeIcon(when(title){"药店销售"->Icons.Outlined.LocalPharmacy;"库存管理"->Icons.Outlined.Warehouse;else->Icons.Outlined.Inventory2});Text(title,style=MaterialTheme.typography.titleMedium)}
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){BadgeIcon(when(title){"药店销售"->PharmacyMark;"库存管理"->Icons.Outlined.Warehouse;else->Icons.Outlined.Inventory2});Text(title,style=MaterialTheme.typography.titleMedium)}
         }
-        Switch(checked,change)
+        Switch(checked,null,enabled=enabled)
     }
 }

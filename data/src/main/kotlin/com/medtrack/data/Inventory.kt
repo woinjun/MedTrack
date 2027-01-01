@@ -17,25 +17,38 @@ val SalesRepository.inventory get()=with(db.stock()){
     }
 }
 
-suspend fun SalesRepository.businessSettings(product:String,channels:Boolean,purchases:Boolean,
-    enabled:Boolean,terminals:Set<String>,excluded:Set<String>?=null)=db.withTransaction {
-    val mode=settingsFor(product).mode()
+// Null leaves the corresponding setting untouched. Disabling tracking keeps its links.
+suspend fun SalesRepository.businessSettings(product:String,channels:Boolean?=null,purchases:Boolean?=null,
+    enabled:Boolean?=null,terminals:Set<String>?=null,excluded:Set<String>?=null)=db.withTransaction {
     require(db.sales().product(product)?.active==true)
-    if(channels!=mode.channels || purchases!=mode.purchases)setBusiness(product,channels,purchases)
+    if(channels!=null || purchases!=null){
+        val mode=settingsFor(product).mode()
+        val shops=channels?:mode.channels
+        val orders=purchases?:mode.purchases
+        if(shops!=mode.channels || orders!=mode.purchases)setBusiness(product,shops,orders)
+    }
     val dao=db.stock()
-    if(excluded!=null || enabled){
+    val links=terminals?.takeUnless {enabled==false}
+    if(excluded!=null || links!=null){
         val valid=dao.terminalIds().toSet()
-        require(valid.containsAll(excluded.orEmpty()) && (!enabled || valid.containsAll(terminals)))
+        require(valid.containsAll(excluded.orEmpty()) && valid.containsAll(links.orEmpty()))
     }
     if(excluded!=null){
-        dao.resetPurchases(product)
-        dao.exclude(excluded.map {PurchaseExclusion(product,it)})
+        val before=dao.excludedIds(product).toSet()
+        if(before!=excluded){
+            dao.removeExclusions((before-excluded).map {PurchaseExclusion(product,it)})
+            dao.exclude((excluded-before).map {PurchaseExclusion(product,it)})
+        }
     }
-    if(enabled){
-        dao.enable(StockProduct(product))
-        dao.unlink(product)
-        dao.link(terminals.map {StockLink(product,it)})
-    }else dao.disable(product)
+    if(enabled==true)dao.enableIfMissing(StockProduct(product))
+    if(enabled==false)dao.disable(product)
+    if(links!=null){
+        val before=dao.linkedIds(product).toSet()
+        if(before!=links){
+            dao.removeLinks((before-links).map {StockLink(product,it)})
+            dao.link((links-before).map {StockLink(product,it)})
+        }
+    }
 }
 
 suspend fun SalesRepository.takeStock(product:String,day:String,values:Map<String,Long>,

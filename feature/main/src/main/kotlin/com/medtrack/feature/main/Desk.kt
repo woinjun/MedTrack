@@ -27,6 +27,7 @@ import java.time.*
 import kotlinx.coroutines.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.SolidColor
@@ -64,7 +65,7 @@ private val tablet=ImageVector.Builder("Tablet",24.dp,24.dp,24f,24f).apply {
 internal val glyphs=listOf(Icons.Outlined.Vaccines,capsule,tablet,Icons.Outlined.Medication,Icons.Outlined.WaterDrop)
 internal val Product.symbol get()=glyphs.getOrNull(glyph?:0)?:glyphs.first()
 internal val Product.full get()=listOf(name,spec).filter {it.isNotBlank()}.joinToString(" · ")+(if(active)"" else "（已删除）")
-internal class Desk(selected:String,val products:List<Product>,val all:List<Sale>,val rates:List<ProductRate>,val entries:List<BookEntry>,val people:List<Customer>,val directory:List<DirectoryItem>,val rules:List<PerformanceRule>,val orders:List<Purchase>,val defaults:List<BusinessMode>,val overrides:List<ProductMode>,val stock:Inventory=Inventory(),val select:(String)->Unit) {
+internal class Desk(selected:String,val products:List<Product>,val all:List<Sale>,val rates:List<ProductRate>,val entries:List<BookEntry>,val people:List<Customer>,val directory:List<DirectoryItem>,val rules:List<PerformanceRule>,val orders:List<Purchase>,val defaults:List<BusinessMode>,val overrides:List<ProductMode>,val stock:Inventory=Inventory(),previous:Desk?=null,val select:(String)->Unit) {
     val current=products.find {it.id==selected}?:products.firstOrNull {it.active}
     fun settings(id:String)=defaults.forProduct(id,overrides)
     val modes=settings(current?.id.orEmpty())
@@ -76,15 +77,15 @@ internal class Desk(selected:String,val products:List<Product>,val all:List<Sale
     val tracked=if(tracking)terminals(mode.channels).filter {it.id in linked}.sortedBy {it.kind!=Kind.HOSPITAL} else emptyList()
     val counts=stock.counts.filter {it.product==current?.id}.groupBy {it.terminal}
     val latest=tracked.mapNotNull {counts[it.id]?.firstOrNull()}
-    val rows=all.filter {it.product==current?.id}
+    val rows:List<Sale> = previous?.takeIf {it.current?.id==current?.id && it.all===all}?.rows?:all.filter {it.product==current?.id}
     val pharmacies=directory.filter {it.kind==Kind.PHARMACY}.map {it.id}.toSet()
-    val productOrders=orders.filter {it.product==current?.id}
-    val activity=activityRows(current?.id.orEmpty(),rows,productOrders,pharmacies)
+    val productOrders:List<Purchase> = previous?.takeIf {it.current?.id==current?.id && it.orders===orders}?.productOrders?:orders.filter {it.product==current?.id}
+    val activity:List<ActivityRow> = previous?.takeIf {it.rows===rows && it.productOrders===productOrders && it.pharmacies==pharmacies}?.activity?:activityRows(current?.id.orEmpty(),rows,productOrders,pharmacies)
     val stockActivity=if(tracking)activity.groupBy {it.stockTerminal()} else emptyMap()
-    val performance=activity.performance(current?.id.orEmpty(),rules,modes)
-    val bills=entries.filter {it.product==current?.id}
-    val balances=positions(current?.id.orEmpty(),rows,rates,bills)
-    val missing=rows.count {it.lockedPrice==null && it.earned(rates)==null}
+    val performance:List<ActivityRow> = previous?.takeIf {it.current?.id==current?.id && it.activity===activity && it.rules===rules && it.modes==modes}?.performance?:activity.performance(current?.id.orEmpty(),rules,modes)
+    val bills:List<BookEntry> = previous?.takeIf {it.current?.id==current?.id && it.entries===entries}?.bills?:entries.filter {it.product==current?.id}
+    val balances:Map<String,Position> = previous?.takeIf {it.current?.id==current?.id && it.rows===rows && it.rates===rates && it.bills===bills}?.balances?:positions(current?.id.orEmpty(),rows,rates,bills)
+    val missing:Int = previous?.takeIf {it.rows===rows && it.rates===rates}?.missing?:rows.count {it.lockedPrice==null && it.earned(rates)==null}
     val doctors=people.associateBy {it.id}
     val names=directory.associate {it.id to it.name}
     fun name(id:String)=doctors[id]?.name?:"已归档"
@@ -92,7 +93,7 @@ internal class Desk(selected:String,val products:List<Product>,val all:List<Sale
     fun left(id:String)=balances[id]?.left?:0L
     fun qty(q:Long)=amount(q)+" "+current?.unit.orEmpty()
 }
-internal val LocalDesk=staticCompositionLocalOf<Desk>{error("缺少产品信息")}
+internal val LocalDesk=compositionLocalOf<Desk>{error("缺少产品信息")}
 internal fun balanceText(left:Long)=if(left<0)"超兑 "+displayMoney(-left) else displayMoney(left)
 internal fun YearMonth.cn()="${year}年${monthValue}月"
 
@@ -112,6 +113,14 @@ internal fun Line(title:String,subtitle:String,value:String,icon:ImageVector,act
         if(value.isNotEmpty())Text(value,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary,modifier=Modifier.widthIn(max=150.dp))
         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+@Composable
+internal fun VolumeNumber(quantity:Long){
+    val unit=LocalDesk.current.current?.unit.orEmpty()
+    Text(buildAnnotatedString {
+        append(amount(quantity))
+        withStyle(SpanStyle(fontSize=17.sp,fontWeight=FontWeight.SemiBold)){append(" "+unit)}
+    },fontWeight=FontWeight.Bold,fontSize=34.sp,lineHeight=41.sp,letterSpacing=(-.6).sp)
 }
 @Composable
 internal fun BigNumber(value:String){Text(value,fontWeight=FontWeight.Bold,fontSize=34.sp,lineHeight=41.sp,letterSpacing=(-0.8).sp)}
@@ -134,17 +143,22 @@ internal fun EmptyProducts(go:(String)->Unit){
 @Composable
 private fun Totals(go:(String)->Unit,board:Boolean=false){
     val d=LocalDesk.current
-    val a=d.balances.values
     val labels=listOf("应结算","已结算","未结算")
-    val values=listOf(a.sumOf {it.due},a.sumOf {it.paid},a.sumOf {it.left.coerceAtLeast(0)})
+    val values=remember(d.balances){
+        val a=d.balances.values
+        listOf(a.sumOf {it.due},a.sumOf {it.paid},a.sumOf {it.left.coerceAtLeast(0)})
+    }
     val muted=hint
     Column(Modifier.fillMaxWidth().clickable {go("summary/2")}){
-        if(board)Strip(labels[2]){Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(18.dp))} else Text(labels[2],color=muted)
+        Strip(labels[2]){
+            if(!board)Text(d.current?.full.orEmpty(),Modifier.widthIn(max=155.dp),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,color=hint,fontSize=14.sp)
+            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(18.dp))
+        }
         BigNumber(displayMoney(values[2]))
     }
     HorizontalDivider(color=muted.copy(alpha=.24f))
     Row {repeat(2){i->Column(Modifier.weight(1f).clickable {go("summary/"+i)}){
-        if(board)MetricLabel(labels[i]) else Text(labels[i],fontSize=13.sp,color=muted)
+        MetricLabel(labels[i])
         Text(displayMoney(values[i]),fontWeight=FontWeight.Bold,fontSize=17.sp)
     }}}
     if(d.missing>0)Text("${d.missing} 笔销量缺少结算价，暂未计入应结算",fontSize=13.sp,modifier=Modifier.clickable {go("productEdit/"+d.current?.id)})
@@ -157,14 +171,14 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
     var calendar by remember {mutableStateOf(false)}
     val now=YearMonth.parse(period.take(7))
     val monthly=period.length==7
-    val selectedRows=remember(d,period){d.performance.filter {if(monthly)it.month==period else it.start>=period.take(10) && it.end<=period.takeLast(10)}}
+    val selectedRows=remember(d.performance,period){d.performance.filter {if(monthly)it.month==period else it.start>=period.take(10) && it.end<=period.takeLast(10)}}
     val policy=d.modes.mode(period.take(7)).resolve(d.rules.policy(p?.id.orEmpty(),period.take(7)))
     val title=if(!monthly)"期间业绩" else if(now==YearMonth.now())"本月业绩" else "月度业绩"
     val goals=repo?.goals?.collectAsState(emptyList())?.value.orEmpty()
     val key="product:"+p?.id
     val target=goals.firstOrNull {it.month==now.toString() && it.unit==key}?.quantity
-    val amounts=remember(d){d.performance.groupBy {it.month}.mapValues {it.value.sumOf {s->s.quantity}}}
-    val q=selectedRows.sumOf {it.quantity}
+    val amounts=remember(d.performance){d.performance.groupingBy {it.month}.fold(0L){sum,row->sum+row.quantity}}
+    val q=remember(selectedRows){selectedRows.sumOf {it.quantity}}
     val ratio=target?.takeIf {it>0}?.let {q.toFloat()/it}
     var choosing by remember {mutableStateOf(false)}
     var saving by remember {mutableStateOf(false)}
@@ -247,7 +261,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
                 Text(year.toString()+"年")
                 IconButton({year++},enabled=year<9999){Icon(Icons.Outlined.Add,"下一年")}
             }}
-            val data=(1..12).map {amounts[YearMonth.of(year,it).toString()]?:0L}
+            val data=remember(amounts,year){(1..12).map {amounts[YearMonth.of(year,it).toString()]?:0L}}
             MonthlyLine(data,if(now.year==year)now.monthValue else 0){monthClick(YearMonth.of(year,it).toString())}
             Caption("全年合计  "+d.qty(data.sum()))
         }}
@@ -262,17 +276,21 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
 @Composable
 internal fun Settlement(go:(String)->Unit){
     val d=LocalDesk.current
-    val groups=d.balances.keys.groupBy {d.doctors[it]?.hospital?:"unknown"}
+    val groups=remember(d.balances,d.doctors){
+        d.balances.keys.groupBy {d.doctors[it]?.hospital?:"unknown"}.map { (id,ids)->
+            Triple(id,ids,ids.sumOf {d.left(it).coerceAtLeast(0)})
+        }.sortedByDescending {it.third}
+    }
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing){
         val p=d.current
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
-        item {Hero(blue=true,summary=true) {Text(p.full,color=hint,fontSize=14.sp);Totals(go)}}
+        item {Hero(blue=true,summary=true) {Totals(go)}}
         item {Text("各医院未结算",style=MaterialTheme.typography.titleMedium)}
         if(groups.isEmpty())item {Caption("暂无记录")}
-        items(groups.toList().sortedByDescending {it.second.sumOf {k->d.left(k).coerceAtLeast(0)}}){(id,ids)->
+        items(groups,key={it.first}){(id,ids,total)->
             val over=ids.sumOf {(-d.left(it)).coerceAtLeast(0)}
             Line(d.names[id]?:"未设置医院","${ids.size} 位医生"+if(over>0)" · 超兑 "+displayMoney(over) else "",
-                displayMoney(ids.sumOf {d.left(it).coerceAtLeast(0)}),Icons.Outlined.Domain){go("hospitalBalance/"+id)}
+                displayMoney(total),HospitalMark){go("hospitalBalance/"+id)}
         }
     }
 }
@@ -287,7 +305,7 @@ internal fun Balances(route:String,id:String,go:(String)->Unit,back:()->Unit){
     Page(label,back){
         item {Hero {Text(d.current?.full.orEmpty()+" · "+if(hospital)"未结算" else label);BigNumber(displayMoney(rows.sumOf {it.second.coerceAtLeast(0)}))}}
         if(rows.isEmpty())item {Caption("暂无记录")}
-        items(rows){(key,v)->Line(d.name(key),d.info(key),balanceText(v),Icons.Outlined.Person){go("account/"+key)}}
+        items(rows,key={it.first}){(key,v)->Line(d.name(key),d.info(key),balanceText(v),DoctorMark){go("account/"+key)}}
     }
 }
 
@@ -323,27 +341,36 @@ private fun MonthlyLine(data:List<Long>,selected:Int,open:(Int)->Unit){
     val line=if(MaterialTheme.colorScheme.background.luminance()<.45f)Color(0xFF79BCFF) else Color(0xFF3182DF)
     val paper=MaterialTheme.colorScheme.surface
     Box(Modifier.fillMaxWidth()){
-        Canvas(Modifier.fillMaxWidth().height(96.dp).padding(vertical=7.dp)){
+        Spacer(Modifier.fillMaxWidth().height(96.dp).padding(vertical=7.dp).drawWithCache {
             val max=data.max().coerceAtLeast(1)
             val points=data.mapIndexed {i,v->Offset(size.width*(i+.5f)/12,size.height*(1-v.toFloat()/max))}
-            for(i in 0..2){
-                val y=size.height*i/2
-                drawLine(line.copy(.23f),Offset(0f,y),Offset(size.width,y),pathEffect=PathEffect.dashPathEffect(floatArrayOf(6f,8f)))
+            val dash=PathEffect.dashPathEffect(floatArrayOf(6f,8f))
+            val curve=Path().apply {
+                moveTo(points.first().x,points.first().y)
+                for(i in 1 until points.size)lineTo(points[i].x,points[i].y)
             }
             val fill=Path().apply {
-                moveTo(points.first().x,size.height)
-                points.forEach {lineTo(it.x,it.y)}
+                addPath(curve)
                 lineTo(points.last().x,size.height)
+                lineTo(points.first().x,size.height)
                 close()
             }
-            drawPath(fill,Brush.verticalGradient(listOf(line.copy(.23f),line.copy(.02f))))
-            points.zipWithNext {a,b->drawLine(line,a,b,2.5.dp.toPx(),StrokeCap.Round)}
-            points.forEachIndexed {i,pt->
-                if(i+1==selected)drawCircle(line.copy(.17f),9.dp.toPx(),pt)
-                drawCircle(if(i+1==selected)paper else line,if(i+1==selected)6.dp.toPx() else 3.dp.toPx(),pt)
-                drawCircle(if(i+1==selected)line else paper,if(i+1==selected)4.dp.toPx() else 1.6.dp.toPx(),pt)
+            val fade=Brush.verticalGradient(listOf(line.copy(.23f),line.copy(.02f)))
+            val stroke=Stroke(2.5.dp.toPx(),cap=StrokeCap.Round,join=StrokeJoin.Round)
+            onDrawBehind {
+                for(i in 0..2){
+                    val y=size.height*i/2
+                    drawLine(line.copy(.23f),Offset(0f,y),Offset(size.width,y),pathEffect=dash)
+                }
+                drawPath(fill,fade)
+                drawPath(curve,line,style=stroke)
+                points.forEachIndexed {i,pt->
+                    if(i+1==selected)drawCircle(line.copy(.17f),9.dp.toPx(),pt)
+                    drawCircle(if(i+1==selected)paper else line,if(i+1==selected)6.dp.toPx() else 3.dp.toPx(),pt)
+                    drawCircle(if(i+1==selected)line else paper,if(i+1==selected)4.dp.toPx() else 1.6.dp.toPx(),pt)
+                }
             }
-        }
+        })
         val desk=LocalDesk.current
         Row {data.forEachIndexed {i,v->
             val month=i+1

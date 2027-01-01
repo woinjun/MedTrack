@@ -1,3 +1,11 @@
+# Medtrack 2.2.3 验证记录
+
+- 执行 testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease。152 项通过，零失败、零跳过。数据模块仍有 3 条 KTX 建议。
+- Android 10 和 15 的 Robolectric 用例覆盖取消选择后重开、进货终端确定后立刻返回、连续切换开关、关闭进货后单独盘点。回归时发现延迟返回曾在非主线程执行，修正后完整测试通过。
+- 新增业务设置事务用例，核对关闭再启用后的终端关联、模块隔离、无效终端回滚和进货排除项清除。数据库结构仍为 16。
+- 使用虚构账本生成 Android 界面截图。未在实体设备测量帧率、检查系统安装或连接真实 WebDAV 服务。
+- 正式包 com.medtrack.app，版本码 31。zipalign 与 apksigner 校验通过，签名证书与 2.2.2 一致。
+
 # Medtrack 2.2.2 验证记录
 
 - Gradle 完成 testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease。150 项通过，无失败或跳过。数据模块保留 3 条 KTX 建议，版本链接图标有既有弃用提示。

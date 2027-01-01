@@ -38,14 +38,17 @@ internal fun ProductSheet(close:()->Unit){
     var search by remember {mutableStateOf("")}
     var history by remember {mutableStateOf(d.products.none {it.active})}
     val currentMonth=YearMonth.now()
-    val totals=d.all.filter {it.month==currentMonth.toString()}.groupBy {it.product}.mapValues {it.value.sumOf {r->r.quantity}}
+    val totals=remember(d.all,currentMonth){
+        val month=currentMonth.toString()
+        d.all.asSequence().filter {it.month==month}.groupingBy {it.product}.fold(0L){sum,row->sum+row.quantity}
+    }
     Sheet("切换产品",close){
         Strip("产品名称"){Caption(currentMonth.cn()+if(d.mode.purchases)" · 纯销" else " · 销量")}
         if(d.products.any {!it.active})Segments(listOf("在用","已删除"),if(history)1 else 0){history=it==1}
         if(history)Caption("仅查看历史记录。恢复产品后可继续录入。")
         Input("搜索产品名称或规格",search){search=it}
         LazyColumn(Modifier.heightIn(max=420.dp)){
-            items(d.products.filter {it.active!=history && it.full.contains(search.trim(),true)}){p->
+            items(d.products.filter {it.active!=history && it.full.contains(search.trim(),true)},key={it.id}){p->
                 Line(p.name,listOfNotNull(p.spec.takeIf {it.isNotBlank()},"已选".takeIf {p==d.current}).joinToString(" · "),amount(totals[p.id]?:0L)+" "+p.unit,p.symbol){d.select(p.id);close()}
             }
         }

@@ -261,6 +261,35 @@ class TransferTest {
         }finally {db.close()}
     }
 
+    @Test fun immediateBusinessChangesAreIsolated()=runBlocking {
+        val db=open()
+        try {
+            val repo=SalesRepository(db)
+            val p=Product(name="即时保存")
+            repo.product(p)
+            val h=DirectoryItem(kind=Kind.HOSPITAL,name="医院")
+            val shop=DirectoryItem(kind=Kind.PHARMACY,name="药店",parent=h.id)
+            val contacts=ContactRepository(db)
+            contacts.saveItem(h)
+            contacts.saveItem(shop)
+            repo.businessSettings(p.id,true,true,true,setOf(h.id,shop.id),setOf(shop.id))
+            repo.businessSettings(p.id,channels=false)
+            repo.businessSettings(p.id,purchases=false)
+            repo.businessSettings(p.id,enabled=false)
+            repo.businessSettings(p.id,enabled=true)
+            assertEquals(setOf(h.id,shop.id),repo.inventory.first().terminals(p.id))
+            assertEquals(setOf(shop.id),repo.inventory.first().excluded[p.id])
+            repo.businessSettings(p.id,terminals=setOf(shop.id))
+            assertTrue(runCatching {repo.businessSettings(p.id,purchases=true,terminals=setOf("invalid"))}.isFailure)
+            assertEquals(setOf(shop.id),repo.inventory.first().terminals(p.id))
+            assertEquals(false,repo.settingsFor(p.id).mode().purchases)
+            assertEquals(false,repo.settingsFor(p.id).mode().channels)
+            repo.businessSettings(p.id,excluded=emptySet())
+            assertTrue(repo.inventory.first().excluded[p.id].isNullOrEmpty())
+            assertEquals(setOf(shop.id),repo.inventory.first().terminals(p.id))
+        }finally {db.close()}
+    }
+
     @Test fun intervalReviewsAndRollback()=runBlocking {
         val db=open()
         try {

@@ -16,6 +16,11 @@ data class PurchaseExclusion(val product:String,val terminal:String)
 data class StockTarget(val terminal:String,val quantity:Long?,val excluded:Boolean)
 
 @Dao interface StockDao {
+    @Query("SELECT terminal FROM StockLink WHERE product=:product") suspend fun linkedIds(product:String):List<String>
+    @Query("SELECT terminal FROM PurchaseExclusion WHERE product=:product") suspend fun excludedIds(product:String):List<String>
+    @Delete suspend fun removeLinks(rows:List<StockLink>)
+    @Delete suspend fun removeExclusions(rows:List<PurchaseExclusion>)
+    @Insert(onConflict=OnConflictStrategy.IGNORE) suspend fun enableIfMissing(row:StockProduct)
     @Query("SELECT id FROM DirectoryItem WHERE kind IN ('HOSPITAL','PHARMACY')")
     suspend fun terminalIds():List<String>
     @Query("""SELECT l.terminal,c.quantity,(x.terminal IS NOT NULL) AS excluded

@@ -5,6 +5,8 @@ import androidx.compose.animation.core.tween
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.core.content.edit
@@ -21,6 +23,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
@@ -66,7 +69,9 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     val prefs=remember {context.getSharedPreferences("medtrack.selection",android.content.Context.MODE_PRIVATE)}
     var selected by rememberSaveable {mutableStateOf(prefs.getString("product","").orEmpty())}
     val products=sales?.products?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
-    val lines=sales?.lines?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+    val lines=remember(sales){
+        sales?.lines?.map { batch->batch.filter {it.counted}.map {it.sale} }?.flowOn(Dispatchers.Default)
+    }?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val rates=sales?.rates?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val entries=sales?.entries?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val people=contacts?.people?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
@@ -79,7 +84,8 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     var history by rememberSaveable {mutableStateOf("")}
     val snapshot by produceState<Desk?>(null,selected,history,products,lines,rates,entries,people,directory,rules,orders,modes,overrides,stock) {
         val current=history.ifEmpty {selected.takeIf {id->products.any {it.id==id && it.active}}.orEmpty()}
-        value=withContext(Dispatchers.Default){Desk(current,products,lines.filter {it.counted}.map {it.sale},rates,entries,people,directory,rules,orders,modes,overrides,stock){id->
+        val previous=value
+        value=withContext(Dispatchers.Default){Desk(current,products,lines,rates,entries,people,directory,rules,orders,modes,overrides,stock,previous){id->
             if(products.any {it.id==id && !it.active})history=id
             else {history="";selected=id;prefs.edit {putString("product",id)}}
         }}
@@ -273,7 +279,7 @@ internal fun SettingLink(title:String,icon:ImageVector,detail:String="",external
             Text(title,style=MaterialTheme.typography.labelLarge)
             if(detail.isNotEmpty())Caption(detail)
         }
-        Icon(if(external)Icons.Outlined.OpenInNew else Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,
+        Icon(if(external)Icons.AutoMirrored.Outlined.OpenInNew else Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,
             Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -292,9 +298,9 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
         }
         item {SectionLabel("基础资料")}
         item { MenuGroup {
-            SettingLink("客户管理",Icons.Outlined.People){onNavigate("customers")}
+            SettingLink("客户管理",DoctorMark){onNavigate("customers")}
             MenuDivider()
-            SettingLink("终端管理",Icons.Outlined.Storefront){onNavigate("terminals")}
+            SettingLink("终端管理",HospitalMark){onNavigate("terminals")}
             MenuDivider()
             SettingLink("产品管理",Icons.Outlined.Inventory2){onNavigate("products")}
         }}

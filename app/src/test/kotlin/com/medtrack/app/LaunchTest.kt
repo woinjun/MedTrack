@@ -348,9 +348,13 @@ class LaunchTest {
 
     @Test fun purchaseTerminalSelection(){
         createProduct();addCustomer()
-        settings();click("业务管理");click("进货终端");click("星河医院");click("确定 · 0 家")
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存设置"))
-        click("保存设置")
+        settings();click("业务管理");click("进货终端");click("星河医院")
+        compose.onNodeWithContentDescription("关闭").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(5000){compose.onAllNodesWithText("进货终端").fetchSemanticsNodes().size==1}
+        click("进货终端");compose.onNodeWithText("确定 · 1 家").assertIsDisplayed()
+        click("星河医院");click("确定 · 0 家")
+        compose.onNodeWithText("保存设置").assertDoesNotExist()
+        back()
         compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
         back()
         compose.onNodeWithTag("add").performClick()
@@ -367,8 +371,8 @@ class LaunchTest {
         createProduct();addCustomer()
         settings();click("业务管理");click("进货管理");click("库存管理");click("盘点终端")
         click("星河医院");click("确定 · 1 家")
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存设置"))
-        click("保存设置")
+        compose.onNodeWithText("保存设置").assertDoesNotExist()
+        back()
         compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
         back()
         compose.onNodeWithTag("add").performClick()
@@ -389,8 +393,10 @@ class LaunchTest {
     @Test fun compactBusiness(){
         createProduct()
         settings();click("业务管理");click("药店销售");click("进货管理")
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存设置"))
-        click("保存设置");click("终端管理")
+        compose.onNodeWithText("保存设置").assertDoesNotExist()
+        compose.onNodeWithContentDescription("返回").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.waitUntil(10000){compose.onNodeWithText("终端管理").isDisplayed()}
+        click("终端管理")
         compose.onNodeWithText("药店").assertDoesNotExist()
         compose.onNodeWithText("新增医院").assertIsDisplayed()
         back();click("数据管理")
