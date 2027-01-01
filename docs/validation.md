@@ -1,3 +1,13 @@
+# Medtrack 3.2.1 验证记录
+
+- testDebugUnitTest、:core:model:test、lintDebug、:app:assembleRelease 均成功。162 项测试通过，0 失败、0 跳过。Lint 无错误，6 条非阻断建议。
+- Room 19 增加终端考核范围与月度指标。数据库模块 38 项测试通过，覆盖从 18 升级和保留客户排序。加密备份格式 18，验证名单、空名单、未指定药店、总目标与终端目标恢复。
+- 测试核对医院进货 150、药店纯销 40 的组合业绩为 190，排除药店后为 150，原始纯销与进货分别保留 160、210。另测期初超兑、转入转出、整月入账日、待定价和选择性显示明细。
+- Android 10 和 15 的 Robolectric 用例覆盖修改总目标和保存考核来源后的看板结果。Android 15 Compose 截图使用虚构数据，覆盖趋势、产品管理、业绩管理和对账单预览。
+- Node.js 24 运行 scripts/volume-check.mjs，Room 19 内存库核对 10 万条纯销、2 万条进货、5 万条账务、1 万条盘点，以及排序与数据库完整性。未测量实体设备帧率。
+- 正式 APK 包名 com.medtrack.app，版本码 34。已核验对齐、包名、版本和签名，证书与 3.0.0 一致。SHA-256 为 91e7f8acc7be81144630ab6b36d16c8f3d1559ab653f3a0ad668a553fdbbc504。
+- 未接入实体 Android 设备，未验证实体手机覆盖安装、相册写入、系统分享接收端和真实 WebDAV 服务。参见[真机复测清单](device-acceptance.md)。
+
 # Medtrack 3.0.0 验证记录
 
 - 执行 testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease。158 项测试通过，0 失败、0 跳过。Lint 无错误，7 条提示涉及 Kotlin 扩展用法、Compose 命名和 Modifier 工厂。

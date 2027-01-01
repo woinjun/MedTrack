@@ -75,6 +75,12 @@ internal fun Paper(content:@Composable ColumnScope.()->Unit){
 }
 @Composable
 internal fun Line(title:String,subtitle:String,value:String,icon:ImageVector,action:()->Unit){
+    LineWithAction(title,subtitle,value,icon,action){
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+@Composable
+internal fun LineWithAction(title:String,subtitle:String,value:String,icon:ImageVector,action:()->Unit,trailing:@Composable ()->Unit){
     Row(Modifier.fillMaxWidth().clip(paperShape).background(MaterialTheme.colorScheme.surface).clickable(onClick=action).padding(horizontal=14.dp,vertical=if(subtitle.isBlank())10.dp else 13.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         BadgeIcon(icon)
@@ -83,7 +89,7 @@ internal fun Line(title:String,subtitle:String,value:String,icon:ImageVector,act
             if(subtitle.isNotBlank())Caption(subtitle)
         }
         if(value.isNotEmpty())Text(value,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary,modifier=Modifier.widthIn(max=150.dp))
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+        trailing()
     }
 }
 @Composable
@@ -105,11 +111,9 @@ internal fun Strip(title:String,action:@Composable ()->Unit){
 }
 @Composable
 internal fun EmptyProducts(go:(String)->Unit){
-    var choosing by remember {mutableStateOf(false)}
     val history=LocalDesk.current.products.isNotEmpty()
-    if(choosing)ProductSheet {choosing=false}
     Paper {Text(if(history)"暂无在用产品" else "还没有产品",fontWeight=FontWeight.Bold);Caption("添加产品和结算价后，即可按产品记录销量与结算。")
-        if(history)TextButton({choosing=true}){Text("查看历史产品")}
+        if(history)TextButton({go("products")}){Text("查看历史产品")}
         Button({go("product")},Modifier.fillMaxWidth()){Text("新增产品")}}
 }
 @Composable
@@ -133,45 +137,28 @@ private fun Totals(go:(String)->Unit,board:Boolean=false){
     if(d.missing>0)Text("${d.missing} 笔销量缺少结算价，暂未计入应结算",fontSize=13.sp,modifier=Modifier.clickable {go("productEdit/"+d.current?.id)})
 }
 @Composable
-internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(String)->Unit){
+internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
     val d=LocalDesk.current
     val p=d.current
     var period by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
     var calendar by remember {mutableStateOf(false)}
     val now=YearMonth.parse(period.take(7))
     val monthly=period.length==7
-    val selectedRows=remember(d.performance,period){d.performance.filter {if(monthly)it.month==period else it.start>=period.take(10) && it.end<=period.takeLast(10)}}
+    val selectedRows=remember(d.performance,period){
+        val start=period.take(10)
+        val end=period.takeLast(10)
+        if(monthly)d.months[period].orEmpty() else d.performance.filter {it.start>=start && it.end<=end}
+    }
     val policy=d.modes.mode(period.take(7)).resolve(d.rules.policy(p?.id.orEmpty(),period.take(7)))
     val title=if(!monthly)"期间业绩" else if(now==YearMonth.now())"本月业绩" else "月度业绩"
-    val goals=repo?.goals?.collectAsState(emptyList())?.value.orEmpty()
-    val key="product:"+p?.id
-    val target=goals.firstOrNull {it.month==now.toString() && it.unit==key}?.quantity
-    val amounts=remember(d.performance){d.performance.groupingBy {it.month}.fold(0L){sum,row->sum+row.quantity}}
+    val target=d.plan.totals[now.toString()]
+    val amounts=d.monthly
     val q=remember(selectedRows){selectedRows.sumOf {it.quantity}}
     val ratio=target?.takeIf {it>0}?.let {q.toFloat()/it}
-    var choosing by remember {mutableStateOf(false)}
-    var saving by remember {mutableStateOf(false)}
-    var failed by remember {mutableStateOf(false)}
-    var edit by remember(p?.id) {mutableStateOf<String?>(null)}
     var year by rememberSaveable {mutableIntStateOf(now.year)}
-    val scope=rememberCoroutineScope()
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing) {
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
         item {
-            val colors=MaterialTheme.colorScheme
-            Row(Modifier.fillMaxWidth().clip(paperShape).background(colors.surface).clickable {choosing=true}.padding(14.dp,9.dp),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                Icon(p.symbol,null,Modifier.background(colors.primaryContainer,RoundedCornerShape(10.dp)).padding(7.dp).size(20.dp),tint=colors.primary)
-                Row(Modifier.weight(1f),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
-                    Text(p.name,Modifier.weight(1f,false),fontWeight=FontWeight.SemiBold)
-                    val detail=if(p.active)listOf(p.spec,p.unit).filter {it.isNotBlank()}.joinToString(" / ") else "已删除 · 仅查看历史"
-                    Text(detail,Modifier.widthIn(max=132.dp),fontSize=13.sp,color=colors.onSurfaceVariant)
-                }
-                Icon(Icons.Outlined.KeyboardArrowDown,"切换产品",Modifier.size(19.dp),tint=colors.onSurfaceVariant)
-            }
-        }
-        item {
-            val setGoal={ failed=false; edit=target?.let {amount(it)}.orEmpty() }
             Column(Modifier.fillMaxWidth().testTag("primary-performance").heightIn(min=244.dp).background(Brush.linearGradient(listOf(Color(0xFF203E78),Color(0xFF2663A8))),RoundedCornerShape(22.dp)).padding(horizontal=18.dp,vertical=12.dp)) {
                 CompositionLocalProvider(LocalContentColor provides Color.White) {
                     Row(verticalAlignment=Alignment.CenterVertically){
@@ -179,8 +166,7 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
                         TextButton({calendar=true},Modifier.widthIn(max=164.dp),colors=ButtonDefaults.textButtonColors(contentColor=Color.White)){
                             Text(periodLabel(period),Modifier.background(Color.White.copy(.13f),RoundedCornerShape(12.dp)).padding(10.dp,3.dp),fontSize=13.sp)
                         }
-                        Spacer(Modifier.weight(1f))
-                        if(p.active && d.mode.purchases)IconButton({go("rules/"+p.id)}){Icon(Icons.Outlined.Tune,"考核设置",Modifier.size(21.dp))}
+                        Text(p.full,Modifier.weight(1f),color=hint,fontSize=13.sp,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f)){
@@ -191,39 +177,21 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
                                 },Modifier.weight(1f,false),fontWeight=FontWeight.Bold,fontSize=37.sp,lineHeight=42.sp)
                                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,"业绩详情",Modifier.size(19.dp),tint=hint)
                             }
-                            if(monthly)Row(Modifier.heightIn(min=40.dp).testTag("editGoal").clickable(enabled=p.active,onClick=setGoal),verticalAlignment=Alignment.CenterVertically){
-                                val goal=target?.let {d.qty(it)}?:if(p.active)"点击设置" else "—"
+                            if(monthly)Row(Modifier.heightIn(min=40.dp),verticalAlignment=Alignment.CenterVertically){
+                                val goal=target?.let {d.qty(it)}?:"—"
                                 Text(if(now==YearMonth.now())"本月目标" else "月度目标",fontSize=13.sp,color=hint)
                                 Text(goal,Modifier.weight(1f,false).padding(start=6.dp),fontSize=14.sp,lineHeight=19.sp,fontWeight=FontWeight.Bold)
-                                if(p.active)Icon(Icons.Outlined.Edit,"编辑目标",Modifier.padding(start=5.dp).size(15.dp))
                             }
                         }
-                        if(monthly)GoalRing(ratio,p.active,setGoal)
+                        if(monthly)GoalRing(ratio)
                     }
                     if(monthly || period.take(7)==period.takeLast(10).take(7)){
                         HorizontalDivider(Modifier.padding(top=12.dp,bottom=6.dp),color=Color.White.copy(.18f))
-                        Sources(policy,selectedRows,compact=true,open={go(sourcePath(it,period))})
+                        Sources(policy,selectedRows,compact=true,open={go(sourcePath("考核"+it,period))})
                     }
                 }
             }
         }
-        edit?.let {raw->item {
-            val number=runCatching {parseAmount(raw)}.getOrNull()
-            Paper {
-                Input("目标（"+p.unit+"）",raw,decimals=3){edit=it}
-                Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
-                    Button({if(!saving)scope.launch(Dispatchers.Main.immediate){
-                        saving=true
-                        try {repo?.target(now,key,number!!);edit=null}
-                        catch(e:CancellationException){throw e}
-                        catch(_:Exception){failed=true}
-                        finally {saving=false}
-                    }},enabled=!saving && (number?:0)>0){Text("保存")}
-                    TextButton({edit=null}){Text("取消")}
-                }
-                if(failed)Text("目标未保存，请检查存储空间",color=MaterialTheme.colorScheme.error)
-            }
-        }}
         item {SummaryCard(SummaryKind.Trend) {
             Strip("月度业绩"){Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.height(34.dp)){
                 IconButton({year--},enabled=year>1900){Icon(Icons.Outlined.Remove,"上一年")}
@@ -231,14 +199,13 @@ internal fun Dashboard(repo:SalesRepository?,go:(String)->Unit,monthClick:(Strin
                 IconButton({year++},enabled=year<9999){Icon(Icons.Outlined.Add,"下一年")}
             }}
             val data=remember(amounts,year){(1..12).map {amounts[YearMonth.of(year,it).toString()]?:0L}}
-            MonthlyLine(data,year,if(now.year==year)now.monthValue else 0){monthClick(YearMonth.of(year,it).toString())}
-            Caption("全年合计  "+d.qty(data.sum()))
+            MonthlyLine(data,(1..12).map {d.plan.totals[YearMonth.of(year,it).toString()]},year,if(now.year==year)now.monthValue else 0){monthClick(YearMonth.of(year,it).toString())}
+            Strip("合计 "+d.qty(data.sum())){Text("趋势分析  ›",Modifier.clickable {go("trends")}.padding(horizontal=6.dp),color=MaterialTheme.colorScheme.primary,fontSize=14.sp)}
         }}
         item {SummaryCard(SummaryKind.BoardBalance) {Totals(go,board=true)}}
         if(d.tracking)item {StockSummary(go)}
     }
-    if(calendar)Months(period,true,close={calendar=false}){period=it;edit=null;calendar=false}
-    if(choosing) ProductSheet {choosing=false}
+    if(calendar)Months(period,true,close={calendar=false}){period=it;calendar=false}
 
 }
 
@@ -283,13 +250,13 @@ private fun MetricLabel(label:String){
 }
 
 @Composable
-private fun GoalRing(ratio:Float?,enabled:Boolean,edit:()->Unit){
+private fun GoalRing(ratio:Float?){
     val progress=remember {androidx.compose.animation.core.Animatable(0f)}
     LaunchedEffect(ratio){progress.animateTo((ratio?:0f).coerceIn(0f,1f),androidx.compose.animation.core.tween(500))}
     val reached=(ratio?:0f)>=1f
     val ice=if(reached)Color(0xFF86F4BF) else Color(0xFFA3EFFF)
     val percent=ratio?.let {java.text.DecimalFormat("0.#").format(it*100)+"%"}?:"未设置"
-    Box(Modifier.size(106.dp).testTag("goalRing").clickable(enabled=enabled,onClickLabel="设置目标",onClick=edit),contentAlignment=Alignment.Center){
+    Box(Modifier.size(106.dp).testTag("goalRing"),contentAlignment=Alignment.Center){
         Canvas(Modifier.fillMaxSize().padding(6.dp)){
             val stroke=Stroke(9.dp.toPx(),cap=StrokeCap.Round)
             drawCircle(Color.White.copy(.16f),style=stroke)
@@ -308,7 +275,7 @@ private fun GoalRing(ratio:Float?,enabled:Boolean,edit:()->Unit){
 }
 
 @Composable
-private fun MonthlyLine(data:List<Long>,year:Int,selected:Int,open:(Int)->Unit){
+private fun MonthlyLine(data:List<Long>,targets:List<Long?>,year:Int,selected:Int,open:(Int)->Unit){
     val line=if(MaterialTheme.colorScheme.background.luminance()<.45f)Color(0xFF79BCFF) else Color(0xFF3182DF)
     val paper=MaterialTheme.colorScheme.surface
     val reveal=remember(year){androidx.compose.animation.core.Animatable(0f)}
@@ -317,7 +284,7 @@ private fun MonthlyLine(data:List<Long>,year:Int,selected:Int,open:(Int)->Unit){
         Spacer(Modifier.fillMaxWidth().height(96.dp).padding(vertical=7.dp).drawWithCache {
             val today=YearMonth.now()
             val visible=data.take(when{year<today.year->12;year==today.year->today.monthValue;else->0})
-            val max=visible.maxOrNull()?.coerceAtLeast(1)?:1L
+            val max=maxOf(visible.maxOrNull()?:0L,targets.filterNotNull().maxOrNull()?:0L,1L)
             val points=visible.mapIndexed {i,v->Offset(size.width*(i+.5f)/12,size.height*(1-v.toFloat()/max))}
             val dash=PathEffect.dashPathEffect(floatArrayOf(6f,8f))
             val curve=Path().apply {
@@ -342,6 +309,15 @@ private fun MonthlyLine(data:List<Long>,year:Int,selected:Int,open:(Int)->Unit){
                 clipRect(top=-10.dp.toPx(),right=size.width*reveal.value,bottom=size.height+10.dp.toPx()){
                 drawPath(fill,fade)
                 drawPath(curve,line,style=stroke)
+                targets.forEachIndexed {i,value->
+                    if(value!=null){
+                        val pt=Offset(size.width*(i+.5f)/12,size.height*(1-value.toFloat()/max))
+                        val prev=targets.getOrNull(i-1)
+                        val start=if(prev==null)pt.copy(x=pt.x-size.width/28) else Offset(size.width*(i-.5f)/12,size.height*(1-prev.toFloat()/max))
+                        drawLine(Color(0xffe99232),start,pt,2.dp.toPx(),pathEffect=dash)
+                        drawCircle(Color(0xffe99232),2.dp.toPx(),pt)
+                    }
+                }
                 points.forEachIndexed {i,pt->
                     if(i+1==selected)drawCircle(line.copy(.17f),9.dp.toPx(),pt)
                     drawCircle(if(i+1==selected)paper else line,if(i+1==selected)6.dp.toPx() else 3.dp.toPx(),pt)

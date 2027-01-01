@@ -18,20 +18,22 @@ fun reorderedSlots(all:List<String>,before:List<String>,after:List<String>):List
 suspend fun MedTrackDatabase.saveOrder(kind:OrderList,before:List<String>,after:List<String>)=withTransaction {
     val contacts=contacts()
     val sales=sales()
-    val all=when(kind){
-        OrderList.PRODUCTS->sales.products().first().map {it.id}
+    if(before==after)return@withTransaction
+    val ranks=when(kind){
+        OrderList.PRODUCTS->sales.products().first().associate {it.id to it.sortOrder}
         OrderList.CUSTOMERS->{
             val people=contacts.customers().first()
             val hospital=people.first {it.id==before.first()}.hospital
-            people.filter {it.hospital==hospital}.map {it.id}
+            people.filter {it.hospital==hospital}.associate {it.id to it.sortOrder}
         }
         else->{
             val k=if(kind==OrderList.HOSPITALS)Kind.HOSPITAL else Kind.PHARMACY
-            contacts.directory().first().filter {it.kind==k}.map {it.id}
+            contacts.directory().first().filter {it.kind==k}.associate {it.id to it.sortOrder}
         }
     }
-    reorderedSlots(all,before,after).forEachIndexed {i,id->
+    reorderedSlots(ranks.keys.toList(),before,after).forEachIndexed {i,id->
         val rank=i+1L
+        if(ranks[id]==rank)return@forEachIndexed
         when(kind){
             OrderList.PRODUCTS->sales.rankProduct(id,rank)
             OrderList.CUSTOMERS->contacts.rankCustomer(id,rank)

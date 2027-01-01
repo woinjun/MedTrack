@@ -73,22 +73,24 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     var selected by rememberSaveable {mutableStateOf(prefs.getString("product","").orEmpty())}
     val products=sales?.products?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val lines=remember(sales){
-        sales?.lines?.map { batch->batch.filter {it.counted}.map {it.sale} }?.flowOn(Dispatchers.Default)
+        sales?.lines?.map { batch->batch.mapNotNull {if(it.counted)it.sale else null} }?.flowOn(Dispatchers.Default)
     }?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val rates=sales?.rates?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val entries=sales?.entries?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val people=contacts?.people?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val directory=contacts?.directory?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+    val plans=sales?.plans?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+    val goals=sales?.goals?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val rules=sales?.rules?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val orders=sales?.purchases?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val modes=sales?.modes?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val stock=remember(sales){sales?.inventory}?.collectAsStateWithLifecycle(Inventory())?.value?:Inventory()
     val overrides=sales?.productModes?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     var history by rememberSaveable {mutableStateOf("")}
-    val snapshot by produceState<Desk?>(null,selected,history,products,lines,rates,entries,people,directory,rules,orders,modes,overrides,stock) {
+    val snapshot by produceState<Desk?>(null,selected,history,products,lines,rates,entries,people,directory,rules,orders,modes,overrides,stock,plans,goals) {
         val current=history.ifEmpty {selected.takeIf {id->products.any {it.id==id && it.active}}.orEmpty()}
         val previous=value
-        value=withContext(Dispatchers.Default){Desk(current,products,lines,rates,entries,people,directory,rules,orders,modes,overrides,stock,previous){id->
+        value=withContext(Dispatchers.Default){Desk(current,products,lines,rates,entries,people,directory,rules,orders,modes,overrides,stock,previous,plans,goals){id->
             if(products.any {it.id==id && !it.active})history=id
             else {history="";selected=id;prefs.edit {putString("product",id)}}
         }}
@@ -129,6 +131,9 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
         screen("source/{kind}/{period}"){entry,_,back->
             SourcePage(entry.arguments?.getString("kind").orEmpty(),entry.arguments?.getString("period").orEmpty().replace("~","/"),back)
         }
+        screen("plan"){_,go,back->if(sales!=null)PlanPage(sales,go,back)}
+        screen("trends"){_,_,back->Trends(back)}
+        screen("statement/{id}"){entry,_,back->Statement(entry.arguments?.getString("id").orEmpty(),back)}
         screen("performance/{month}"){entry,go,back->
             val month=requireNotNull(entry.arguments?.getString("month"))
             Volume(Report.Performance,month.replace("~","/"),go,back=back)
@@ -138,13 +143,12 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                 if(contacts!=null)ContactsScreen(contacts,path,entry.arguments?.getString("id"),go,back)
             }
         }
-        listOf("purchase","rules/{id}","sales","sales/{id}","payment","payment/{id}","move/{id}","product","products","productEdit/{id}",
+        listOf("purchase","sales","sales/{id}","payment","payment/{id}","move/{id}","product","products","productEdit/{id}",
             "hospitalBalance/{id}","summary/{id}","account/{id}").forEach {path->
             screen(path){entry,go,back->
                 val id=entry.arguments?.getString("id").orEmpty()
                 when(val route=path.substringBefore("/")){
                     "purchase"->if(sales!=null)PurchaseForm(sales,go,back)
-                    "rules"->if(sales!=null)RulePage(sales,id,back)
                     "products"->Catalog(go,back)
                     "product","productEdit"->if(sales!=null)Profile(sales,id,back)
                     "hospitalBalance","summary"->Balances(route,id,go,back)
@@ -245,7 +249,7 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
             val tab=tabs.getOrNull(index)?:return@HorizontalPager
             key(tab,mode){
                 when(tab) {
-                    MainTab.Board -> Dashboard(sales,onEntry){onEntry("performance/"+it)}
+                    MainTab.Board -> Dashboard(onEntry){onEntry("performance/"+it)}
                     MainTab.Sales,MainTab.VolumeOnly -> Volume(Report.Sales,YearMonth.now().toString(),onEntry,active=pager.currentPage==index)
                     MainTab.Orders -> PurchaseStock(onEntry,pager.currentPage==index)
                     MainTab.Balance -> Settlement(onEntry)
@@ -312,11 +316,13 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
         }
         item {SectionLabel("基础资料")}
         item { MenuGroup {
-            SettingLink("客户管理",DoctorMark){onNavigate("customers")}
+            SettingLink("产品管理",Icons.Outlined.Inventory2){onNavigate("products")}
+            MenuDivider()
+            SettingLink("业绩管理",Icons.Outlined.Flag){onNavigate("plan")}
             MenuDivider()
             SettingLink("终端管理",HospitalMark){onNavigate("terminals")}
             MenuDivider()
-            SettingLink("产品管理",Icons.Outlined.Inventory2){onNavigate("products")}
+            SettingLink("客户管理",DoctorMark){onNavigate("customers")}
         }}
         item {SectionLabel("业务与数据")}
         item {MenuGroup {
@@ -330,16 +336,16 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Page(title: String, onBack: () -> Unit, order:DragOrder<*>?=null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    PageWithFooter(title,onBack,{},order,content)
+internal fun Page(title: String, onBack: () -> Unit, order:DragOrder<*>?=null,actions:@Composable androidx.compose.foundation.layout.RowScope.()->Unit={},content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    PageWithFooter(title,onBack,{},order,actions,content)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PageWithFooter(title:String,onBack:()->Unit,footer:@Composable ()->Unit,order:DragOrder<*>?=null,content:androidx.compose.foundation.lazy.LazyListScope.()->Unit){
+internal fun PageWithFooter(title:String,onBack:()->Unit,footer:@Composable ()->Unit,order:DragOrder<*>?=null,actions:@Composable androidx.compose.foundation.layout.RowScope.()->Unit={},content:androidx.compose.foundation.lazy.LazyListScope.()->Unit){
     val focus=androidx.compose.ui.platform.LocalFocusManager.current
     Scaffold(modifier=Modifier.pointerInput(focus){detectTapGestures {focus.clearFocus()}},containerColor = MaterialTheme.colorScheme.background,bottomBar=footer, topBar = {
-        CenterAlignedTopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,scrolledContainerColor=androidx.compose.ui.graphics.Color.Transparent),title = { Text(title,fontSize=18.sp,fontWeight=FontWeight.SemiBold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "返回",Modifier.size(32.dp),tint=MaterialTheme.colorScheme.primary) } })
+        CenterAlignedTopAppBar(actions=actions,colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,scrolledContainerColor=androidx.compose.ui.graphics.Color.Transparent),title = { Text(title,fontSize=18.sp,fontWeight=FontWeight.SemiBold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "返回",Modifier.size(32.dp),tint=MaterialTheme.colorScheme.primary) } })
     }) { padding ->
         LazyColumn(state=order?.scroll?:androidx.compose.foundation.lazy.rememberLazyListState(),modifier = Modifier.padding(padding).fillMaxSize().then(order?.gesture()?:Modifier), contentPadding = PaddingValues(16.dp,6.dp,16.dp,28.dp), verticalArrangement = sectionSpacing, content = content)
     }

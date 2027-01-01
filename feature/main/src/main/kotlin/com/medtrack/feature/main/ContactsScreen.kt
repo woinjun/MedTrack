@@ -107,13 +107,11 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
     }
     if(error.isNotEmpty()) AlertDialog({error=""},title={Text("无法完成操作")},text={Text(error)},
         confirmButton={TextButton({error=""}) { Text("知道了") }})
-    val people by repo.people.collectAsState(initial=null)
-    val directory by repo.directory.collectAsState(initial=null)
-    val defs by repo.definitions.collectAsState(initial=null)
-    val rows=people ?: return
-    val dict=directory ?: return
-    val fields=defs ?: return
-    val names=dict.associate { it.id to it.name }
+    val desk=LocalDesk.current
+    val rows=desk.people
+    val dict=desk.directory
+    val fields=repo.definitions.collectAsState(initial=null).value ?:return
+    val names=desk.names
     fun label(key:String?)=names[key]?:"未设置"
     val c=rows.find { it.id==id }
     if(id!=null && c==null) { Page("客户档案",back) { item { Text("此档案已不存在") } }; return }
@@ -125,7 +123,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
             if(path=="detail/{id}" && c!=null) {
                 var action by remember { mutableStateOf("") }
                 val history by remember(c.id) { repo.history(c.id) }.collectAsState(emptyList())
-                Page("客户详情",back) {
+                Page("客户详情",back,actions={ShareAction {go("statement/"+c.id)}}) {
                     item {Paper {
                         Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){BadgeIcon(DoctorMark,true);Text(c.name,style=MaterialTheme.typography.headlineSmall)}
                         Text(listOf(label(c.hospital),label(c.department),label(c.title)).joinToString(" · "))

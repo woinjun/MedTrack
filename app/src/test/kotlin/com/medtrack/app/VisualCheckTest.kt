@@ -103,14 +103,17 @@ class VisualCheckTest {
             ui.onNodeWithText("明湖医院").performClick()
             shot("breakdown")
             repeat(2){ui.onNodeWithContentDescription("返回").performClick();ui.waitForIdle()}
-            ui.onNodeWithContentDescription("考核设置").performClick()
-            ui.waitForIdle()
-            shot("rules")
+            ui.onNodeWithText("趋势分析",substring=true).performClick()
+            ui.waitUntil(10000){ui.onNodeWithText("恢复全部").isDisplayed()}
+            shot("trends")
             ui.onNodeWithContentDescription("返回").performClick()
             ui.waitForIdle()
-            ui.onNodeWithText("产品 A").performClick()
-            ui.onNodeWithText("已选").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            ui.onNodeWithTag("settings").performClick()
             ui.waitForIdle()
+            ui.onNodeWithText("业绩管理").performClick()
+            ui.waitForIdle()
+            shot("rules")
+            repeat(2){ui.onNodeWithContentDescription("返回").performClick();ui.waitForIdle()}
             ui.onNodeWithTag("tab_1").performClick()
             shot("sales");checkCard("Sales")
             ui.onNodeWithTag("tab_2").performClick()
@@ -142,7 +145,7 @@ class VisualCheckTest {
             tap("明湖医院")
             ui.waitUntil(10000){ui.onNodeWithText("林悦").isDisplayed()}
             shot("hospital")
-            tap("林悦");ui.onNodeWithText("医生档案").assertDoesNotExist();shot("personal");ui.onNode(hasText("记结算") and hasClickAction()).performClick();shot("payment");tap("结算方式");ui.onNodeWithText("现金").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick);ui.waitForIdle();back();back()
+            tap("林悦");ui.onNodeWithText("医生档案").assertDoesNotExist();shot("personal");ui.onNodeWithContentDescription("分享对账单").performClick();ui.waitUntil(10000){ui.onNodeWithContentDescription("对账单第1页").isDisplayed()};shot("statement");back();ui.onNode(hasText("记结算") and hasClickAction()).performClick();shot("payment");tap("结算方式");ui.onNodeWithText("现金").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick);ui.waitForIdle();back();back()
             back()
             ui.onNodeWithTag("add").performClick()
             ui.onNodeWithTag("entry_purchase").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
@@ -179,7 +182,24 @@ class VisualCheckTest {
             tap("修改记录");shot("changes");back()
             tap("WebDAV 云备份");shot("webdav");back();back()
             tap("业务管理");shot("business");tap("进货终端");tap("南山医院");shot("purchase-terminals");ui.onNodeWithContentDescription("关闭").performClick();ui.waitForIdle();back()
-            tap("终端管理");shot("terminals");tap("药店");shot("pharmacies");back()
+            tap("终端管理");shot("terminals")
+            tap("明湖医院")
+            ui.onNodeWithText("医院名称").assertIsDisplayed()
+            ui.onNodeWithText("库存管理").assertDoesNotExist()
+            ui.onNodeWithText("停用医院").assertDoesNotExist()
+            shot("edit-hospital")
+            tap("保存医院")
+            ui.waitUntil(10000){ui.onAllNodesWithText("保存医院").fetchSemanticsNodes().isEmpty()}
+            ui.waitForIdle()
+            tap("药店");shot("pharmacies")
+            tap(longName)
+            ui.onNodeWithText("关联医院").assertIsDisplayed()
+            ui.onNodeWithText("库存管理").assertDoesNotExist()
+            shot("edit-pharmacy")
+            tap("保存药店")
+            ui.waitUntil(10000){ui.onAllNodesWithText("保存药店").fetchSemanticsNodes().isEmpty()}
+            ui.waitForIdle()
+            back()
             tap("客户管理")
             shot("manage")
             val first=ui.onNodeWithText("林悦")
@@ -214,7 +234,7 @@ class VisualCheckTest {
             ui.waitUntil(10000){ui.onNodeWithText("在册").isDisplayed()}
             back();tap("产品管理")
             shot("products")
-            ui.onNodeWithText("产品 A ·",substring=true).performClick()
+            ui.onNodeWithContentDescription("编辑产品 A").performClick()
             ui.waitForIdle()
             ui.waitUntil(10000){ui.onNodeWithText("编辑产品").isDisplayed()}
             ui.onNodeWithText("针剂").assertDoesNotExist()
@@ -226,7 +246,7 @@ class VisualCheckTest {
             tap("已删除")
             ui.waitUntil(10000){ui.onNodeWithText("产品 A（已删除）",substring=true).isDisplayed()}
             shot("deleted-products")
-            ui.onNodeWithText("产品 A（已删除）",substring=true).performClick()
+            ui.onNodeWithContentDescription("编辑产品 A").performClick()
             tap("恢复产品");confirm("确认恢复")
             ui.waitUntil(10000){ui.onNodeWithText("没有匹配的已删除产品").isDisplayed()}
             ui.waitForIdle()

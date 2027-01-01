@@ -26,7 +26,12 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
     val label=kind.terminalLabel
     var query by rememberSaveable{mutableStateOf("")}
     var edit by remember {mutableStateOf<DirectoryItem?>(null)}
+    var status by remember {mutableStateOf<DirectoryItem?>(null)}
     val list=d.directory.filter {it.visibleTerminal && it.kind==kind && (it.name.matchesSearch(query) || kind==Kind.PHARMACY && it.hospitalIds.any {id->d.names[id].orEmpty().matchesSearch(query)})}.sortedByDescending {it.active}
+    val clientCounts=remember(d.people){d.people.asSequence().filterNot {it.archived}.groupingBy {it.hospital}.eachCount()}
+    val storeCounts=remember(d.directory){d.directory.asSequence()
+        .filter {it.visibleTerminal && it.kind==Kind.PHARMACY && it.active}
+        .flatMap {it.hospitalIds.asSequence()}.groupingBy {it}.eachCount()}
     val order=orderFor(list,if(kind==Kind.HOSPITAL)com.medtrack.data.OrderList.HOSPITALS else com.medtrack.data.OrderList.PHARMACIES,query.isBlank(),{it.id},{it.active.toString()})
     Page("终端管理",back,order){
         item {ManagementSearch("搜索终端",query){query=it}}
@@ -37,14 +42,35 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
             }
         }}
         if(list.isEmpty())item {Caption("没有匹配的"+label)}
-        items(order.rows,key={it.id}){row->order.cell(this,row.id){
+        items(order.rows,key={it.id}){row->order.Cell(this,row.id){
             val info=if(kind==Kind.PHARMACY)row.hospitalIds.mapNotNull {d.names[it]}.joinToString("、").ifBlank {"未关联医院"} else {
-                val clients=d.people.count {!it.archived && it.hospital==row.id}
-                val stores=d.directory.count {it.visibleTerminal && it.kind==Kind.PHARMACY && it.active && row.id in it.hospitalIds}
+                val clients=clientCounts[row.id]?:0
+                val stores=storeCounts[row.id]?:0
                 "$clients 位客户"+if(d.mode.channels)" · $stores 家药店" else ""
             }
-            Line(row.name,listOfNotNull(info,if(!row.active)"已停用" else null).joinToString(" · "),"",kind.terminalIcon){edit=row}}
+            val subtitle=listOfNotNull(info,if(!row.active)"已停用" else null).joinToString(" · ")
+            LineWithAction(row.name,subtitle,"",kind.terminalIcon,{edit=row}){
+                IconButton({status=row}){Icon(Icons.Outlined.MoreHoriz,row.name+"管理选项",tint=MaterialTheme.colorScheme.onSurfaceVariant)}
+            }
         }
+        }
+    }
+    status?.let {row->
+        val action=(if(row.active)"停用" else "恢复")+row.kind.terminalLabel
+        val scope=rememberCoroutineScope()
+        var busy by remember(row){mutableStateOf(false)}
+        var error by remember(row){mutableStateOf("")}
+        AlertDialog({if(!busy)status=null},title={Text(action)},text={
+            Text(error.ifEmpty {if(row.active)"停用「"+row.name+"」后，录入时将无法选择该终端。历史账目会保留。" else "恢复「"+row.name+"」后可重新选择该终端。"})
+        },confirmButton={TextButton({
+            busy=true
+            scope.launch {
+                try {repo.saveItem(row.copy(active=!row.active));status=null}
+                catch(e:CancellationException){throw e}
+                catch(_:Exception){error="操作失败，请重试"}
+                finally {busy=false}
+            }
+        },enabled=!busy){Text(action)}},dismissButton={TextButton({status=null},enabled=!busy){Text("取消")}})
     }
     edit?.let {row->
         val exists=d.directory.any {it.id==row.id}
@@ -56,31 +82,21 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
         var error by remember {mutableStateOf("")}
         var busy by remember {mutableStateOf(false)}
         val scope=rememberCoroutineScope()
-        val changes=remember(row){mutableStateMapOf<String,Boolean>()}
-        val products=d.products.filter {it.active && it.id in d.stock.products && (kind==Kind.HOSPITAL || d.settings(it.id).mode().channels)}
-        var stockPicker by remember(row){mutableStateOf(false)}
-        fun enabled(id:String)=changes[id]?: (row.id in d.stock.terminals(id))
         fun save(value:DirectoryItem){
             if(busy)return
             busy=true
             scope.launch {
-                try {repo.saveItem(value,changes.toMap());edit=null;query=""}
+                try {
+                    repo.saveItem(value)
+                    edit=null;query=""
+                }
                 catch(e:CancellationException){throw e}
                 catch(e:IllegalArgumentException){error=e.message.orEmpty()}
                 catch(_:Exception){error="保存失败，请检查名称或重试。"}
                 finally {busy=false}
             }
         }
-        if(stockPicker){
-            Sheet("库存管理",{stockPicker=false}){
-                LazyColumn(Modifier.heightIn(max=320.dp)){
-                    items(products,key={it.id}){p->
-                        Line(p.full,"",if(enabled(p.id))"已开启" else "关闭",p.symbol){changes[p.id]=!enabled(p.id)}
-                    }
-                }
-                Button({stockPicker=false},Modifier.fillMaxWidth()){Text("完成选择")}
-            }
-        }else if(selecting){
+        if(selecting){
             Sheet("关联医院",{selecting=false}){
                 var draft by remember {mutableStateOf(links)}
                 var search by remember {mutableStateOf("")}
@@ -97,12 +113,12 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
         }else Sheet((if(exists)"编辑" else "新增")+label,{if(!busy)edit=null}){
             Input(label+"名称",name){name=it;error=""}
             if(kind==Kind.PHARMACY)Selector("关联医院",if(links.size>1)"已选 "+links.size+" 家" else d.names[parent].orEmpty(),Kind.HOSPITAL.terminalIcon){selecting=true}
-            if(products.isNotEmpty())Selector("库存管理","已选 "+products.count {enabled(it.id)}+" 个产品",Icons.Outlined.Inventory2){stockPicker=true}
-            if(exists)Caption("停用后不再出现在录入选项中，历史账目会保留。")
             if(error.isNotEmpty())Text(error,color=MaterialTheme.colorScheme.error)
-            Button({save(row.copy(name=name.trim(),parent=parent,additionalHospitals=extra))},Modifier.fillMaxWidth(),enabled=!busy && name.isNotBlank() && (kind!=Kind.PHARMACY || parent.isNotEmpty())){Text("保存"+label)}
-            if(exists)OutlinedButton({save(row.copy(active=!row.active,parent=parent,additionalHospitals=extra))},Modifier.fillMaxWidth(),enabled=!busy){
-                Text((if(row.active)"停用" else "恢复")+label)
+            Button({
+                val renamed=row.copy(name=name.trim())
+                save(if(row.kind==Kind.PHARMACY)renamed.copy(parent=parent,additionalHospitals=extra) else renamed)
+            },Modifier.fillMaxWidth(),enabled=!busy && name.isNotBlank() && (row.kind!=Kind.PHARMACY || parent.isNotEmpty())){
+                Text("保存"+label)
             }
         }
     }

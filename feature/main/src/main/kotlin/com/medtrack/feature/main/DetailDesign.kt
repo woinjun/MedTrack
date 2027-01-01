@@ -131,7 +131,7 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
                 SectionLabel("其他客户")
                 Spacer(Modifier.height(8.dp))
             }
-            order.cell(this,p.id){Card({select(p.id)},Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
+            order.Cell(this,p.id){Card({select(p.id)},Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
                 Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     BadgeIcon(DoctorMark,large=true)
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){

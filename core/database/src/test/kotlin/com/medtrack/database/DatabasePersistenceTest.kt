@@ -30,6 +30,7 @@ class DatabasePersistenceTest {
     @Test fun upgradeFrom212KeepsLedger() = upgrade(14)
     @Test fun upgradeFrom220KeepsLedger() = upgrade(15)
     @Test fun upgradeFrom223KeepsTerminalSettingsAndLedger() = upgrade(16)
+    @Test fun upgradeFrom300PreservesSortedLedger() = upgrade(18)
     @Test fun upgradeFrom250PreservesUnsortedLedger() = upgrade(17)
     private fun upgrade(version:Int) = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -48,7 +49,7 @@ class DatabasePersistenceTest {
             }
             if(version>=2) {
                 old.execSQL("INSERT INTO DirectoryItem(id,kind,parent,name,active) VALUES('h','HOSPITAL','','示例医院',1)")
-                old.execSQL("INSERT INTO Customer VALUES('c','示例客户','','h',NULL,NULL,'',0,1,1)")
+                old.execSQL("INSERT INTO Customer VALUES('c','示例客户','','h',NULL,NULL,'',0,1,1" + if(version>=18)",7)" else ")")
                 old.execSQL("INSERT INTO Affiliation VALUES('a','c','h',NULL,1,NULL,'示例医院')")
             }
             if(version>=3) {
@@ -82,6 +83,8 @@ class DatabasePersistenceTest {
         }
         val db = Room.databaseBuilder(context, MedTrackDatabase::class.java, file.absolutePath).build()
         try {
+            if(version>=18)assertEquals(7L,db.contacts().customer("c")?.sortOrder)
+            assertEquals(true,db.sales().plans().first().isEmpty())
             assertEquals(AppSettingsEntity(1,"旧空间","DARK"), db.settingsDao().observe().first())
             assertEquals("YEAR", db.settingsDao().observeWidgets().first().single().periodRule)
             if(version>=4) {

@@ -11,7 +11,6 @@ private val standard=listOf("学术会议费用","讲课费","合法劳务费","
     .mapIndexed { i,name->FinanceOption("finance-$i",i>=4,name) }
 fun money(n:Long)="¥"+n.toBigDecimal().movePointLeft(2).toPlainString()
 val Voucher.valid get()=!draft && cancelled==null
-fun Iterable<Long>.totalCents()=fold(0L,Math::addExact)
 data class Overview(val due:Long,val settled:Long,val cash:Long) {
     val pending get()=due-settled
     val advance get()=cash-settled

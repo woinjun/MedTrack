@@ -85,6 +85,12 @@ interface SalesDao {
 
     @Query("SELECT * FROM BusinessMode ORDER BY start") fun modes():Flow<List<BusinessMode>>
     @Upsert suspend fun save(mode:BusinessMode)
+    @Query("SELECT * FROM TerminalPlan") fun plans():Flow<List<TerminalPlan>>
+    @Query("DELETE FROM TerminalPlan WHERE product=:product AND month=:month AND scope=:scope")
+    suspend fun clearPlan(product:String,month:String,scope:Boolean)
+    @Query("DELETE FROM MonthlyGoal WHERE month=:month AND unit=:unit")
+    suspend fun clearGoal(month:String,unit:String)
+    @Upsert suspend fun savePlan(rows:List<TerminalPlan>)
     @Query("SELECT * FROM PerformanceRule ORDER BY start") fun rules():Flow<List<PerformanceRule>>
     @Query("SELECT * FROM Purchase ORDER BY date DESC, created DESC") fun purchases():Flow<List<Purchase>>
     @Query("SELECT * FROM Purchase WHERE product=:product AND hospital=:hospital AND date LIKE :period")
@@ -132,3 +138,9 @@ interface SalesDao {
     @Insert suspend fun decide(c:SourceChoice)
     @Query("UPDATE Sale SET voided=1 WHERE batch=:batch") suspend fun cancel(batch:String)
 }
+
+// Scope snapshots carry forward. Targets apply only in their exact month.
+// An empty terminal is the snapshot marker, including explicitly empty scopes.
+@Entity(primaryKeys=["product","month","scope","terminal"],foreignKeys=[
+    ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"],onDelete=ForeignKey.CASCADE)])
+data class TerminalPlan(val product:String,val month:String,val scope:Boolean,val terminal:String,val quantity:Long=0)

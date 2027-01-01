@@ -172,13 +172,14 @@ class LaunchTest {
         compose.onNodeWithTag("进货量 支").performTextReplacement("200")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存进货"))
         click("保存进货")
-        compose.waitUntil(10000){compose.onNodeWithContentDescription("考核设置").isDisplayed()}
-        compose.onNodeWithContentDescription("考核设置").performClick()
+        compose.waitUntil(10000){compose.onNodeWithTag("settings").isDisplayed()}
+        settings();click("业绩管理")
         compose.onNodeWithTag("医院进货").performClick()
         compose.onNodeWithTag("医院进货").assertIsSelected()
         compose.onNodeWithTag("药店纯销").assertIsSelected()
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("应用考核规则"))
-        click("应用考核规则")
+        click("保存设置")
+        compose.waitUntil(10000){compose.onNodeWithText("产品管理").isDisplayed()}
+        back()
         compose.waitUntil(10000){compose.onAllNodesWithText("200 支",useUnmergedTree=true).fetchSemanticsNodes().size>=2}
         compose.onNodeWithTag("tab_2").performClick()
         compose.onNodeWithText("期间进货").assertIsDisplayed()
@@ -237,7 +238,7 @@ class LaunchTest {
         compose.onNodeWithText("按客户").assertDoesNotExist()
         back()
         click("星河医院")
-        compose.onNodeWithText("按客户").assertIsDisplayed()
+        click("按客户 ▾")
         compose.onNodeWithText("按药店").assertDoesNotExist()
         click("按科室")
         compose.onNodeWithTag("volumeList").performScrollToNode(hasText("未设科室"))
@@ -278,7 +279,7 @@ class LaunchTest {
 
     @Test fun streamlinedSettings(){
         settings()
-        listOf("客户管理","终端管理","产品管理","业务管理","数据管理","版本与关于").forEach {compose.onNodeWithText(it).assertIsDisplayed()}
+        listOf("产品管理","业绩管理","终端管理","客户管理","业务管理","数据管理","版本与关于").forEach {compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(it));compose.onNodeWithText(it).assertIsDisplayed()}
         listOf("费用管理","业务设置","统计设置").forEach {compose.onNodeWithText(it).assertDoesNotExist()}
     }
 
@@ -294,13 +295,12 @@ class LaunchTest {
     @Test fun changeGoal(){
         createProduct()
         for(value in listOf("123","456")){
-            compose.waitUntil(10000){compose.onNodeWithTag("editGoal").isDisplayed()}
-            compose.onNodeWithTag(if(value=="123")"editGoal" else "goalRing").performClick()
+            settings();click("业绩管理")
+            compose.onNodeWithContentDescription("编辑总目标").performClick()
             compose.onNodeWithTag("目标（支）").performTextReplacement(value)
-            compose.waitUntil(10000){compose.onNode(hasText("保存") and isEnabled()).isDisplayed()}
-            click("保存")
-            compose.waitUntil(10000){compose.onAllNodesWithTag("目标（支）").fetchSemanticsNodes().isEmpty()}
-            compose.onNodeWithTag("editGoal").performScrollTo()
+            click("确定");click("保存设置")
+            compose.waitUntil(10000){compose.onNodeWithText("产品管理").isDisplayed()}
+            back()
             compose.waitUntil(10000){compose.onNodeWithText(value+" 支").isDisplayed()}
         }
     }
@@ -373,7 +373,7 @@ class LaunchTest {
     @Test fun stockWithoutPurchase(){
         fun awaitBoard(){
             try {compose.waitUntil(10000){compose.onNodeWithTag("add").isDisplayed()}}
-            catch(e:ComposeTimeoutException){throw AssertionError(compose.onAllNodes(isRoot()).printToString(),e)}
+            catch(e:ComposeTimeoutException){throw AssertionError(compose.onAllNodes(isRoot())[1].printToString(),e)}
         }
         createProduct();addCustomer()
         settings();click("业务管理");click("进货管理");click("库存管理");click("盘点终端")

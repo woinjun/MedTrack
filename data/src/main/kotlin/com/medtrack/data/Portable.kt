@@ -11,12 +11,12 @@ import java.time.*
 import kotlinx.coroutines.flow.first
 
 // Index-only Room migrations do not change the portable row layout.
-private const val BACKUP_VERSION=17
+private const val BACKUP_VERSION=18
 private const val LIMIT=32*1024*1024
 private val magic="MEDTRACK-5-01".toByteArray()
 private val tables=listOf("app_settings","dashboard_widgets","DirectoryItem","Customer","Affiliation",
     "FieldDefinition","FieldValue","Product","SalesOption","SalesConfig","Sale","SourceChoice",
-    "Voucher","Allocation","FinanceOption","Appearance","MonthlyGoal","ProductRate","BookEntry","Purchase","PerformanceRule","BusinessMode","ProductMode","Revision","StockProduct","StockLink","StockCount","PurchaseExclusion")
+    "Voucher","Allocation","FinanceOption","Appearance","MonthlyGoal","ProductRate","BookEntry","Purchase","PerformanceRule","BusinessMode","ProductMode","Revision","StockProduct","StockLink","StockCount","PurchaseExclusion","TerminalPlan")
 internal fun randomBytes(n:Int)=ByteArray(n).also {SecureRandom().nextBytes(it)}
 internal fun derive(password:String,salt:ByteArray):ByteArray {
     val spec=PBEKeySpec(password.toCharArray(),salt,600000,256)
@@ -159,7 +159,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         val source=if(version>=17)src.text() else "旧版 · 格式 "+version
         val terminals=mutableMapOf<String,Int>()
         if(files!=null) tables.reversed().forEach {sql.execSQL("DELETE FROM `$it`")}
-        val counts=tables.dropLast((if(version<16)1 else 0)+(if(version<15)3 else 0)+(if(version<14)2 else 0)+when(version){5->6;6->4;7->3;8->1;else->0}).associateWith {loadRows(src,it,files!=null,version,terminals)}
+        val counts=tables.dropLast((if(version<18)1 else 0)+(if(version<16)1 else 0)+(if(version<15)3 else 0)+(if(version<14)2 else 0)+when(version){5->6;6->4;7->3;8->1;else->0}).associateWith {loadRows(src,it,files!=null,version,terminals)}
         val n=src.readInt()
         require(n in 0..counts.getValue("Voucher"))
         val vouchers=if(files!=null) db.finance().documents().filter {it.receipt!=""}.associateBy {it.id}.toMutableMap() else null
@@ -269,6 +269,14 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         }}
         sql.query("SELECT id FROM Customer UNION ALL SELECT id FROM Product").use {c->while(c.moveToNext())
             require(c.getString(0).matches(Regex("[A-Za-z0-9_-]{1,100}")))}
+        sql.query("SELECT month,scope,terminal,quantity FROM TerminalPlan").use {c->while(c.moveToNext()){
+            YearMonth.parse(c.getString(0))
+            require(when(c.getLong(1)){
+                1L->c.getLong(3)==0L
+                0L->c.getString(2).isNotBlank() && c.getLong(3) in 1..1000000000000L
+                else->false
+            })
+        }}
         sql.query("SELECT month,unit,quantity FROM MonthlyGoal").use {c->while(c.moveToNext()){
             YearMonth.parse(c.getString(0));require(c.getString(1).isNotBlank() && c.getLong(2)>0)
         }}

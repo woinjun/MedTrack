@@ -68,6 +68,7 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
     val config=dao.config().map { it?:SalesConfig() }
     val lines=dao.lines()
     val goals=dao.goals()
+    val plans=dao.plans()
     val rates=dao.rates()
     val entries=dao.entries()
     suspend fun target(month:YearMonth,unit:String,quantity:Long) {
@@ -210,11 +211,14 @@ class SalesRepository @Inject constructor(internal val db:MedTrackDatabase) {
     }
 }
 
-fun Sale.productCents(rates:List<ProductRate>):BigDecimal? {
+fun Sale.unitCents(rates:List<ProductRate>):Long? {
+    lockedPrice?.let {return it}
     val period=YearMonth.parse(month)
     val start=day?:period.atDay(1).toString()
     val end=through?:day?:period.atEndOfMonth().toString()
-    lockedPrice?.let {return BigDecimal.valueOf(quantity,3).multiply(it.toBigDecimal())}
     val price=rates.singleOrNull {it.product==product && it.start<=start && it.end>=end}?:return null
-    return BigDecimal.valueOf(quantity,3).multiply(price.cents.toBigDecimal())
+    return price.cents
+}
+fun Sale.productCents(rates:List<ProductRate>):BigDecimal? {
+    return unitCents(rates)?.let {BigDecimal.valueOf(quantity,3).multiply(it.toBigDecimal())}
 }

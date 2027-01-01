@@ -52,7 +52,6 @@ data class StockTarget(val terminal:String,val quantity:Long?,val excluded:Boole
     @Upsert suspend fun enable(row:StockProduct)
     @Query("DELETE FROM StockProduct WHERE product=:product") suspend fun disable(product:String)
     @Query("DELETE FROM StockLink WHERE product=:product") suspend fun unlink(product:String)
-    @Query("DELETE FROM StockLink WHERE terminal=:terminal AND product=:product") suspend fun remove(terminal:String,product:String)
     @Upsert suspend fun link(rows:List<StockLink>)
     @Upsert suspend fun save(rows:List<StockCount>)
 }

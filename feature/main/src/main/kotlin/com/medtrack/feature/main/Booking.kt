@@ -61,7 +61,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
     val move=route=="move"
     val title=if(sale)(if(d.mode.purchases)"纯销录入" else "销量录入") else if(move)"余额转账" else "结算录入"
     if(p==null || !p.active){
-        Page(title,back){item {if(p==null)EmptyProducts(go) else InfoCard("该产品已停用","请在看板切换至启用的产品。")}}
+        Page(title,back){item {if(p==null)EmptyProducts(go) else InfoCard("该产品已停用","请在产品管理中切换至启用的产品。")}}
         return
     }
     val editing=old!=null || bill!=null

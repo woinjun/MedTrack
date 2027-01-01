@@ -59,9 +59,9 @@ fun activityRows(product:String,sales:List<Sale>,orders:List<Purchase>,pharmacie
     for(o in orders)if(o.product==product && o.counted)add(ActivityRow(o.hospital,o.month,o.outlet,o.quantity,
         o.date,if(o.monthly)YearMonth.parse(o.month).atEndOfMonth().toString() else o.through?:o.date,order=o,pharmacy=o.hospital in pharmacies))
 }
-fun List<ActivityRow>.performance(product:String,rules:List<PerformanceRule>,modes:List<BusinessMode> = emptyList()):List<ActivityRow> {
+fun List<ActivityRow>.performance(product:String,rules:List<PerformanceRule>,modes:List<BusinessMode> = emptyList(),plan:PlanIndex=PlanIndex(product,emptyList(),emptyList())):List<ActivityRow> {
     val policies=mutableMapOf<String,PerformanceRule>()
-    return filter {it.matches(policies.getOrPut(it.month){modes.mode(it.month).resolve(rules.policy(product,it.month))})}
+    return filter {plan.includes(it) && it.matches(policies.getOrPut(it.month){modes.mode(it.month).resolve(rules.policy(product,it.month))})}
 }
 
 internal fun intersects(a:String,b:String?,c:String,d:String?)=a<=(d?:c) && c<=(b?:a)

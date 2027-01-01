@@ -33,35 +33,19 @@ internal fun Sheet(title:String,close:()->Unit,content:@Composable ColumnScope.(
     }
 }
 @Composable
-internal fun ProductSheet(close:()->Unit){
-    val d=LocalDesk.current
-    var search by remember {mutableStateOf("")}
-    var history by remember {mutableStateOf(d.products.none {it.active})}
-    val currentMonth=YearMonth.now()
-    val totals=remember(d.all,currentMonth){
-        val month=currentMonth.toString()
-        d.all.asSequence().filter {it.month==month}.groupingBy {it.product}.fold(0L){sum,row->sum+row.quantity}
-    }
-    Sheet("切换产品",close){
-        Strip("产品名称"){Caption(currentMonth.cn()+if(d.mode.purchases)" · 纯销" else " · 销量")}
-        if(d.products.any {!it.active})Segments(listOf("在用","已删除"),if(history)1 else 0){history=it==1}
-        if(history)Caption("仅查看历史记录。恢复产品后可继续录入。")
-        Input("搜索产品名称或规格",search){search=it}
-        LazyColumn(Modifier.heightIn(max=420.dp)){
-            items(d.products.filter {it.active!=history && it.full.matchesSearch(search)},key={it.id}){p->
-                Line(p.name,listOfNotNull(p.spec.takeIf {it.isNotBlank()},"已选".takeIf {p==d.current}).joinToString(" · "),amount(totals[p.id]?:0L)+" "+p.unit,p.symbol){d.select(p.id);close()}
-            }
-        }
-    }
-}
-@Composable
 internal fun Catalog(go:(String)->Unit,back:()->Unit){
     val d=LocalDesk.current
     var search by rememberSaveable {mutableStateOf("")}
     var month by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
     var open by remember {mutableStateOf(false)}
-    val totals=remember(d.all,month){d.all.asSequence().filter {it.month==month}.groupingBy {it.product}.fold(0L){sum,row->sum+row.quantity}}
-    var deleted by rememberSaveable {mutableStateOf(false)}
+    val totals by produceState<Map<String,LongArray>>(emptyMap(),d.all,month){
+        value=withContext(Dispatchers.Default){
+            val sums=mutableMapOf<String,LongArray>()
+            for(s in d.all)if(s.month==month && !s.voided)sums.getOrPut(s.product){LongArray(2)}[if(s.shop==null)0 else 1]+=s.quantity
+            sums
+        }
+    }
+    var deleted by rememberSaveable {mutableStateOf(d.products.isNotEmpty() && d.products.none {it.active})}
     val visible=d.products.filter {it.active!=deleted && it.full.matchesSearch(search)}
     val order=orderFor(visible,com.medtrack.data.OrderList.PRODUCTS,!deleted && search.isBlank(),{it.id})
     Page("产品管理",back,order){
@@ -70,8 +54,26 @@ internal fun Catalog(go:(String)->Unit,back:()->Unit){
         item {Strip("产品 · "+visible.size){Button({go("product")}){Icon(Icons.Outlined.Add,null);Text("新增产品")}}}
         item {Strip(if(d.mode.purchases)"当月纯销" else "当月销量"){TextButton({open=true}){Icon(Icons.Outlined.DateRange,null);Text("  "+YearMonth.parse(month).cn())}}}
         if(visible.isEmpty())item {Caption(if(deleted)"没有匹配的已删除产品" else "没有匹配的在用产品")}
-        items(order.rows,key={it.id}){p->order.cell(this,p.id){
-            Line(p.full+" · "+p.unit,p.note.take(30),amount(totals[p.id]?:0L)+" "+p.unit,p.symbol){go("productEdit/"+p.id)}}
+        items(order.rows,key={it.id}){p->order.Cell(this,p.id){
+            val q=totals[p.id]?:LongArray(2)
+            Surface(onClick={d.select(p.id)},shape=paperShape,modifier=Modifier.fillMaxWidth()){
+                Column(Modifier.padding(start=14.dp,end=6.dp,top=8.dp,bottom=14.dp)){
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Box {
+                            Icon(p.symbol,null,Modifier.background(MaterialTheme.colorScheme.primary,paperShape).padding(9.dp).size(22.dp),tint=Color.White)
+                            if(p.id==d.current?.id)Icon(Icons.Outlined.Check,"已选",Modifier.align(Alignment.BottomEnd).offset(3.dp,3.dp).background(Color(0xff108664),androidx.compose.foundation.shape.CircleShape).padding(2.dp).size(14.dp),tint=Color.White)
+                        }
+                        Text(p.full+" · "+p.unit,Modifier.weight(1f).padding(horizontal=9.dp),fontWeight=FontWeight.Bold)
+                        Text(displayQty(q.sum())+" "+p.unit,style=MaterialTheme.typography.titleMedium)
+                        IconButton({go("productEdit/"+p.id)}){Icon(Icons.Outlined.Edit,"编辑"+p.name,Modifier.size(19.dp))}
+                    }
+                    HorizontalDivider(Modifier.padding(vertical=8.dp))
+                    Row(Modifier.fillMaxWidth().padding(end=10.dp),horizontalArrangement=Arrangement.SpaceBetween){
+                        Caption("医院 "+displayQty(q[0])+" "+p.unit)
+                        Caption("药店 "+displayQty(q[1])+" "+p.unit)
+                    }
+                }
+            }}
         }
     }
     if(open)Months(month,close={open=false}){month=it;open=false}
@@ -95,10 +97,6 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
     val scope=rememberCoroutineScope()
     var busy by remember {mutableStateOf(false)}
     var error by remember {mutableStateOf("")}
-    var draft by remember {mutableStateOf<PerformanceRule?>(null)}
-    var policy by remember {mutableStateOf(false)}
-    val business=LocalDesk.current.settings(p.id).mode()
-    val currentRule=draft?:LocalDesk.current.rules.policy(p.id,YearMonth.now().toString())
     var confirming by remember {mutableStateOf(false)}
     val action=if(initial.active)"删除产品" else "恢复产品"
     if(confirming)AlertDialog({confirming=false},title={Text(action+"？")},
@@ -123,10 +121,7 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
         Failure(error){error=""}
         return
     }
-    if(policy){
-        RuleEditor(p,draft,{policy=false}){draft=it;policy=false}
-        return
-    }
+
     if(editing==null)Page(if(id=="")"新增产品" else "编辑产品",back){
         item {Paper {
             Text("产品资料",fontWeight=FontWeight.Bold)
@@ -146,7 +141,6 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
             }
             Input("备注",p.note){p=p.copy(note=it)}
         }}
-        if(business.purchases)item {Line("考核设置",business.resolve(currentRule).label(business.channels),draft?.let {it.start+" 起"}.orEmpty(),Icons.Outlined.Tune){policy=true}}
         item {Strip("结算价格"){TextButton({editing=ProductRate(product=p.id,start=YearMonth.now().atDay(1).toString(),end=if(prices.isEmpty())"9999-12-31" else YearMonth.now().atEndOfMonth().toString(),cents=0)}){Text("＋ 添加结算价")}}}
         if(prices.isEmpty())item {Caption("请设置每"+p.unit+"的结算价和生效月份。")}
         items(prices){r->
@@ -161,7 +155,7 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
             }
         }
         item {Button({if(!busy){busy=true;scope.launch(Dispatchers.Main.immediate) {
-            try {repo.saveProfile(p.copy(unit=p.unit.trim()),prices,draft);back()}
+            try {repo.saveProfile(p.copy(unit=p.unit.trim()),prices);back()}
             catch(e:IllegalArgumentException){error=e.message.orEmpty()}
             catch(e:CancellationException){throw e}
             catch(_:Exception){error="保存失败，请检查产品和单位是否重复"}

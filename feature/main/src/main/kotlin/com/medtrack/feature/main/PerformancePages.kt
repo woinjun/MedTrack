@@ -41,7 +41,7 @@ internal fun PerformanceRule.label(channels:Boolean=true):String {
 }
 
 @Composable
-private fun SourceRow(pharmacy:Boolean,selected:Int,choose:(Int)->Unit){
+internal fun SourceRow(pharmacy:Boolean,selected:Int,choose:(Int)->Unit){
     val kind=if(pharmacy)Kind.PHARMACY else Kind.HOSPITAL
     val colors=MaterialTheme.colorScheme
     val ink=if(pharmacy)Color(0xff097c69) else Color(0xff1263cd)
@@ -118,79 +118,11 @@ internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>,compact:Boolea
 }
 
 @Composable
-internal fun RulePage(repo:SalesRepository,id:String,back:()->Unit){
-    val p=LocalDesk.current.products.find {it.id==id}?:return
-    val scope=rememberCoroutineScope()
-    var error by remember {mutableStateOf("")}
-    var busy by remember {mutableStateOf(false)}
-    RuleEditor(p,null,back,!busy){rule->
-        busy=true
-        scope.launch(Dispatchers.Main.immediate){
-            try {repo.saveRule(rule);back()}
-            catch(e:CancellationException){throw e}
-            catch(_:Exception){error="规则未保存，请稍后重试"}
-            finally {busy=false}
-        }
-    }
-    Failure(error){error=""}
-}
-
-@Composable
-internal fun RuleEditor(p:Product,draft:PerformanceRule?,back:()->Unit,enabled:Boolean=true,apply:(PerformanceRule)->Unit){
-    val d=LocalDesk.current
-    val modes=remember(d,p.id){d.settings(p.id)}
-    val business=modes.mode()
-    val rules=d.rules.filter {it.product==p.id}
-    var month by rememberSaveable {mutableStateOf(draft?.start?:YearMonth.now().toString())}
-    val base=draft?.takeIf {it.start==month}?:rules.policy(p.id,month)
-    var inside by rememberSaveable(month,base){mutableIntStateOf(if(base.inside==0)0 else 1)}
-    var outside by rememberSaveable(month,base){mutableIntStateOf(if(base.outside==0)0 else 1)}
-    var calendar by remember {mutableStateOf(false)}
-    val rule=PerformanceRule(p.id,month,inside,outside)
-    val historical=month<business.start
-    val periodMode=modes.mode(month)
-    val activeRule=periodMode.resolve(if(historical)rules.policy(p.id,month) else rule)
-    val rows=remember(d,p.id,month,activeRule){
-        val activity=if(d.current?.id==p.id)d.activity else activityRows(p.id,d.all,d.orders,d.pharmacies)
-        activity.filter {it.month==month && it.matches(activeRule)}
-    }
-    BackHandler {back()}
-    Page("考核设置",back){
-        item {Paper {
-            Text(p.full.ifBlank {"新产品"},style=MaterialTheme.typography.titleMedium)
-            Selector("生效月份",YearMonth.parse(month).cn(),Icons.Outlined.CalendarMonth){calendar=true}
-            Caption(if(month<business.start)"该月份属于历史业务模式，无法在此修改。" else if(rules.any {it.start==month})"保存后替换该月规则，沿用至下一条规则生效。" else "从所选月份起生效，之前的月份保持原规则。")
-        }}
-        item {Paper {
-            Text("考核来源",fontWeight=FontWeight.Bold)
-            if(historical)Text(activeRule.label(periodMode.channels)) else {
-            SourceRow(false,inside){inside=it}
-            if(business.channels){
-                HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.55f))
-                SourceRow(true,outside){outside=it}
-            }
-            }
-            if(!historical && !base.paired)Caption("当前沿用旧规则。应用后按上方选择重新计算。")
-        }}
-        item {SummaryCard(SummaryKind.Detail) {
-            Strip("当月试算"){Text(YearMonth.parse(month).cn(),color=hint)}
-            BigNumber(amount(rows.sumOf {it.quantity})+" "+p.unit)
-            Text(activeRule.label(periodMode.channels),color=hint,fontWeight=FontWeight.SemiBold)
-            Text("医生结算只按纯销量和对应结算价计算。",color=hint,fontSize=13.sp)
-        }}
-        item {Button({apply(rule)},Modifier.fillMaxWidth().heightIn(min=48.dp),enabled=enabled && month>=business.start && rule.label(business.channels).isNotBlank()){Text("应用考核规则")}}
-        if(rules.isNotEmpty())item {Caption("历史与计划")}
-        items(rules.filter {it.start>=business.start}.sortedByDescending {it.start}){r->Line(business.resolve(r).label(business.channels),r.start+" 起","",Icons.Outlined.Event){month=r.start}}
-    }
-    if(calendar)Months(month,close={calendar=false}){month=it;calendar=false}
-}
-
-@Composable
 internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit,old:Purchase?=null){
     val d=LocalDesk.current
     val p=d.current
     if(p==null || !p.active){
-        Page("进货录入",back){item {if(p==null)EmptyProducts(go) else Caption("请在看板选择启用的产品")}}
+        Page("进货录入",back){item {if(p==null)EmptyProducts(go) else Caption("请在产品管理中选择启用的产品")}}
         return
     }
     var period by rememberSaveable {mutableStateOf(old?.period?:LocalDate.now().toString())}
@@ -314,7 +246,6 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
         var pending by remember {mutableStateOf<BusinessOptions?>(null)}
         var saving by remember {mutableStateOf(false)}
         var leave by remember {mutableStateOf(false)}
-        var choosing by remember {mutableStateOf(false)}
         var picker by remember {mutableStateOf("")}
         var error by remember {mutableStateOf("")}
         val scope=rememberCoroutineScope()
@@ -356,7 +287,6 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
                 if(leave)back()
             }
         }
-        if(choosing)ProductSheet {choosing=false}
         if(picker.isNotEmpty()){
             val orders=picker=="进货终端"
             val checked=if(orders)visible-options.excluded else options.links
@@ -367,7 +297,7 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
             }
         }
         Page("业务管理",::close){
-            item {Line(p.name,p.spec,"",p.symbol){if(!saving)choosing=true}}
+            item {Paper {Strip(p.name){Caption(p.spec)}}}
             item {Paper {
                 ModeToggle("药店销售",options.channels,p.active){update(options.copy(channels=it))}
                 HorizontalDivider()
