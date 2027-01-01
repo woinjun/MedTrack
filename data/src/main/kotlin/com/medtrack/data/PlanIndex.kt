@@ -1,5 +1,6 @@
 package com.medtrack.data
 
+import kotlinx.coroutines.flow.first
 import androidx.room.withTransaction
 import com.medtrack.database.*
 import java.time.YearMonth
@@ -45,3 +46,5 @@ suspend fun SalesRepository.savePlan(product:String,month:String,total:Long,targ
         dao.savePlan((scope+"").map {TerminalPlan(product,month,true,it)})
     }
 }
+
+suspend fun SalesRepository.loadPlan(id:String)=PlanIndex(id,plans.first(),goals.first())

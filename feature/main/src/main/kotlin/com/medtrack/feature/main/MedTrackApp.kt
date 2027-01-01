@@ -55,9 +55,8 @@ import java.time.*
 private enum class MainTab(val label:String,val icon:ImageVector){
     Board("看板",Icons.Outlined.Dashboard),
     Sales("纯销",Icons.Outlined.BarChart),
-    VolumeOnly("销量",Icons.Outlined.BarChart),
-    Orders("进货",Icons.Outlined.Inventory2),
-    Balance("结算",Icons.Outlined.AccountBalanceWallet)
+    Orders("流向",Icons.Outlined.Inventory2),
+    Balance("费用",Icons.Outlined.AccountBalanceWallet)
 }
 
 @Composable
@@ -84,13 +83,14 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     val rules=sales?.rules?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val orders=sales?.purchases?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     val modes=sales?.modes?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
+    val accounts=remember(sales){sales?.accounts}?.collectAsStateWithLifecycle(Accounts())?.value?:Accounts()
     val stock=remember(sales){sales?.inventory}?.collectAsStateWithLifecycle(Inventory())?.value?:Inventory()
     val overrides=sales?.productModes?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     var history by rememberSaveable {mutableStateOf("")}
-    val snapshot by produceState<Desk?>(null,selected,history,products,lines,rates,entries,people,directory,rules,orders,modes,overrides,stock,plans,goals) {
+    val snapshot by produceState<Desk?>(null,selected,history,products,lines,rates,entries,people,directory,rules,orders,modes,overrides,stock,plans,goals,accounts) {
         val current=history.ifEmpty {selected.takeIf {id->products.any {it.id==id && it.active}}.orEmpty()}
         val previous=value
-        value=withContext(Dispatchers.Default){Desk(current,products,lines,rates,entries,people,directory,rules,orders,modes,overrides,stock,previous,plans,goals){id->
+        value=withContext(Dispatchers.Default){Desk(current,products,lines,rates,entries,people,directory,rules,orders,modes,overrides,stock,previous,plans,goals,accounts){id->
             if(products.any {it.id==id && !it.active})history=id
             else {history="";selected=id;prefs.edit {putString("product",id)}}
         }}
@@ -112,10 +112,10 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     }
     CompositionLocalProvider(LocalDesk provides desk, LocalWriter provides writer.takeIf {exchange!=null}) {
     NavHost(navController=nav,startDestination="main",
-        enterTransition={slideInHorizontally(tween(220)){it/5}+fadeIn(tween(170))},
-        exitTransition={slideOutHorizontally(tween(180)){-it/10}+fadeOut(tween(150))},
-        popEnterTransition={slideInHorizontally(tween(180)){-it/10}+fadeIn(tween(150))},
-        popExitTransition={slideOutHorizontally(tween(180)){it/5}+fadeOut(tween(145))}
+        enterTransition={slideInHorizontally(tween(165)){it/12}+fadeIn(tween(170))},
+        exitTransition={slideOutHorizontally(tween(145)){-it/18}+fadeOut(tween(150))},
+        popEnterTransition={slideInHorizontally(tween(145)){-it/18}+fadeIn(tween(150))},
+        popExitTransition={slideOutHorizontally(tween(145)){it/12}+fadeOut(tween(145))}
     ) {
         // A departing screen may still receive taps or finish a save during the transition.
         fun screen(route:String,body:@Composable (androidx.navigation.NavBackStackEntry,(String)->Unit,()->Unit)->Unit){
@@ -161,6 +161,8 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
             if(sales!=null)RecordPage(sales,entry.arguments?.getString("kind").orEmpty(),entry.arguments?.getString("id").orEmpty(),go,back)
         }
         screen("changes"){_,_,back->if(sales!=null)ChangeList(sales,back)}
+        screen("account"){_,go,back->if(sales!=null)CompanyPage(sales,go,back)}
+        screen("credit"){_,_,back->if(sales!=null)CreditPage(sales,back)}
         screen("inventory"){_,go,back->StockPage(go,back)}
         screen("count/{id}/{day}"){entry,_,back->if(sales!=null)StockForm(sales,back,entry.arguments?.getString("id"),entry.arguments?.getString("day"))}
         screen("stocktake"){_,_,back->if(sales!=null)StockForm(sales,back)}
@@ -179,13 +181,15 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     }}
 }
 
-private fun mainTabs(purchases:Boolean)=if(purchases)
-    listOf(MainTab.Board,MainTab.Sales,MainTab.Orders,MainTab.Balance)
-else listOf(MainTab.Board,MainTab.VolumeOnly,MainTab.Balance)
+private fun mainTabs(flow:Boolean,fees:Boolean)=buildList {
+    add(MainTab.Board);add(MainTab.Sales)
+    if(flow)add(MainTab.Orders)
+    if(fees)add(MainTab.Balance)
+}
 
 @Composable
-internal fun AppDock(purchases:Boolean,selected:Int,preview:Boolean=false,onSelect:(Int)->Unit){
-    val tabs=mainTabs(purchases)
+internal fun AppDock(purchases:Boolean,selected:Int,preview:Boolean=false,fees:Boolean=true,onSelect:(Int)->Unit){
+    val tabs=mainTabs(purchases,fees)
     val colors=MaterialTheme.colorScheme
     Row(Modifier.fillMaxWidth().background(colors.surface).then(if(preview)Modifier else Modifier.navigationBarsPadding())
         .selectableGroup().padding(horizontal=12.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -211,14 +215,18 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
     val mode=LocalDesk.current.mode
     val readOnly=LocalDesk.current.current?.active==false
     val tracking=LocalDesk.current.tracking
+    val d=LocalDesk.current
+    val flow=mode.purchases || tracking
+    val fees=d.fees.company || d.fees.payout
     val entryLabels=buildMap {
-        put("sales",if(mode.purchases)"纯销录入" else "销量录入")
+        put("sales","纯销录入")
         if(mode.purchases)put("purchase","进货录入")
-        put("payment","结算录入")
+        if(d.fees.company && d.funding?.manual==true)put("credit","结算到账")
+        if(d.fees.payout)put("payment","兑现录入")
         if(tracking)put("stocktake","库存盘点")
     }
-    val tabs=mainTabs(mode.purchases)
-    val pager = key(mode.purchases){rememberPagerState(pageCount = { tabs.size })}
+    val tabs=mainTabs(flow,fees)
+    val pager = key(tabs){rememberPagerState(pageCount = { tabs.size })}
     val scope = rememberCoroutineScope()
     var showEntries by rememberSaveable { mutableStateOf(false) }
     Scaffold(
@@ -228,7 +236,7 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
         }) },
         bottomBar = {
             var motion by remember(pager){mutableStateOf<kotlinx.coroutines.Job?>(null)}
-            AppDock(mode.purchases,pager.targetPage) {i->
+            AppDock(flow,pager.targetPage,fees=fees) {i->
                 if(i!=pager.targetPage || pager.isScrollInProgress){
                     motion?.cancel()
                     motion=scope.launch {
@@ -247,12 +255,12 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
     ) { padding ->
         HorizontalPager(verticalAlignment=Alignment.Top, state = pager, modifier = Modifier.padding(padding).fillMaxSize().testTag("main_pager")) { index ->
             val tab=tabs.getOrNull(index)?:return@HorizontalPager
-            key(tab,mode){
+            key(tab,mode,d.current?.id){
                 when(tab) {
                     MainTab.Board -> Dashboard(onEntry){onEntry("performance/"+it)}
-                    MainTab.Sales,MainTab.VolumeOnly -> Volume(Report.Sales,YearMonth.now().toString(),onEntry,active=pager.currentPage==index)
+                    MainTab.Sales -> Volume(Report.Sales,YearMonth.now().toString(),onEntry,active=pager.currentPage==index)
                     MainTab.Orders -> PurchaseStock(onEntry,pager.currentPage==index)
-                    MainTab.Balance -> Settlement(onEntry)
+                    MainTab.Balance -> if(sales!=null)FeesPage(sales,onEntry)
                 }
             }
         }

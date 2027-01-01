@@ -229,7 +229,7 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit,o
 
 private data class BusinessOptions(
     val channels:Boolean,val purchases:Boolean,val tracking:Boolean,
-    val links:Set<String>,val excluded:Set<String>
+    val links:Set<String>,val excluded:Set<String>,val fees:FeeSwitch
 )
 
 @Composable
@@ -242,7 +242,7 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
     }
     key(p.id){
         val context=androidx.compose.ui.platform.LocalContext.current
-        val stored=BusinessOptions(d.mode.channels,d.mode.purchases,d.tracking,d.linked,d.excluded)
+        val stored=BusinessOptions(d.mode.channels,d.mode.purchases,d.tracking,d.linked,d.excluded,d.fees)
         var pending by remember {mutableStateOf<BusinessOptions?>(null)}
         var saving by remember {mutableStateOf(false)}
         var leave by remember {mutableStateOf(false)}
@@ -274,7 +274,8 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
                             purchases=target.purchases.takeIf {it!=saved.purchases},
                             enabled=target.tracking.takeIf {it!=saved.tracking},
                             terminals=target.links.takeIf {it!=saved.links},
-                            excluded=target.excluded.takeIf {it!=saved.excluded})
+                            excluded=target.excluded.takeIf {it!=saved.excluded},
+                            fees=target.fees.takeIf {it!=saved.fees})
                         saved=target
                     }
                 }catch(e:CancellationException){throw e}
@@ -291,13 +292,12 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
             val orders=picker=="进货终端"
             val checked=if(orders)visible-options.excluded else options.links
             TerminalChoices(picker,terminals,checked,{picker=""}){ids->
-                picker=""
                 update(if(orders) options.copy(excluded=(options.excluded-visible)+(visible-ids))
                     else options.copy(links=(options.links-visible)+(ids intersect visible)))
             }
         }
         Page("业务管理",::close){
-            item {Paper {Strip(p.name){Caption(p.spec)}}}
+            if(d.products.count {it.active}>1)item {ProductPicker(!saving)}
             item {Paper {
                 ModeToggle("药店销售",options.channels,p.active){update(options.copy(channels=it))}
                 HorizontalDivider()
@@ -305,13 +305,18 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
                 if(options.purchases)Selector("进货终端","已选 "+visible.count {it !in options.excluded}+" 家",Icons.Outlined.Inventory2){if(p.active)picker="进货终端"}
                 HorizontalDivider()
                 ModeToggle("库存管理",options.tracking,p.active){update(options.copy(tracking=it))}
-                if(options.tracking)Selector("盘点终端","已选 "+visible.count {it in options.links}+" 家",Icons.Outlined.Warehouse){if(p.active)picker="盘点终端"}
+                if(options.tracking)Selector("库存终端","已选 "+visible.count {it in options.links}+" 家",Icons.Outlined.Warehouse){if(p.active)picker="库存终端"}
+            }}
+            item {Paper {
+                ModeToggle("兑现管理",options.fees.payout,p.active){update(options.copy(fees=options.fees.copy(payout=it)))}
+                HorizontalDivider()
+                ModeToggle("结算管理",options.fees.company,p.active){update(options.copy(fees=options.fees.copy(company=it)))}
             }}
             item {Caption("底栏预览")}
             item {
-                var selected by rememberSaveable(options.purchases){mutableIntStateOf(0)}
+                var selected by rememberSaveable(options.purchases,options.tracking,options.fees){mutableIntStateOf(0)}
                 Box(Modifier.fillMaxWidth().clip(paperShape)){
-                    AppDock(options.purchases,selected,preview=true){selected=it}
+                    AppDock(options.purchases || options.tracking,selected,preview=true,fees=options.fees.company || options.fees.payout){selected=it}
                 }
             }
         }
@@ -323,7 +328,7 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
 private fun ModeToggle(title:String,checked:Boolean,enabled:Boolean,change:(Boolean)->Unit){
     Row(Modifier.fillMaxWidth().toggleable(checked,enabled,Role.Switch,change),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
         Column(Modifier.weight(1f).padding(end=12.dp,top=8.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){BadgeIcon(when(title){"药店销售"->PharmacyMark;"库存管理"->Icons.Outlined.Warehouse;else->Icons.Outlined.Inventory2});Text(title,style=MaterialTheme.typography.titleMedium)}
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){BadgeIcon(when(title){"药店销售"->PharmacyMark;"库存管理"->Icons.Outlined.Warehouse;"兑现管理"->Icons.Outlined.Payments;"结算管理"->Icons.Outlined.AccountBalanceWallet;else->Icons.Outlined.Inventory2});Text(title,style=MaterialTheme.typography.titleMedium)}
         }
         Switch(checked,null,enabled=enabled)
     }

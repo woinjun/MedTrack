@@ -39,15 +39,17 @@ fun replacePeriod(old:List<ProductRate>,rate:ProductRate):List<ProductRate> {
     }
     return result.sortedBy {it.start}
 }
-suspend fun SalesRepository.saveProfile(p:Product,prices:List<ProductRate>,rule:PerformanceRule?=null)=db.withTransaction {
+suspend fun SalesRepository.saveProfile(p:Product,prices:List<ProductRate>,rule:PerformanceRule?=null,funding:FundingRule?=null)=db.withTransaction {
     val dao=db.sales()
     require(p.unit.isNotBlank()) {"请填写单位"}
     if(options.first().none {!it.channel && it.name==p.unit}) option(SalesOption(name=p.unit,channel=false))
     product(p)
     if(rule!=null){require(rule.product==p.id);saveRule(rule)}
+    if(funding!=null){require(funding.product==p.id);configure(funding)}
     val old=dao.prices(p.id)
-    require(prices.isNotEmpty() && prices.all {it.product==p.id && it.start<=it.end && it.cents>=0} &&
-        prices.zipWithNext().all {it.first.end<it.second.start}) {"请设置有效结算价格"}
+    require((prices.isNotEmpty() || db.accounts().flags(p.id)?.payout==false) && prices.all {it.product==p.id && it.start<=it.end && it.cents>=0} &&
+        prices.zipWithNext().all {it.first.end<it.second.start}) {"请设置有效兑现价格"}
+    if(old==prices)return@withTransaction
     for(row in dao.unlocked(p.id)) {
         val month=YearMonth.parse(row.month)
         val start=row.day?:month.atDay(1).toString()

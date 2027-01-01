@@ -1,3 +1,13 @@
+# Medtrack 3.3.0 验证记录
+
+- testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease 均成功。172 项测试通过，无失败、无跳过。Lint 0 错误、6 条警告。
+- Room 20 覆盖从 19 升级。Android 10 与 15 的 Robolectric 测试覆盖公司规则、到账与开关的备份、清空、恢复，重复到账拦截和撤销。
+- 验证进货与纯销组合、医生实际兑现、提前付款、转账、期初与跨月边界。跨盘点日的整月数据提示待核对，单列实盘数。
+- 界面测试覆盖多产品同步、动态费用底栏、手动到账、目标编辑和即时保存。截图均为模拟业务记录。
+- 使用 Room 20 的表结构运行 scripts/volume-check.mjs，验证 10 万条纯销、2 万条进货、5 万条账务和 1 万条盘点的内存库查询、汇总与完整性。
+- com.medtrack.app 版本码 35，已核对对齐及 3.2.1 签名一致性。正式 APK 的 SHA-256 为 cd898ae75bd89a870faa0ddfd3af818f36c21edf062e8c84ee2b63b38e3a76af。
+- 未在实体手机验证覆盖安装、帧率、系统分享及真实 WebDAV 服务，参见[真机复测清单](device-acceptance.md)。
+
 # Medtrack 3.2.1 验证记录
 
 - testDebugUnitTest、:core:model:test、lintDebug、:app:assembleRelease 均成功。162 项测试通过，0 失败、0 跳过。Lint 无错误，6 条非阻断建议。

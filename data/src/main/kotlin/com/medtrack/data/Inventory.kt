@@ -19,8 +19,9 @@ val SalesRepository.inventory get()=with(db.stock()){
 
 // Null leaves the corresponding setting untouched. Disabling tracking keeps its links.
 suspend fun SalesRepository.businessSettings(product:String,channels:Boolean?=null,purchases:Boolean?=null,
-    enabled:Boolean?=null,terminals:Set<String>?=null,excluded:Set<String>?=null)=db.withTransaction {
+    enabled:Boolean?=null,terminals:Set<String>?=null,excluded:Set<String>?=null,fees:FeeSwitch?=null)=db.withTransaction {
     require(db.sales().product(product)?.active==true)
+    if(fees!=null){require(fees.product==product);db.accounts().save(fees)}
     if(channels!=null || purchases!=null){
         val mode=settingsFor(product).mode()
         val shops=channels?:mode.channels

@@ -23,16 +23,18 @@ internal fun Desk.terminalName(id:String)=if(id==UNKNOWN_SHOP)"未指定药店" 
 
 @Composable
 internal fun SelectObjects(title:String,options:Map<String,String>,initial:Set<String>,close:()->Unit,
-    limit:Int?=null,groups:Map<String,String> = emptyMap(),apply:(Set<String>)->Unit){
+    limit:Int?=null,groups:Map<String,String> = emptyMap(),instant:Boolean=false,apply:(Set<String>)->Unit){
     var search by remember {mutableStateOf("")}
-    var selected by remember {mutableStateOf(initial)}
+    var draft by remember {mutableStateOf(initial)}
+    val selected=if(instant)initial else draft
+    fun choose(next:Set<String>){if(instant)apply(next) else draft=next}
     val matches=remember(search,options,groups){
         options.keys.filter {(options[it].orEmpty()+" "+groups[it].orEmpty()).matchesSearch(search)}.groupBy {groups[it].orEmpty()}
     }
     Sheet(title,close){
         Input("搜索",search){search=it}
         Strip("已选 "+selected.size+(limit?.let {" / "+it}?:"")){
-            TextButton({selected=emptySet()}){Text("清空")}
+            TextButton({choose(emptySet())}){Text("清空")}
         }
         LazyColumn(Modifier.heightIn(max=310.dp).weight(1f,false)){
             matches.forEach {(label,ids)->
@@ -40,14 +42,14 @@ internal fun SelectObjects(title:String,options:Map<String,String>,initial:Set<S
                     Strip(label.ifBlank {"全部"}){
                         if(limit==null){
                             val all=selected.containsAll(ids)
-                            TextButton({selected=if(all)selected-ids.toSet() else selected+ids}){Text(if(all)"取消全选" else "全选")}
+                            TextButton({choose(if(all)selected-ids.toSet() else selected+ids)}){Text(if(all)"取消全选" else "全选")}
                         }
                     }
                 }
                 items(ids,key={it}){id->
                     val checked=id in selected
                     val enabled=checked || limit==null || selected.size<limit
-                    Row(Modifier.fillMaxWidth().clickable(enabled=enabled){selected=if(checked)selected-id else selected+id}.padding(vertical=12.dp),
+                    Row(Modifier.fillMaxWidth().clickable(enabled=enabled){choose(if(checked)selected-id else selected+id)}.padding(vertical=12.dp),
                         verticalAlignment=Alignment.CenterVertically){
                         Text(options.getValue(id),Modifier.weight(1f))
                         Checkbox(checked,null,enabled=enabled)
@@ -56,7 +58,7 @@ internal fun SelectObjects(title:String,options:Map<String,String>,initial:Set<S
             }
             if(matches.isEmpty())item {Caption("没有匹配的记录")}
         }
-        Button({apply(selected)},Modifier.fillMaxWidth(),enabled=limit==null || selected.isNotEmpty()){Text("确认选择")}
+        if(!instant)Button({apply(selected)},Modifier.fillMaxWidth(),enabled=limit==null || selected.isNotEmpty()){Text("确认选择")}
     }
 }
 
@@ -103,32 +105,43 @@ internal fun PlanPage(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
         var busy by remember {mutableStateOf(false)}
         var error by remember {mutableStateOf("")}
         val scope=rememberCoroutineScope()
-        val dirty=source!=null || selection!=null || goal!=(d.plan.totals[month]?:0L) || targets!=d.plan.targets(month)
-        fun leave(action:()->Unit){if(!busy){if(dirty)confirm=action else action()}}
+        var leave by remember {mutableStateOf(false)}
+        var revision by remember {mutableIntStateOf(0)}
+        fun persist(){
+            revision++
+            if(busy)return
+            busy=true
+            scope.launch(Dispatchers.Main.immediate){
+                try {
+                    do {
+                        val writing=revision
+                        repo.savePlan(p.id,month,goal,targets,selection,source)
+                    }while(writing!=revision)
+                    if(leave)back()
+                }catch(e:CancellationException){throw e}
+                catch(_:Exception){
+                    leave=false;picker=false;selection=null;source=null
+                    val fresh=try {repo.loadPlan(p.id)}catch(e:CancellationException){throw e}catch(_:Exception){d.plan}
+                    goal=fresh.totals[month]?:0L;targets=fresh.targets(month)
+                    error="保存失败，请检查目标和存储空间"
+                }finally {busy=false}
+            }
+        }
+        fun close(){if(busy)leave=true else back()}
         val editing=edit
         if(editing!=null){
             val value=if(editing.isEmpty())goal else targets[editing]?:0L
             EditPlanGoal(if(editing.isEmpty())"月度总目标" else options[editing].orEmpty(),p.unit,value,{edit=null}) {q->
                 if(editing.isEmpty())goal=q else targets=if(q==0L)targets-editing else targets+(editing to q)
-                edit=null
+                edit=null;persist()
             }
         }else{
-        BackHandler {leave(back)}
-        PageWithFooter("业绩管理",{leave(back)},{
-            Box(Modifier.navigationBarsPadding().padding(16.dp)){
-            Button({
-                val snapshot=targets
-                busy=true
-                scope.launch(Dispatchers.Main.immediate) {
-                    try {repo.savePlan(p.id,month,goal,snapshot,selection,source)}
-                    catch(e:CancellationException){throw e}
-                    catch(_:Exception){error="保存失败，请检查目标和存储空间";return@launch}
-                    finally {busy=false}
-                    back()
-                }
-            },Modifier.fillMaxWidth(),enabled=!busy){Text("保存设置")}}
-        }){
-            item {Paper {Strip(p.full){TextButton({leave {calendar=true}}){Text(YearMonth.parse(month).cn()+" ▾")}}}}
+        BackHandler {close()}
+        Page("业绩管理",::close){
+            item {Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                if(d.products.count {it.active}>1)Box(Modifier.weight(1f)){ProductPicker(!busy)}
+                Box(Modifier.weight(1f)){Line(YearMonth.parse(month).cn(),"","",Icons.Outlined.DateRange){if(!busy)calendar=true}}
+            }}
             item {Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xff203e78),Color(0xff2867ac))),paperShape).padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
                 CompositionLocalProvider(LocalContentColor provides Color.White){
                 Strip("月度总目标"){TextButton({edit=""},colors=ButtonDefaults.textButtonColors(contentColor=Color.White)){Text(d.qty(goal)+"  ",style=MaterialTheme.typography.titleLarge);Icon(Icons.Outlined.Edit,"编辑总目标",Modifier.size(18.dp))}}
@@ -141,8 +154,8 @@ internal fun PlanPage(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
                 Strip("考核来源"){Caption("当月起生效")}
                 if(mode.purchases){
                     fun paired()=PerformanceRule(p.id,month,if(rule.inside==0)0 else 1,if(rule.outside==0)0 else 1)
-                    SourceRow(false,rule.inside){source=paired().copy(inside=it)}
-                    if(mode.channels)SourceRow(true,rule.outside){source=paired().copy(outside=it)}
+                    SourceRow(false,rule.inside){if(it!=rule.inside || !rule.paired){source=paired().copy(inside=it);persist()}}
+                    if(mode.channels)SourceRow(true,rule.outside){if(it!=rule.outside || !rule.paired){source=paired().copy(outside=it);persist()}}
                     if(!rule.paired)Caption("沿用历史规则 · "+effective.label(mode.channels))
                 }else Caption("纯销")
             }}
@@ -160,16 +173,18 @@ internal fun PlanPage(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
                 val last=d.plan.totals[prev]
                 if(last==null && d.plan.targets(prev).isEmpty())error="上月没有设置目标"
                 else {
+                    confirm={
                     goal=last?:0L
                     targets=(targets-selected)+selected.mapNotNull {id->d.plan.target(prev,id)?.let {id to it}}
+                    persist()}
                 }
             },Modifier.fillMaxWidth()){Text("沿用上月目标")}}
         }
         if(calendar)Months(month,close={calendar=false}){calendar=false;month=it}
-        if(picker)SelectObjects("考核终端",options,selected,{picker=false},groups=groups){selection=it;picker=false}
-        confirm?.let {action->AlertDialog({confirm=null},title={Text("放弃本次修改？")},
-            confirmButton={TextButton({confirm=null;action()}){Text("放弃")}},
-            dismissButton={TextButton({confirm=null}){Text("继续编辑")}})}
+        if(picker)SelectObjects("考核终端",options,selected,{picker=false},instant=true,groups=groups){selection=it;persist()}
+        confirm?.let {action->AlertDialog({confirm=null},title={Text("用上月目标覆盖本月指标？")},
+            confirmButton={TextButton({confirm=null;action()}){Text("沿用")}},
+            dismissButton={TextButton({confirm=null}){Text("取消")}})}
         Failure(error){error=""}
         }
     }

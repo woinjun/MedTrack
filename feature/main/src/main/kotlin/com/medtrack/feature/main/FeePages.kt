@@ -1,0 +1,192 @@
+package com.medtrack.feature.main
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.graphics.Color
+import com.medtrack.data.*
+import com.medtrack.database.*
+import java.time.*
+import kotlinx.coroutines.*
+
+@Composable
+internal fun ProductPicker(enabled:Boolean=true){
+    val d=LocalDesk.current
+    val p=d.current?:return
+    var open by remember {mutableStateOf(false)}
+    Line(p.name,p.spec,"",p.symbol){if(enabled)open=true}
+    if(open)Sheet("切换产品",{open=false}){
+        var search by remember {mutableStateOf("")}
+        Input("搜索产品",search){search=it}
+        LazyColumn(Modifier.heightIn(max=350.dp)){
+            items(d.products.filter {it.active && it.full.matchesSearch(search)},key={it.id}) {row->
+                Line(row.name,row.spec,if(row.id==p.id)"✓" else "",row.symbol){open=false;d.select(row.id)}
+            }
+        }
+    }
+}
+
+@Composable
+internal fun FundingEditor(r:FundingRule,first:Boolean,price:String,opening:String,unit:String,
+    change:(FundingRule)->Unit,setPrice:(String)->Unit,setOpening:(String)->Unit){
+    val d=LocalDesk.current
+    val mode=d.settings(r.product).mode()
+    var calendar by remember {mutableStateOf(false)}
+    var picker by remember {mutableStateOf(false)}
+    val terminals=remember(d.directory,mode){d.terminals(mode.channels).associate {it.id to it.name}}
+    val chosen=r.terminals?.split('|')?.filter {it.isNotBlank()}?.toSet()
+    Paper {
+        Strip("公司结算"){Caption(if(first)"建立账户" else "本月起生效")}
+        if(first){
+            Selector("起算月",r.month,Icons.Outlined.DateRange){calendar=true}
+            Input("期初余额（元）",opening,change=setOpening)
+        }
+        Input("结算价（元 / "+unit+"）",price,decimals=2,change=setPrice)
+        Segments(listOf("自动划入","手动到账"),if(r.manual)1 else 0){change(r.copy(manual=it==1))}
+        if(mode.purchases){
+            SourceRow(false,r.inside){change(r.copy(inside=it))}
+            if(mode.channels)SourceRow(true,r.outside){change(r.copy(outside=it))}
+        }else Caption("按纯销计算")
+        Selector("结算终端",chosen?.let {"已选 "+it.size+" 家"}?:"全部",Icons.Outlined.Store){picker=true}
+        if(chosen!=null)TextButton({change(r.copy(terminals=null))}){Text("恢复全部终端")}
+    }
+    if(calendar)Months(r.month,close={calendar=false}){change(r.copy(month=it));calendar=false}
+    if(picker)SelectObjects("结算终端",terminals,chosen?:terminals.keys,{picker=false}){
+        change(r.copy(terminals=it.sorted().joinToString("|")));picker=false
+    }
+}
+
+@Composable
+internal fun FeesPage(repo:SalesRepository,go:(String)->Unit){
+    val f=LocalDesk.current.fees
+    var index by rememberSaveable(f.product,f.payout,f.company){mutableIntStateOf(0)}
+    Column {
+        if(f.company && f.payout)Box(Modifier.padding(horizontal=16.dp,vertical=6.dp)){
+            Segments(listOf("兑现","结算"),index){index=it}
+        }
+        if(f.payout && index==0)Settlement(go) else if(f.company)CompanyPage(repo,go)
+    }
+}
+
+@Composable
+internal fun CompanyPage(repo:SalesRepository,go:(String)->Unit,back:(()->Unit)?=null){
+    val d=LocalDesk.current
+    val book=d.book
+    val p=d.current?:return
+    var all by remember {mutableStateOf(false)}
+    var month by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
+    var calendar by remember {mutableStateOf(false)}
+    var filter by remember {mutableIntStateOf(0)}
+    var cancel by remember {mutableStateOf<CompanyCredit?>(null)}
+    var error by remember {mutableStateOf("")}
+    val scope=rememberCoroutineScope()
+    val totals by produceState<Map<String,Long>>(emptyMap(),all,d){
+        if(all)value=withContext(Dispatchers.Default){
+            val sales=d.all.groupBy {it.product}
+            val orders=d.orders.groupBy {it.product}
+            val entries=d.entries.groupBy {it.product}
+            d.products.filter {d.accounts.flags(it.id).company}.associate {product->
+                val id=product.id
+                id to if(id==p.id)book.balance else d.accounts.book(id,activityRows(id,sales[id].orEmpty(),orders[id].orEmpty(),d.pharmacies),entries[id].orEmpty()).balance
+            }
+        }
+    }
+    val rows=remember(book,month){book.lines.filter {it.day.startsWith(month)}}
+    val incoming=remember(rows){rows.sumOf {it.cents.coerceAtLeast(0)}}
+    val outgoing=remember(rows){rows.sumOf {(-it.cents).coerceAtLeast(0)}}
+    val content:LazyListScope.()->Unit={
+        item {SummaryCard(SummaryKind.Balance){
+            Strip("账户余额"){TextButton({all=true}){Text("全部产品",color=LocalContentColor.current)}}
+            BigNumber(if(d.funding==null)"—" else displayMoney(book.balance))
+            Caption(p.full)
+            HorizontalDivider()
+            Row {
+                Column(Modifier.weight(1f)){MetricLabel("累计划入");Text(displayMoney(book.income))}
+                Column(Modifier.weight(1f)){MetricLabel("累计支出");Text(displayMoney(book.spent))}
+            }
+        }}
+        item {Line(if(d.funding==null)"设置结算账户" else "结算设置",d.funding?.let {it.month+" 起 · "+(if(it.manual)"手动到账" else "自动划入")}?:"设置起算月、期初余额与单价","",Icons.Outlined.Tune){go("productEdit/"+p.id)}}
+        if(d.funding!=null){
+            item {Paper {
+                Strip("期初余额"){Text(displayMoney(book.opening))}
+                Strip("累计应结算"){Text(displayMoney(book.due))}
+                Strip("待到账"){Text(displayMoney(book.due-book.income))}
+            }}
+            if(d.funding.manual)item {Button({go("credit")},Modifier.fillMaxWidth()){Text("登记到账")}}
+            item {Paper {
+                Strip("收支明细"){TextButton({calendar=true}){Text(YearMonth.parse(month).cn()+" ▾")}}
+                Text("净额  "+displayMoney(incoming-outgoing),style=MaterialTheme.typography.titleLarge)
+                Caption("划入 "+displayMoney(incoming)+"   ·   支出 "+displayMoney(outgoing))
+                Segments(listOf("全部","划入","支出"),filter){filter=it}
+            }}
+            val visible=rows.filter {filter==0 || (it.cents>0)==(filter==1)}
+            if(visible.isEmpty())item {Caption("本月暂无相应记录")}
+            items(visible){line->
+                Paper {
+                    Strip(line.label){Text(displayMoney(line.cents),fontWeight=FontWeight.Bold,color=if(line.cents>0)Color(0xff109873) else MaterialTheme.colorScheme.error)}
+                    Row(verticalAlignment=Alignment.CenterVertically){
+                        Caption(line.day)
+                        if(line.receipt!=null)TextButton({cancel=line.receipt}){Text("撤销到账")}
+                    }
+                }
+            }
+        }
+    }
+    if(back==null)LazyColumn(contentPadding=mainInsets,verticalArrangement=sectionSpacing,content=content)
+    else Page("公司结算",back,content=content)
+    if(calendar)Months(month,close={calendar=false}){month=it;calendar=false}
+    if(all)Sheet("全部产品余额",{all=false}){
+        BigNumber(displayMoney(totals.values.sum()))
+        LazyColumn(Modifier.heightIn(max=340.dp)){
+            items(d.products.filter {it.id in totals}){item->Strip(item.full){Text(displayMoney(totals.getValue(item.id)))}}
+        }
+    }
+    cancel?.let {row->AlertDialog({cancel=null},title={Text("撤销到账 "+displayMoney(row.cents)+"？")},
+        confirmButton={TextButton({cancel=null;scope.launch {
+            try {repo.reverse(row)}catch(e:CancellationException){throw e}catch(_:Exception){error="撤销失败"}
+        }}){Text("撤销")}},dismissButton={TextButton({cancel=null}){Text("取消")}})}
+    Failure(error){error=""}
+}
+
+@Composable
+internal fun CreditPage(repo:SalesRepository,back:()->Unit){
+    val p=LocalDesk.current.current?:return
+    var day by rememberSaveable {mutableStateOf(LocalDate.now().toString())}
+    var value by rememberSaveable {mutableStateOf("")}
+    var note by rememberSaveable {mutableStateOf("")}
+    var busy by remember {mutableStateOf(false)}
+    var error by remember {mutableStateOf("")}
+    val id=rememberSaveable {newId()}
+    val scope=rememberCoroutineScope()
+    Page("结算到账",back){
+        item {Paper {
+            Text(p.full,style=MaterialTheme.typography.titleMedium)
+            DateButton("到账日期",day){day=it}
+            Input("到账金额（元）",value,decimals=2){value=it}
+            Input("备注",note){note=it}
+        }}
+        item {Button({
+            if(!busy){
+                busy=true
+                scope.launch(Dispatchers.Main.immediate){
+                    try {repo.receive(CompanyCredit(id,p.id,day,parseAmount(value,2),note));back()}
+                    catch(e:CancellationException){throw e}
+                    catch(e:IllegalArgumentException){error=e.message.orEmpty()}
+                    catch(_:Exception){error="到账未保存，请核对记录"}
+                    finally {busy=false}
+                }
+            }
+        },Modifier.fillMaxWidth(),enabled=!busy){Text("确认到账")}}
+    }
+    Failure(error){error=""}
+}

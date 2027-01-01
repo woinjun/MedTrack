@@ -49,7 +49,7 @@ interface SettingsDao {
     Customer::class, Affiliation::class, FieldDefinition::class, FieldValue::class, Product::class,
     SalesOption::class,SalesConfig::class,Sale::class,SourceChoice::class,
     Voucher::class,Allocation::class,FinanceOption::class,Appearance::class,MonthlyGoal::class,ProductRate::class,BookEntry::class,
-    Purchase::class, PerformanceRule::class, BusinessMode::class, ProductMode::class, Revision::class, StockProduct::class, StockLink::class, StockCount::class, PurchaseExclusion::class, TerminalPlan::class], version = 19,
+    Purchase::class, PerformanceRule::class, BusinessMode::class, ProductMode::class, Revision::class, StockProduct::class, StockLink::class, StockCount::class, PurchaseExclusion::class, TerminalPlan::class, FeeSwitch::class, FundingRule::class, CompanyCredit::class], version = 20,
     autoMigrations = [
         androidx.room.AutoMigration(from = 1, to = 2),
         androidx.room.AutoMigration(from = 2, to = 3),
@@ -68,8 +68,9 @@ interface SettingsDao {
         androidx.room.AutoMigration(from = 15, to = 16),
         androidx.room.AutoMigration(from = 16, to = 17),
         androidx.room.AutoMigration(from = 17, to = 18),
-        androidx.room.AutoMigration(from = 18, to = 19)], exportSchema = true)
+        androidx.room.AutoMigration(from = 18, to = 19), androidx.room.AutoMigration(from = 19, to = 20)], exportSchema = true)
 abstract class MedTrackDatabase : RoomDatabase() {
+    abstract fun accounts():AccountDao
     abstract fun stock():StockDao
     abstract fun finance():FinanceDao
     abstract fun sales():SalesDao

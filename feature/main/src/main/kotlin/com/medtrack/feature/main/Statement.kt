@@ -148,7 +148,7 @@ internal fun Statement(id:String,back:()->Unit){
         value=withContext(Dispatchers.Default){
             val data=list.statement(from,to,showKinds)
             val rows=buildList {
-                data.events.groupBy {it.label}.toSortedMap(compareBy {listOf("纯销","结算","转入","转出").indexOf(it)}).forEach {(label,group)->
+                data.events.groupBy {it.label}.toSortedMap(compareBy {listOf("纯销","兑现","转入","转出").indexOf(it)}).forEach {(label,group)->
                     val kind=group.first().kind
                     add(PrintRow(kind,label+"合计",group.size.toString()+" 笔"+if(kind==0)" · "+displayQty(group.sumOf {it.sale!!.quantity})+p.unit else "",
                         if(group.any {it.change==null})"含待定价" else displayMoney(kotlin.math.abs(group.sumOf {it.change!!}))))
@@ -183,7 +183,7 @@ internal fun Statement(id:String,back:()->Unit){
             Strip(d.name(id)){TextButton({modal=1}){Text(periodLabel(period)+" ▾")}}
             TextButton({modal=2}){Text(p.full+" ▾")}
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                listOf("销售","结算","转账").forEachIndexed {i,t->FilterChip(i in kinds,{kinds=if(i in kinds)kinds-i else kinds+i},{Text(t)})}
+                listOf("销售","兑现","转账").forEachIndexed {i,t->FilterChip(i in kinds,{kinds=if(i in kinds)kinds-i else kinds+i},{Text(t)})}
             }
             if(2 in kinds)Strip("显示转账对象姓名"){Switch(names,{names=it})}
             Caption("区间与整月销量按结束日入账，余额按完整账本计算。")

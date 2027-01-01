@@ -2,17 +2,23 @@
 
 以下截图使用示例账本。点击图片可查看原图。
 
-## 3.2.1 业绩与对账
+## 3.3.0 业绩与对账
 
 | 业绩管理 | 趋势分析 | 个人对账单 |
 | :---: | :---: | :---: |
 | ![业绩管理](screenshots/rules.png) | ![趋势分析](screenshots/trends.png) | ![个人对账单](screenshots/statement.png) |
 
+## 费用和流向
+
+| 公司结算 | 客户兑现 | 业务管理 |
+| :---: | :---: | :---: |
+| ![公司结算](screenshots/company.png) | ![兑现](screenshots/balance.png) | ![业务管理](screenshots/business.png) |
+
 ## 深海蓝
 
-| 看板 | 纯销 | 结算 |
+| 看板 | 纯销 | 兑现 |
 | :---: | :---: | :---: |
-| ![深海蓝看板](screenshots/home.png) | ![纯销](screenshots/sales.png) | ![结算](screenshots/balance.png) |
+| ![深海蓝看板](screenshots/home.png) | ![纯销](screenshots/sales.png) | ![兑现](screenshots/balance.png) |
 
 ## 设置与概览
 
@@ -38,9 +44,9 @@
 
 ## 录入与选择
 
-| 纯销录入 | 进货录入 | 结算录入 |
+| 纯销录入 | 进货录入 | 兑现录入 |
 | :---: | :---: | :---: |
-| ![长药店名](screenshots/monthly.png) | ![归属终端](screenshots/purchase.png) | ![结算录入](screenshots/payment.png) |
+| ![长药店名](screenshots/monthly.png) | ![归属终端](screenshots/purchase.png) | ![兑现录入](screenshots/payment.png) |
 
 | 常用客户 | 日期选择 | 产品图标 |
 | :---: | :---: | :---: |

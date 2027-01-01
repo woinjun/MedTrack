@@ -92,6 +92,17 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
     val initial=remember(id) {if(id.isEmpty())Product(unit="支") else products!!.find {it.id==id}}?:return
     var p by remember {mutableStateOf(initial)}
     var prices by remember {mutableStateOf(stored!!.filter {it.product==p.id})}
+    val desk=LocalDesk.current
+    val flags=desk.accounts.flags(p.id)
+    val initialRule=desk.accounts.history(p.id).lastOrNull()
+    val today=YearMonth.now().toString()
+    val default=desk.settings(p.id).mode().resolve(desk.rules.policy(p.id,today))
+    var funding by remember(p.id,initialRule){
+        mutableStateOf(initialRule?.copy(month=today)?:FundingRule(p.id,today,false,if(default.inside==0)0 else 1,if(default.outside==0)0 else 1,0))
+    }
+    var companyPrice by remember(p.id,initialRule){mutableStateOf(initialRule?.let {amount(it.price,2)})}
+    val fallback=prices.find {it.start.take(7)<=funding.month && it.end.take(7)>=funding.month}?.let {amount(it.cents,2)}.orEmpty()
+    var opening by remember {mutableStateOf("0")}
     var editing by remember {mutableStateOf<ProductRate?>(null)}
     var custom by remember {mutableStateOf<String?>(null)}
     val scope=rememberCoroutineScope()
@@ -100,7 +111,7 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
     var confirming by remember {mutableStateOf(false)}
     val action=if(initial.active)"删除产品" else "恢复产品"
     if(confirming)AlertDialog({confirming=false},title={Text(action+"？")},
-        text={Text(if(initial.active)"「${initial.name}」将从在用列表移除。价格、业绩、进货、结算和未结余额全部保留。可在「已删除」中恢复。未保存的编辑会放弃。" else "恢复「${initial.name}」后可继续录入，原有记录保持不变。")},
+        text={Text(if(initial.active)"「${initial.name}」将从在用列表移除。价格、业绩、进货、兑现和未结余额全部保留。可在「已删除」中恢复。未保存的编辑会放弃。" else "恢复「${initial.name}」后可继续录入，原有记录保持不变。")},
         dismissButton={TextButton({confirming=false}){Text("取消")}},
         confirmButton={TextButton({
             confirming=false
@@ -141,8 +152,9 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
             }
             Input("备注",p.note){p=p.copy(note=it)}
         }}
-        item {Strip("结算价格"){TextButton({editing=ProductRate(product=p.id,start=YearMonth.now().atDay(1).toString(),end=if(prices.isEmpty())"9999-12-31" else YearMonth.now().atEndOfMonth().toString(),cents=0)}){Text("＋ 添加结算价")}}}
-        if(prices.isEmpty())item {Caption("请设置每"+p.unit+"的结算价和生效月份。")}
+        if(flags.payout){
+        item {Strip("兑现价格"){TextButton({editing=ProductRate(product=p.id,start=YearMonth.now().atDay(1).toString(),end=if(prices.isEmpty())"9999-12-31" else YearMonth.now().atEndOfMonth().toString(),cents=0)}){Text("＋ 添加兑现价")}}}
+        if(prices.isEmpty())item {Caption("请设置每"+p.unit+"的兑现价和生效月份。")}
         items(prices){r->
             Line(r.start.take(7)+" 至 "+if(r.end=="9999-12-31")"长期" else r.end.take(7),if(r.start.endsWith("-01") && r.end==YearMonth.parse(r.end.take(7)).atEndOfMonth().toString())"" else r.start+" 至 "+r.end,
                 displayMoney(r.cents)+" / "+p.unit,Icons.Outlined.Event){editing=r}
@@ -154,8 +166,16 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
                 Caption(if(next==null)"$after 起未定价" else "$after 至 "+LocalDate.parse(next.start).minusDays(1)+" 未定价")
             }
         }
+        }
+        if(flags.company)item {FundingEditor(funding,initialRule==null,companyPrice?:fallback,opening,p.unit,
+            {funding=it},{companyPrice=it},{opening=it})}
         item {Button({if(!busy){busy=true;scope.launch(Dispatchers.Main.immediate) {
-            try {repo.saveProfile(p.copy(unit=p.unit.trim()),prices);back()}
+            try {
+                val rule=if(!flags.company)null else funding.copy(price=parseAmount(companyPrice?:fallback,2),
+                    opening=if(initialRule==null)parseAmount(opening.removePrefix("-"),2)*(if(opening.startsWith("-"))-1 else 1) else 0)
+                repo.saveProfile(p.copy(unit=p.unit.trim()),prices,funding=rule?.takeUnless {it==initialRule?.copy(month=today,opening=0)})
+                back()
+            }
             catch(e:IllegalArgumentException){error=e.message.orEmpty()}
             catch(e:CancellationException){throw e}
             catch(_:Exception){error="保存失败，请检查产品和单位是否重复"}
@@ -184,13 +204,13 @@ private fun PriceEditor(r:ProductRate,unit:String,back:()->Unit,save:(ProductRat
     var month by remember {mutableIntStateOf(0)}
     val price=runCatching {parseAmount(value,2)}.getOrNull()?:0
     val finish=when(type){0->"9999-12-31";1->YearMonth.parse(start).atEndOfMonth().toString();else->YearMonth.parse(end).atEndOfMonth().toString()}
-    Page("结算价",back){
+    Page("兑现价",back){
         item {Paper {
-            Input("结算价（元 / $unit）",value,decimals=2){value=it}
+            Input("兑现价（元 / $unit）",value,decimals=2){value=it}
             Segments(listOf("长期有效","仅当月","指定区间"),type){type=it}
             Selector("生效月份",YearMonth.parse(start).cn(),Icons.Outlined.DateRange){month=1}
             if(type==2)Selector("截止月份",YearMonth.parse(end).cn(),Icons.Outlined.DateRange){month=2}
-            Caption("新价格覆盖所选月份，已入账的销量保留原单价。临时调价请使用「添加结算价」。")
+            Caption("新价格覆盖所选月份，已入账的销量保留原单价。临时调价请使用「添加兑现价」。")
         }}
         item {Button({save(r.copy(start="$start-01",end=finish,cents=price))},Modifier.fillMaxWidth(),enabled=price>0 && "$start-01"<=finish){Text("确定")}}
         if(r.cents>0)item {TextButton({save(null)}){Text("移除该时段",color=MaterialTheme.colorScheme.error)}}

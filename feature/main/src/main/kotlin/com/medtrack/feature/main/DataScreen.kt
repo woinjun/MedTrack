@@ -65,10 +65,10 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
             LaunchedEffect(Unit) {withContext(Dispatchers.IO){footprint()}}
             val desk=LocalDesk.current
             var reset by remember {mutableStateOf<String?>(null)}
-            val counts="客户 ${desk.people.size} · 产品 ${desk.products.size} · 结算与转账 ${desk.entries.size} 笔"
+            val counts="客户 ${desk.people.size} · 产品 ${desk.products.size} · 兑现与转账 ${desk.entries.size} 笔"
             reset?.let {raw->AlertDialog({reset=null},title={Text("清空全部业务数据？")},text={Column {
                 Text(counts)
-                Text("将永久删除全部客户、产品、价格、考核规则、库存盘点、进货、销量、结算、转账、旧账、本机恢复点、附件和业务设置，关闭自动备份。保留外观和外部备份。请先备份。")
+                Text("将永久删除全部客户、产品、价格、考核规则、库存盘点、进货、销量、兑现、公司结算、转账、旧账、本机恢复点、附件和业务设置，关闭自动备份。保留外观和外部备份。请先备份。")
                 Input("输入「清空」确认",raw){reset=it}
             }},confirmButton={TextButton({reset=null;submit {
                 withContext(Dispatchers.IO+NonCancellable){
@@ -241,7 +241,7 @@ private fun SheetPage(exchange:Exchange,submit:Submit,back:()->Unit,notify:(Stri
     Page("导入与导出",back) {
         item {Segments(listOf("导入","导出"),if(importing)0 else 1,enabled=table.isEmpty()){importing=it==0}}
         item {Paper {
-            Choice("数据类型",kind,listOf("客户","产品","销量","进货","结算","余额转账").filter {mode.purchases || it!="进货"}.map {it to it}) {
+            Choice("数据类型",if(kind=="结算")"兑现" else kind,listOf("客户","产品","销量","进货","结算","余额转账").filter {mode.purchases || it!="进货"}.map {it to if(it=="结算")"兑现" else it}) {
                 kind=it;table=emptyList();map=emptyMap()
             }
             if(!importing)Segments(listOf("Excel","CSV"),if(excel)0 else 1){excel=it==0}
@@ -309,7 +309,8 @@ private fun LocalCounts(d:Desk){
         add(Triple(if(d.mode.purchases)"有效纯销" else "有效销量",d.all.size.toString()+" 笔",Icons.Outlined.BarChart))
         if(d.mode.purchases)add(Triple("有效进货",d.orders.count {it.counted}.toString()+" 笔",Icons.Outlined.Inventory2))
         if(d.stock.products.isNotEmpty() || d.stock.counts.isNotEmpty())add(Triple("库存盘点",d.stock.counts.size.toString()+" 条",Icons.AutoMirrored.Outlined.FactCheck))
-        add(Triple("结算",(d.entries.size-transfers).toString()+" 笔",Icons.Outlined.AccountBalanceWallet))
+        add(Triple("兑现",(d.entries.size-transfers).toString()+" 笔",Icons.Outlined.AccountBalanceWallet))
+        if(d.accounts.rules.isNotEmpty())add(Triple("公司到账",d.accounts.credits.size.toString()+" 笔",Icons.Outlined.Payments))
         add(Triple("转账",transfers.toString()+" 笔",Icons.Outlined.SwapHoriz))
     }
     Paper {

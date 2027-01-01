@@ -37,4 +37,34 @@ class PlanTest {
         assertEquals(2000L,ledger("r","p",emptyList(),emptyList(),listOf(move)).single().change)
         assertEquals(1,ledger("c","p",listOf(s.copy(lockedPrice=null)),emptyList(),emptyList()).statement("2027-01-01","2027-02-01",setOf(0)).missing)
     }
+
+    @Test fun automaticManualAndTransfers(){
+        val pharmacy=s.copy(outlet="店",pharmacyId="shop",quantity=40000)
+        val order=Purchase(product="p",hospital="h",date="2027-01-01",monthly=true,quantity=150000)
+        val rows=activityRows("p",listOf(s,pharmacy),listOf(order),setOf("shop"))
+        val rule=FundingRule("p",month,false,0,1,8000,1000)
+        val payment=BookEntry(product="p",customer="c",date="2027-01-15",cents=2000)
+        val bills=listOf(payment,payment.copy(recipient="r"),payment.copy(date="2026-12-31"),payment.copy(product="other"))
+        val a=Accounts(rules=listOf(rule),credits=listOf(CompanyCredit("1","p","2027-01-15",300)))
+        val book=a.book("p",rows,bills)
+        assertEquals(1520000L,book.income)
+        assertEquals(1519000L,book.balance)
+        assertEquals(320000L,a.copy(rules=listOf(rule.copy(terminals="shop"))).book("p",rows,bills).income)
+        val manual=a.copy(rules=listOf(rule.copy(manual=true))).book("p",rows,bills)
+        assertEquals(1520000L,manual.due)
+        assertEquals(-700L,manual.balance)
+        assertEquals(0L,a.book("other",emptyList(),bills).balance)
+    }
+
+    @Test fun estimatesRespectTerminalAndCountBoundary(){
+        val order=Purchase(product="p",hospital="h",date="2027-01-01",monthly=true,quantity=150000)
+        val rows=activityRows("p",listOf(s,s.copy(outlet="店",pharmacyId="shop")),listOf(order),setOf("shop"))
+        val count=StockCount("p","h","2026-12-31",40000)
+        val hospital=rows.filter {it.stockTerminal()=="h"}
+        assertEquals(70000L,hospital.estimate(count,true).quantity)
+        assertNull(hospital.estimate(count.copy(day="2027-01-15"),true).quantity)
+        assertEquals(40000L,hospital.estimate(count.copy(day="2027-01-31"),true).quantity)
+        assertEquals(40000L,hospital.estimate(count,false).quantity)
+        assertNull(hospital.estimate(null,true).quantity)
+    }
 }

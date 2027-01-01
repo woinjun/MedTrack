@@ -58,7 +58,7 @@ class LaunchTest {
         compose.waitUntil(10000) { compose.onNodeWithText("客户详情").isDisplayed() }
         compose.onNodeWithText("个人账本").assertIsDisplayed()
         compose.onNodeWithText("删除").assertIsDisplayed()
-        compose.onNodeWithText("结算录入").assertDoesNotExist()
+        compose.onNodeWithText("兑现录入").assertDoesNotExist()
         compose.onNodeWithText("纯销录入").assertDoesNotExist()
         click("编辑")
         compose.waitUntil(10000){compose.onNodeWithTag("姓名 *").isDisplayed()}
@@ -74,9 +74,9 @@ class LaunchTest {
         settings();click("产品管理");click("新增产品")
         compose.waitUntil(10000) { compose.onNodeWithTag("产品名称").isDisplayed() }
         compose.onNodeWithTag("产品名称").performTextReplacement("示例产品")
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("＋ 添加结算价"))
-        click("＋ 添加结算价")
-        compose.onNodeWithTag("结算价（元 / 支）").performTextReplacement("80")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("＋ 添加兑现价"))
+        click("＋ 添加兑现价")
+        compose.onNodeWithTag("兑现价（元 / 支）").performTextReplacement("80")
         click("确定")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存产品"))
         compose.onNodeWithText("保存产品").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
@@ -177,7 +177,7 @@ class LaunchTest {
         compose.onNodeWithTag("医院进货").performClick()
         compose.onNodeWithTag("医院进货").assertIsSelected()
         compose.onNodeWithTag("药店纯销").assertIsSelected()
-        click("保存设置")
+        compose.onNodeWithText("保存设置").assertDoesNotExist();back()
         compose.waitUntil(10000){compose.onNodeWithText("产品管理").isDisplayed()}
         back()
         compose.waitUntil(10000){compose.onAllNodesWithText("200 支",useUnmergedTree=true).fetchSemanticsNodes().size>=2}
@@ -248,7 +248,7 @@ class LaunchTest {
     }
 
     private fun openAccount(){
-        compose.onNodeWithText("结算明细").assertDoesNotExist()
+        compose.onNodeWithText("兑现明细").assertDoesNotExist()
         click("星河医院")
         click("林示例")
     }
@@ -257,18 +257,18 @@ class LaunchTest {
         addCustomer();createProduct()
         compose.onNodeWithTag("add").performClick()
         compose.onNodeWithTag("entry_payment").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
-        compose.waitUntil(10000) {compose.onNodeWithTag("结算金额（元）").isDisplayed()}
+        compose.waitUntil(10000) {compose.onNodeWithTag("兑现金额（元）").isDisplayed()}
         compose.onNodeWithText("客户").performClick()
         compose.waitUntil(6000) {compose.onNodeWithText("林示例").isDisplayed()}
         compose.onNodeWithText("林示例").performClick()
-        compose.onNodeWithTag("结算金额（元）").performTextReplacement("2000")
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("结算方式"))
-        click("结算方式")
+        compose.onNodeWithTag("兑现金额（元）").performTextReplacement("2000")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("兑现方式"))
+        click("兑现方式")
         compose.waitUntil(6000) {compose.onNodeWithText("现金").isDisplayed()}
         click("现金")
         compose.waitUntil(6000){compose.onAllNodes(hasScrollToIndexAction()).fetchSemanticsNodes().size==1}
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存结算"))
-        compose.onNodeWithText("保存结算").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存兑现"))
+        compose.onNodeWithText("保存兑现").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitUntil(10000) {compose.onNodeWithTag("tab_3").isDisplayed()}
         compose.onNodeWithTag("tab_3").performClick()
         openAccount()
@@ -298,7 +298,7 @@ class LaunchTest {
             settings();click("业绩管理")
             compose.onNodeWithContentDescription("编辑总目标").performClick()
             compose.onNodeWithTag("目标（支）").performTextReplacement(value)
-            click("确定");click("保存设置")
+            click("确定");compose.onNodeWithText("保存设置").assertDoesNotExist();back()
             compose.waitUntil(10000){compose.onNodeWithText("产品管理").isDisplayed()}
             back()
             compose.waitUntil(10000){compose.onNodeWithText(value+" 支").isDisplayed()}
@@ -358,8 +358,8 @@ class LaunchTest {
         settings();click("业务管理");click("进货终端");click("星河医院")
         compose.onNodeWithContentDescription("关闭").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitUntil(5000){compose.onAllNodesWithText("进货终端").fetchSemanticsNodes().size==1}
-        click("进货终端");compose.onNodeWithText("确定 · 1 家").assertIsDisplayed()
-        click("星河医院");click("确定 · 0 家")
+        compose.onNodeWithText("已选 0 家").assertIsDisplayed();click("进货终端")
+        compose.onNodeWithContentDescription("关闭").performClick()
         compose.onNodeWithText("保存设置").assertDoesNotExist()
         back()
         compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
@@ -376,8 +376,8 @@ class LaunchTest {
             catch(e:ComposeTimeoutException){throw AssertionError(compose.onAllNodes(isRoot())[1].printToString(),e)}
         }
         createProduct();addCustomer()
-        settings();click("业务管理");click("进货管理");click("库存管理");click("盘点终端")
-        click("星河医院");click("确定 · 1 家")
+        settings();click("业务管理");click("进货管理");click("库存管理");click("库存终端")
+        click("星河医院");compose.onNodeWithContentDescription("关闭").performClick()
         compose.onNodeWithText("保存设置").assertDoesNotExist()
         back()
         compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
@@ -397,6 +397,57 @@ class LaunchTest {
         awaitBoard()
     }
 
+    @Test fun globalProductAndPlanSelection(){
+        createProduct()
+        settings();click("产品管理");click("新增产品")
+        compose.onNodeWithTag("产品名称").performTextReplacement("产品乙")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("＋ 添加兑现价"))
+        click("＋ 添加兑现价")
+        compose.onNodeWithTag("兑现价（元 / 支）").performTextReplacement("40")
+        click("确定")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存产品"))
+        click("保存产品")
+        compose.waitUntil(10000){compose.onNodeWithText("产品乙 · 支").isDisplayed()}
+        back();back()
+        click("示例产品");click("产品乙")
+        compose.waitUntil(10000){compose.onNodeWithText("产品乙").isDisplayed()}
+        settings();click("业绩管理");click("产品乙");click("示例产品")
+        compose.waitUntil(10000){compose.onNodeWithText("示例产品").isDisplayed()}
+        back();click("业务管理")
+        compose.onNodeWithText("示例产品").assertIsDisplayed()
+    }
+
+    @Test fun manualCreditFlow(){
+        createProduct()
+        settings();click("业务管理")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("结算管理"))
+        click("结算管理");back();back()
+        compose.onNodeWithTag("tab_3").performClick()
+        click("结算");click("设置结算账户")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("手动到账"))
+        click("手动到账")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存产品"))
+        click("保存产品")
+        click("登记到账")
+        compose.onNodeWithTag("到账金额（元）").performTextReplacement("250")
+        click("确认到账")
+        compose.waitUntil(10000){compose.onAllNodesWithText("¥250").fetchSemanticsNodes().size>=2}
+    }
+
+    @Test fun dynamicFees(){
+        createProduct()
+        settings();click("业务管理")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("兑现管理"))
+        click("兑现管理")
+        compose.onNodeWithTag("preview_tab_3").assertDoesNotExist()
+        back();back()
+        compose.waitUntil(10000){compose.onNodeWithTag("tab_2").isDisplayed()}
+        compose.onNodeWithTag("tab_3").assertDoesNotExist()
+        compose.onNodeWithTag("add").performClick()
+        compose.onNodeWithTag("entry_payment").assertDoesNotExist()
+        compose.onNodeWithTag("entry_credit").assertDoesNotExist()
+    }
+
     @Test fun compactBusiness(){
         createProduct()
         settings();click("业务管理");click("药店销售");click("进货管理")
@@ -413,12 +464,12 @@ class LaunchTest {
         compose.onNodeWithContentDescription("考核设置").assertDoesNotExist()
         compose.onNodeWithTag("tab_1").performClick()
         compose.onNodeWithTag("tab_3").assertDoesNotExist()
-        compose.onNodeWithText("期间销量").assertIsDisplayed()
-        compose.onNodeWithText("纯销").assertDoesNotExist()
+        compose.onNodeWithText("期间纯销").assertIsDisplayed()
+        compose.onNodeWithTag("tab_1").assertIsSelected()
         compose.onNodeWithText("进货").assertDoesNotExist()
         compose.onNodeWithTag("add").performClick()
         compose.onNodeWithTag("entry_purchase").assertDoesNotExist()
-        click("销量录入")
+        click("纯销录入")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasTestTag("销量 支"))
         compose.onNodeWithText("院内").assertDoesNotExist()
         compose.onNodeWithText("院外").assertDoesNotExist()

@@ -112,14 +112,14 @@ internal fun Strip(title:String,action:@Composable ()->Unit){
 @Composable
 internal fun EmptyProducts(go:(String)->Unit){
     val history=LocalDesk.current.products.isNotEmpty()
-    Paper {Text(if(history)"暂无在用产品" else "还没有产品",fontWeight=FontWeight.Bold);Caption("添加产品和结算价后，即可按产品记录销量与结算。")
+    Paper {Text(if(history)"暂无在用产品" else "还没有产品",fontWeight=FontWeight.Bold);Caption("添加产品和兑现价后，即可按产品记录销量与兑现。")
         if(history)TextButton({go("products")}){Text("查看历史产品")}
         Button({go("product")},Modifier.fillMaxWidth()){Text("新增产品")}}
 }
 @Composable
 private fun Totals(go:(String)->Unit,board:Boolean=false){
     val d=LocalDesk.current
-    val labels=listOf("应结算","已结算","未结算")
+    val labels=listOf("应兑现","已兑现","未兑现")
     val values=listOf(d.totals.due,d.totals.paid,d.totals.outstanding)
     val muted=hint
     Column(Modifier.fillMaxWidth().clickable {go("summary/2")}){
@@ -134,7 +134,7 @@ private fun Totals(go:(String)->Unit,board:Boolean=false){
         MetricLabel(labels[i])
         Text(displayMoney(values[i]),fontWeight=FontWeight.Bold,fontSize=17.sp)
     }}}
-    if(d.missing>0)Text("${d.missing} 笔销量缺少结算价，暂未计入应结算",fontSize=13.sp,modifier=Modifier.clickable {go("productEdit/"+d.current?.id)})
+    if(d.missing>0)Text("${d.missing} 笔销量缺少兑现价，暂未计入应兑现",fontSize=13.sp,modifier=Modifier.clickable {go("productEdit/"+d.current?.id)})
 }
 @Composable
 internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
@@ -158,6 +158,7 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
     var year by rememberSaveable {mutableIntStateOf(now.year)}
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing) {
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
+        if(d.products.count {it.active}>1)item {ProductPicker()}
         item {
             Column(Modifier.fillMaxWidth().testTag("primary-performance").heightIn(min=244.dp).background(Brush.linearGradient(listOf(Color(0xFF203E78),Color(0xFF2663A8))),RoundedCornerShape(22.dp)).padding(horizontal=18.dp,vertical=12.dp)) {
                 CompositionLocalProvider(LocalContentColor provides Color.White) {
@@ -166,7 +167,7 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
                         TextButton({calendar=true},Modifier.widthIn(max=164.dp),colors=ButtonDefaults.textButtonColors(contentColor=Color.White)){
                             Text(periodLabel(period),Modifier.background(Color.White.copy(.13f),RoundedCornerShape(12.dp)).padding(10.dp,3.dp),fontSize=13.sp)
                         }
-                        Text(p.full,Modifier.weight(1f),color=hint,fontSize=13.sp,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        if(d.products.count {it.active}<=1)Text(p.full,Modifier.weight(1f),color=hint,fontSize=13.sp,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
                         Column(Modifier.weight(1f)){
@@ -202,7 +203,8 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
             MonthlyLine(data,(1..12).map {d.plan.totals[YearMonth.of(year,it).toString()]},year,if(now.year==year)now.monthValue else 0){monthClick(YearMonth.of(year,it).toString())}
             Strip("合计 "+d.qty(data.sum())){Text("趋势分析  ›",Modifier.clickable {go("trends")}.padding(horizontal=6.dp),color=MaterialTheme.colorScheme.primary,fontSize=14.sp)}
         }}
-        item {SummaryCard(SummaryKind.BoardBalance) {Totals(go,board=true)}}
+        if(d.fees.payout)item {SummaryCard(SummaryKind.BoardBalance) {Totals(go,board=true)}}
+        if(d.fees.company)item {Line("账户余额",p.name,if(d.funding==null)"设置账户" else displayMoney(d.book.balance),Icons.Outlined.AccountBalanceWallet){go("account")}}
         if(d.tracking)item {StockSummary(go)}
     }
     if(calendar)Months(period,true,close={calendar=false}){period=it;calendar=false}
@@ -220,7 +222,7 @@ internal fun Settlement(go:(String)->Unit){
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing){
         if(d.current==null){item {EmptyProducts(go)};return@LazyColumn}
         item {SummaryCard(SummaryKind.Balance) {Totals(go)}}
-        item {Text("各医院未结算",style=MaterialTheme.typography.titleMedium)}
+        item {Text("各医院未兑现",style=MaterialTheme.typography.titleMedium)}
         if(groups.isEmpty())item {Caption("暂无记录")}
         items(groups,key={it.first}){(id,ids,total)->
             val over=ids.sumOf {(-d.left(it)).coerceAtLeast(0)}
@@ -233,19 +235,19 @@ internal fun Settlement(go:(String)->Unit){
 internal fun Balances(route:String,id:String,go:(String)->Unit,back:()->Unit){
     val d=LocalDesk.current
     val hospital=route=="hospitalBalance"
-    val label=if(hospital)d.names[id]?:"未设置医院" else listOf("应结算","已结算","未结算")[id.toInt()]
+    val label=if(hospital)d.names[id]?:"未设置医院" else listOf("应兑现","已兑现","未兑现")[id.toInt()]
     val rows=d.balances.filterKeys {!hospital || (d.doctors[it]?.hospital?:"unknown")==id}
         .mapValues {(_,v)->when {hospital->v.left;id=="0"->v.due;id=="1"->v.paid;else->v.left}}
         .filterValues {hospital || it>0}.toList().sortedByDescending {it.second}
     Page(label,back){
-        item {SummaryCard(SummaryKind.Detail) {Text(d.current?.full.orEmpty()+" · "+if(hospital)"未结算" else label);BigNumber(displayMoney(rows.sumOf {it.second.coerceAtLeast(0)}))}}
+        item {SummaryCard(SummaryKind.Detail) {Text(d.current?.full.orEmpty()+" · "+if(hospital)"未兑现" else label);BigNumber(displayMoney(rows.sumOf {it.second.coerceAtLeast(0)}))}}
         if(rows.isEmpty())item {Caption("暂无记录")}
         items(rows,key={it.first}){(key,v)->Line(d.name(key),d.info(key),balanceText(v),DoctorMark){go("account/"+key)}}
     }
 }
 
 @Composable
-private fun MetricLabel(label:String){
+internal fun MetricLabel(label:String){
     Text(label,fontSize=14.sp,lineHeight=20.sp,fontWeight=FontWeight.Medium,color=hint)
 }
 

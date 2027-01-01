@@ -76,7 +76,7 @@ internal fun RecordPage(repo:SalesRepository,kind:String,id:String,go:(String)->
         }
         return
     }
-    val label=when {s!=null->"纯销";o!=null->"进货";b?.recipient!=null->"转账";else->"结算"}
+    val label=when {s!=null->"纯销";o!=null->"进货";b?.recipient!=null->"转账";else->"兑现"}
     Page(label+"详情",back){
         item {Paper {
             Text(p.full,style=MaterialTheme.typography.titleMedium)
@@ -85,7 +85,7 @@ internal fun RecordPage(repo:SalesRepository,kind:String,id:String,go:(String)->
                     Text(d.name(s.customer)+" · "+s.hospitalName)
                     Text((s.day?:s.month)+(s.through?.let {" 至 "+it}?:"")+" · "+(s.shop?.ifBlank {"未指定药店"}?:"医院"))
                     Text(d.qty(s.quantity),style=MaterialTheme.typography.headlineSmall)
-                    Text(s.earned(d.rates)?.let {"应结算 "+displayMoney(it)}?:"待定价")
+                    Text(s.earned(d.rates)?.let {"应兑现 "+displayMoney(it)}?:"待定价")
                 }
                 o!=null->{
                     Text(d.names[o.hospital].orEmpty()+" · "+periodLabel(o.period))

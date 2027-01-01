@@ -34,7 +34,7 @@ suspend fun SalesRepository.changeEntry(old:BookEntry,next:BookEntry?)=db.withTr
         require(edited.product==old.product && (edited.recipient==null)==(old.recipient==null))
         post(edited)
     }
-    logChange(old.id,old.product,old.created,if(old.recipient==null)"结算" else "转账",old,edited)
+    logChange(old.id,old.product,old.created,if(old.recipient==null)"兑现" else "转账",old,edited)
 }
 
 suspend fun SalesRepository.changeOrder(old:Purchase,next:Purchase?,decision:Pair<String,Boolean>?=null)=db.withTransaction {
@@ -64,7 +64,7 @@ suspend fun SalesRepository.changeSale(old:Sale,input:SaleInput?,accepted:Set<St
         val sameChannel=old.pharmacyId==input.pharmacyId && (old.pharmacyId!=null || old.shop==input.outlet)
         if(sameDate && sameChannel && old.customer==input.customer){
             edited=old.copy(quantity=input.quantity,note=input.note)
-            require((edited.earned(dao.prices(old.product))?:0)<=100000000000000L) {"结算金额过大"}
+            require((edited.earned(dao.prices(old.product))?:0)<=100000000000000L) {"兑现金额过大"}
             dao.updateSale(edited)
         }else{
             require(input.split.values.count {it>0}<=1) {"修改单条记录时请选择一个归属，其他归属请分笔录入"}
@@ -74,7 +74,7 @@ suspend fun SalesRepository.changeSale(old:Sale,input:SaleInput?,accepted:Set<St
             recordRange(listOf(input.copy(requirePrice=!retain)),accepted)
             val inserted=dao.lines().first().single {it.sale.batch==input.batch}.sale
             edited=inserted.copy(id=old.id,created=old.created,lockedPrice=if(retain)old.lockedPrice else inserted.lockedPrice)
-            require((edited.earned(dao.prices(old.product))?:0)<=100000000000000L) {"结算金额过大"}
+            require((edited.earned(dao.prices(old.product))?:0)<=100000000000000L) {"兑现金额过大"}
             dao.removeSale(inserted)
             dao.add(edited)
         }

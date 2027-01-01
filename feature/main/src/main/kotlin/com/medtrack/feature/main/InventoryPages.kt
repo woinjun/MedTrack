@@ -28,10 +28,10 @@ internal fun PurchaseStock(go:(String)->Unit,active:Boolean){
     val d=LocalDesk.current
     var index by rememberSaveable(d.current?.id,d.tracking){mutableIntStateOf(0)}
     Column {
-        if(d.tracking)Box(Modifier.padding(horizontal=16.dp,vertical=6.dp)){
+        if(d.tracking && d.mode.purchases)Box(Modifier.padding(horizontal=16.dp,vertical=6.dp)){
             Segments(listOf("进货","库存"),index){index=it}
         }
-        if(index==0 || !d.tracking)Volume(Report.Purchases,YearMonth.now().toString(),go,active=active)
+        if(d.mode.purchases && (index==0 || !d.tracking))Volume(Report.Purchases,YearMonth.now().toString(),go,active=active)
         else StockPage(go)
     }
 }
@@ -39,8 +39,8 @@ internal fun PurchaseStock(go:(String)->Unit,active:Boolean){
 @Composable
 internal fun StockSummary(go:(String)->Unit){
     val d=LocalDesk.current
-    Line("终端库存","最近实盘 · 已盘 "+d.latest.size+" / "+d.tracked.size+" 家",
-        if(d.latest.isEmpty())"待盘点" else d.qty(d.stockTotal),Icons.Outlined.Inventory2){go("inventory")}
+    Line("预计库存","暂估 · 已盘 "+d.latest.size+" / "+d.tracked.size+" 家",
+        d.stockTotal?.let {d.qty(it)}?:if(d.latest.isEmpty())"待盘点" else "待核对",Icons.Outlined.Inventory2){go("inventory")}
 }
 
 @Composable
@@ -48,9 +48,9 @@ internal fun StockPage(go:(String)->Unit,back:(()->Unit)?=null){
     val d=LocalDesk.current
     val content:LazyListScope.()->Unit={
         item {SummaryCard(SummaryKind.Inventory){
-            Strip("各终端最近实盘合计"){}
-            if(d.latest.isEmpty())BigNumber("—") else VolumeNumber(d.stockTotal)
-            Caption(d.current?.full.orEmpty())
+            Strip("预计库存 · 可核算终端"){}
+            d.stockTotal?.let {VolumeNumber(it)}?:BigNumber("—")
+            Caption(d.current?.full.orEmpty()+if(d.estimates.values.any {it.quantity==null})" · 未盘或待核对项未计入" else "")
             HorizontalDivider(color=hint.copy(alpha=.2f))
             Row {
                 Column(Modifier.weight(1f)){Caption("已盘");Text(d.latest.size.toString()+" 家",fontWeight=FontWeight.Bold)}
@@ -60,13 +60,14 @@ internal fun StockPage(go:(String)->Unit,back:(()->Unit)?=null){
         item {Button({go(if(d.tracked.isEmpty())"business" else "stocktake")},Modifier.fillMaxWidth().heightIn(min=48.dp)){
             Text(if(d.tracked.isEmpty())"选择盘点终端" else "库存盘点")
         }}
-        d.stockSections.forEach {(kind,all,total)->
+        d.stockSections.forEach {(kind,all)->
+            val total=all.mapNotNull {d.estimates[it.id]?.quantity}.takeIf {it.isNotEmpty()}?.sum()
             item {Strip(kind.terminalLabel+" · "+all.size+" 家"){
                 Text(total?.let {d.qty(it)}?:"待盘点",fontWeight=FontWeight.Bold)
             }}
             items(all,key={it.id}){row->
                 val last=d.counts[row.id]?.firstOrNull()
-                Line(row.name,last?.day?:"待首次盘点",last?.let {d.qty(it.quantity)}?:"—",kind.terminalIcon){
+                Line(row.name,d.estimates.getValue(row.id).note,d.estimates[row.id]?.quantity?.let {d.qty(it)}?:last?.let {"实盘 "+d.qty(it.quantity)}?:"—",kind.terminalIcon){
                     go(if(last==null)"stocktake" else "stock/"+row.id)
                 }
             }
@@ -213,20 +214,20 @@ internal fun StockForm(repo:SalesRepository,back:()->Unit,terminal:String?=null,
 @Composable
 internal fun TerminalChoices(title:String,rows:List<DirectoryItem>,selected:Set<String>,close:()->Unit,save:(Set<String>)->Unit){
     var query by remember {mutableStateOf("")}
-    var draft by remember {mutableStateOf(selected)}
+    val draft=selected
     val list=remember(rows,query){rows.filter {it.name.matchesSearch(query)}.sortedBy {it.kind!=Kind.HOSPITAL}}
     Sheet(title,close){
         ManagementSearch("搜索终端",query){query=it}
         Row {
-            TextButton({draft=draft+list.map {it.id}}){Text("全选当前")}
-            TextButton({draft=draft-list.map {it.id}.toSet()}){Text("取消当前")}
+            TextButton({save(draft+list.map {it.id})}){Text("全选当前")}
+            TextButton({save(draft-list.map {it.id}.toSet())}){Text("取消当前")}
         }
         LazyColumn(Modifier.heightIn(max=300.dp)){
             if(list.isEmpty())item {Caption("没有可选终端")}
             items(list,key={it.id}){row->
                 val checked=row.id in draft
                 Row(Modifier.fillMaxWidth().toggleable(checked,role=Role.Checkbox){
-                    draft=if(it)draft+row.id else draft-row.id
+                    save(if(it)draft+row.id else draft-row.id)
                 }.padding(vertical=10.dp,horizontal=4.dp),verticalAlignment=Alignment.CenterVertically,
                     horizontalArrangement=Arrangement.spacedBy(12.dp)){
                     BadgeIcon(row.kind.terminalIcon)
@@ -235,6 +236,5 @@ internal fun TerminalChoices(title:String,rows:List<DirectoryItem>,selected:Set<
                 }
             }
         }
-        Button({save(draft)},Modifier.fillMaxWidth()){Text("确定 · "+rows.count {it.id in draft}+" 家")}
     }
 }

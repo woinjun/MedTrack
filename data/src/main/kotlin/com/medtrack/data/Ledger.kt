@@ -15,7 +15,7 @@ fun ledger(id:String,product:String,sales:List<Sale>,rates:List<ProductRate>,ent
     for(b in entries)if(b.product==product && (b.customer==id || b.recipient==id)){
         val inward=b.recipient==id
         val pay=b.recipient==null
-        events.add(LedgerEvent(b.id,b.date,b.created,if(pay)1 else 2,if(pay)"结算" else if(inward)"转入" else "转出",
+        events.add(LedgerEvent(b.id,b.date,b.created,if(pay)1 else 2,if(pay)"兑现" else if(inward)"转入" else "转出",
             if(inward)b.cents else -b.cents,b.note,related=if(inward)b.customer else b.recipient,method=b.method))
     }
     events.sortWith(compareBy<LedgerEvent> {it.date}.thenBy {it.time}.thenBy {it.id})

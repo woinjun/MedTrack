@@ -55,16 +55,18 @@ class VisualCheckTest {
                     val dept=DirectoryItem(kind=Kind.DEPARTMENT,parent=h.id,name=listOf("心内科","内科","外科","内科","呼吸科","门诊部")[i])
                     contacts.saveItem(dept)
                     val title=if(i==0)DirectoryItem(kind=Kind.TITLE,name="主任医师").also {contacts.saveItem(it)}.id else null
-                    val c=Customer(title=title,note=if(i==0)"每月月底核对纯销与结算记录" else "",name=listOf("林悦","王晓","李晴","孙晓","周宁","吴辰")[i],hospital=h.id,department=dept.id)
+                    val c=Customer(title=title,note=if(i==0)"每月月底核对纯销与兑现记录" else "",name=listOf("林悦","王晓","李晴","孙晓","周宁","吴辰")[i],hospital=h.id,department=dept.id)
                     contacts.save(c,emptyMap(),false)
                     val q=listOf(250L,400L,260L,120L,150L,100L)[i]*1000
                     sales.record(SaleInput(c.id,p.id,"_",m.toString(),true,q,outlet=if(i>=4)"康宁药房" else null))
                     if(i<3)sales.buy(Purchase(product=p.id,hospital=h.id,date=m.atDay(1).toString(),monthly=true,quantity=if(i==1)q+120000 else q))
                     sales.post(BookEntry(product=p.id,customer=c.id,date=m.atEndOfMonth().toString(),method="现金",cents=300000))
-                    if(i==0)for(j in 1..minOf(11,m.monthValue-1))sales.record(SaleInput(c.id,p.id,"_",m.minusMonths(j.toLong()).toString(),true,(450L+j*379%670)*1000))
+                    if(i==0)for(j in 1..11)sales.record(SaleInput(c.id,p.id,"_",m.minusMonths(j.toLong()).toString(),true,(450L+j*379%670)*1000))
                 }
                 val terminals=db.contacts().directory().first().filter {it.kind==Kind.HOSPITAL || it.kind==Kind.PHARMACY && it.name=="康宁药房"}
                 sales.businessSettings(p.id,true,true,true,terminals.map {it.id}.toSet())
+                sales.businessSettings(p.id,fees=FeeSwitch(p.id,company=true))
+                sales.configure(FundingRule(p.id,m.toString(),false,0,1,8000,200000))
                 sales.takeStock(p.id,m.minusMonths(2).atEndOfMonth().toString(),mapOf(mainHospital.id to 1050000L))
                 sales.buy(Purchase(product=p.id,hospital=mainHospital.id,date=m.minusMonths(1).atDay(1).toString(),monthly=true,quantity=500000))
                 sales.takeStock(p.id,m.minusMonths(1).atEndOfMonth().toString(),terminals.filter {it.name!="青禾医院"}.associate {it.id to when(it.name){"明湖医院"->675000L;"南山医院"->240000L;"江湾医院"->95000L;else->63000L}})
@@ -138,14 +140,15 @@ class VisualCheckTest {
             ui.onNodeWithTag("实盘明湖医院").performTextReplacement("0")
             shot("stocktake")
             tap("确认保存 · 2 家")
-            ui.waitUntil(10000){ui.onNodeWithText("220 盒").isDisplayed()}
+            ui.waitUntil(10000){ui.onNodeWithText("220 盒",substring=true).isDisplayed()}
             ui.onNodeWithTag("tab_3").performClick()
             ui.waitUntil(10000){ui.onNodeWithText("明湖医院").isDisplayed()}
             shot("balance");checkCard("Balance")
+            tap("结算");shot("company");tap("兑现")
             tap("明湖医院")
             ui.waitUntil(10000){ui.onNodeWithText("林悦").isDisplayed()}
             shot("hospital")
-            tap("林悦");ui.onNodeWithText("医生档案").assertDoesNotExist();shot("personal");ui.onNodeWithContentDescription("分享对账单").performClick();ui.waitUntil(10000){ui.onNodeWithContentDescription("对账单第1页").isDisplayed()};shot("statement");back();ui.onNode(hasText("记结算") and hasClickAction()).performClick();shot("payment");tap("结算方式");ui.onNodeWithText("现金").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick);ui.waitForIdle();back();back()
+            tap("林悦");ui.onNodeWithText("医生档案").assertDoesNotExist();shot("personal");ui.onNodeWithContentDescription("分享对账单").performClick();ui.waitUntil(10000){ui.onNodeWithContentDescription("对账单第1页").isDisplayed()};shot("statement");back();ui.onNode(hasText("记兑现") and hasClickAction()).performClick();shot("payment");tap("兑现方式");ui.onNodeWithText("现金").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick);ui.waitForIdle();back();back()
             back()
             ui.onNodeWithTag("add").performClick()
             ui.onNodeWithTag("entry_purchase").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)

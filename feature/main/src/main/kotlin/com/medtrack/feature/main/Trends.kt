@@ -73,7 +73,7 @@ internal fun Trends(back:()->Unit){
     val key=metric*3+dim
     val selections=remember(d.current?.id){mutableStateMapOf<Int,List<String>>()}
     val today=YearMonth.now()
-    var first by rememberSaveable {mutableStateOf(today.minusMonths(5).toString())}
+    var first by rememberSaveable {mutableStateOf(today.minusMonths(11).toString())}
     var last by rememberSaveable {mutableStateOf(today.toString())}
     val start=YearMonth.parse(first)
     val end=YearMonth.parse(last)
@@ -93,20 +93,24 @@ internal fun Trends(back:()->Unit){
     var more by remember(key){mutableStateOf(false)}
     val labels=listOf("终端","客户","科室")
     val channels=if(d.mode.purchases || d.productOrders.isNotEmpty())listOf(0,1,2) else listOf(0,2)
+    var dates by remember {mutableStateOf(false)}
+    var from by remember {mutableStateOf(first)}
+    var through by remember {mutableStateOf(last)}
+    if(dates && date==0)Sheet("选择月份",{dates=false}){
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+            listOf(3L,6L,12L).forEach {v->TextButton({last=today.toString();first=today.minusMonths(v-1).toString();dates=false}){Text("近"+v+"月")}}
+        }
+        Line("开始月","",from,Icons.Outlined.DateRange){date=1}
+        Line("结束月","",through,Icons.Outlined.DateRange){date=2}
+        Button({first=from;last=through;dates=false},Modifier.fillMaxWidth(),enabled=from<=through){Text("确定")}
+    }
     Page("趋势分析",back){
         item {Segments(channels.map {listOf("纯销","进货","业绩")[it]},channels.indexOf(metric)){metric=channels[it]}}
         item {Paper {
             Strip(d.current?.full.orEmpty()){
                 if(metric==0)TextButton({sheet=1}){Text("按"+labels[dim]+" ▾")}
             }
-            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                listOf(3L,6L,12L).forEach {v->TextButton({last=today.toString();first=today.minusMonths(v-1).toString()}){Text("近"+v+"月")}}
-            }
-            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween){
-                TextButton({date=1}){Text(start.cn()+" ▾")}
-                Text("至")
-                TextButton({date=2}){Text(end.cn()+" ▾")}
-            }
+            TextButton({from=first;through=last;dates=true}){Text(start.cn()+" 至 "+end.cn()+" ▾")}
             Row(verticalAlignment=Alignment.CenterVertically){
                 OutlinedButton({sheet=2},Modifier.weight(1f),enabled=data!=null){
                     Text(if(overall)"全部考核终端 ▾" else "选择"+labels[dim]+"  "+chosen.size+"/10 ▾")
@@ -184,8 +188,8 @@ internal fun Trends(back:()->Unit){
         if(dim==0)data.labels.keys.associateWith {if(it in d.pharmacies || it==UNKNOWN_SHOP)"药店" else "医院"} else emptyMap()){
         selections[key]=it.toList();sheet=0
     }
-    if(date!=0)Months(if(date==1)first else last,close={date=0}){
-        if(date==1){first=it;if(it>last)last=it}else {last=it;if(it<first)first=it}
+    if(date!=0)Months(if(date==1)from else through,close={date=0}){
+        if(date==1)from=it else through=it
         date=0
     }
 }

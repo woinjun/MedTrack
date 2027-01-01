@@ -355,7 +355,7 @@ internal fun VersionDocument(path:String,back:()->Unit) {
     val privacy=path=="privacy"
     Page(if(privacy)"隐私说明" else "开源许可",back) {
         if(privacy){
-            item {ReadingCard(Icons.Outlined.Storage,"本机数据","客户、产品、进货、考核规则、纯销、结算、转账、旧单据和偏好保存在本机。卸载应用会清除应用私有数据。")}
+            item {ReadingCard(Icons.Outlined.Storage,"本机数据","客户、产品、进货、考核规则、纯销、兑现、公司结算、转账、旧单据和偏好保存在本机。卸载应用会清除应用私有数据。")}
             item {ReadingCard(Icons.Outlined.Lock,"设备与访问","敏感自定义字段加密保存，查看时需要系统锁屏验证。普通业务数据和本地凭证未整库加密。")}
             item {ReadingCard(Icons.Outlined.CloudQueue,"导出与备份","表格以明文导出。文件写入你选择的位置，云盘目录可能自动同步。启用 WebDAV 后，加密备份会上传至指定服务器。关闭自动备份后，已有备份仍会保留。")}
             item {ReadingCard(Icons.Outlined.SystemUpdate,"版本更新","检查更新时会访问 GitHub，确认后才下载安装包。更新请求不包含业务数据。")}

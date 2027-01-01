@@ -11,12 +11,12 @@ import java.time.*
 import kotlinx.coroutines.flow.first
 
 // Index-only Room migrations do not change the portable row layout.
-private const val BACKUP_VERSION=18
+private const val BACKUP_VERSION=19
 private const val LIMIT=32*1024*1024
 private val magic="MEDTRACK-5-01".toByteArray()
 private val tables=listOf("app_settings","dashboard_widgets","DirectoryItem","Customer","Affiliation",
     "FieldDefinition","FieldValue","Product","SalesOption","SalesConfig","Sale","SourceChoice",
-    "Voucher","Allocation","FinanceOption","Appearance","MonthlyGoal","ProductRate","BookEntry","Purchase","PerformanceRule","BusinessMode","ProductMode","Revision","StockProduct","StockLink","StockCount","PurchaseExclusion","TerminalPlan")
+    "Voucher","Allocation","FinanceOption","Appearance","MonthlyGoal","ProductRate","BookEntry","Purchase","PerformanceRule","BusinessMode","ProductMode","Revision","StockProduct","StockLink","StockCount","PurchaseExclusion","TerminalPlan","FeeSwitch","FundingRule","CompanyCredit")
 internal fun randomBytes(n:Int)=ByteArray(n).also {SecureRandom().nextBytes(it)}
 internal fun derive(password:String,salt:ByteArray):ByteArray {
     val spec=PBEKeySpec(password.toCharArray(),salt,600000,256)
@@ -159,7 +159,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         val source=if(version>=17)src.text() else "旧版 · 格式 "+version
         val terminals=mutableMapOf<String,Int>()
         if(files!=null) tables.reversed().forEach {sql.execSQL("DELETE FROM `$it`")}
-        val counts=tables.dropLast((if(version<18)1 else 0)+(if(version<16)1 else 0)+(if(version<15)3 else 0)+(if(version<14)2 else 0)+when(version){5->6;6->4;7->3;8->1;else->0}).associateWith {loadRows(src,it,files!=null,version,terminals)}
+        val counts=tables.dropLast((if(version<19)3 else 0)+(if(version<18)1 else 0)+(if(version<16)1 else 0)+(if(version<15)3 else 0)+(if(version<14)2 else 0)+when(version){5->6;6->4;7->3;8->1;else->0}).associateWith {loadRows(src,it,files!=null,version,terminals)}
         val n=src.readInt()
         require(n in 0..counts.getValue("Voucher"))
         val vouchers=if(files!=null) db.finance().documents().filter {it.receipt!=""}.associateBy {it.id}.toMutableMap() else null
@@ -192,7 +192,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
         if(files==null)return buildString {
             appendLine("备份 "+source+" · "+time.toString().replace('T',' '))
             appendLine("备份数量  →  当前本机")
-            val labels=linkedMapOf("HOSPITAL" to "医院","PHARMACY" to "药店","Customer" to "客户","Product" to "产品","Sale" to "销量行","Purchase" to "进货","BookEntry" to "结算及转账","StockCount" to "库存盘点","Voucher" to "单据","Allocation" to "抵扣","PerformanceRule" to "考核规则")
+            val labels=linkedMapOf("HOSPITAL" to "医院","PHARMACY" to "药店","Customer" to "客户","Product" to "产品","Sale" to "销量行","Purchase" to "进货","BookEntry" to "兑现及转账","CompanyCredit" to "公司到账","StockCount" to "库存盘点","Voucher" to "单据","Allocation" to "抵扣","PerformanceRule" to "考核规则")
             for((key,label) in labels){
                 val table=if(key=="HOSPITAL" || key=="PHARMACY")"DirectoryItem WHERE kind='$key'" else key
                 val current=sql.query("SELECT COUNT(*) FROM $table").use {it.moveToFirst();it.getInt(0)}
@@ -200,7 +200,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
             }
             append("备份凭证 "+n)
         }
-        return "$time\n库存盘点 ${counts["StockCount"]?:0} 条 · 进货 ${counts["Purchase"]?:0} 笔 · 考核规则 ${counts["PerformanceRule"]?:0} 条\n结算及转账 ${counts["BookEntry"]?:0} 笔\n客户 ${counts["Customer"]} · 产品 ${counts["Product"]} · 销量行 ${counts["Sale"]}\n单据 ${counts["Voucher"]} · 抵扣 ${counts["Allocation"]} · 凭证 $n"
+        return "$time\n公司到账 ${counts["CompanyCredit"]?:0} 笔 · 库存盘点 ${counts["StockCount"]?:0} 条 · 进货 ${counts["Purchase"]?:0} 笔 · 考核规则 ${counts["PerformanceRule"]?:0} 条\n兑现及转账 ${counts["BookEntry"]?:0} 笔\n客户 ${counts["Customer"]} · 产品 ${counts["Product"]} · 销量行 ${counts["Sale"]}\n单据 ${counts["Voucher"]} · 抵扣 ${counts["Allocation"]} · 凭证 $n"
     }
     private suspend fun verify() {
         for(table in listOf("Customer","Product","DirectoryItem")){
@@ -245,6 +245,10 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
                 c.getInt(4) in 0..1 && (c.getInt(4)==0 || c.isNull(5)))
         }}
         sql.query("PRAGMA foreign_key_check").use {require(!it.moveToFirst()) {"数据关联异常"}}
+        sql.query("SELECT month,price,inside,outside FROM FundingRule").use {c->while(c.moveToNext()){
+            YearMonth.parse(c.getString(0));require(c.getLong(1) in 0..100000000L && c.getInt(2) in 0..1 && c.getInt(3) in 0..1)
+        }}
+        sql.query("SELECT day,cents FROM CompanyCredit").use {c->while(c.moveToNext()){LocalDate.parse(c.getString(0));require(c.getLong(1) in 1..100000000000000L)}}
         sql.query("SELECT date,cents,customer,recipient FROM BookEntry").use {c->while(c.moveToNext()){
             LocalDate.parse(c.getString(0))
             require(c.getLong(1)>0 && c.getString(2)!=c.getString(3))

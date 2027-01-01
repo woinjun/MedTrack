@@ -166,7 +166,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
     var archive by rememberSaveable(p?.id) {mutableStateOf(false)}
     val label=when(view){
         Report.Performance->"业绩"
-        Report.Sales->if(d.mode.purchases)"纯销" else "销量"
+        Report.Sales->"纯销"
         Report.Purchases->"进货"
     }
     val stores=d.pharmacies
@@ -368,14 +368,14 @@ internal fun Doctor(id:String,go:(String)->Unit,back:()->Unit){
             Text(d.info(id),color=hint)
             BigNumber(balanceText(d.left(id)))
             val v=d.balances[id]?:Position()
-            Text("应结算 "+displayMoney(v.due)+"    已结算 "+displayMoney(v.paid),color=hint)
+            Text("应兑现 "+displayMoney(v.due)+"    已兑现 "+displayMoney(v.paid),color=hint)
         }}
         if(d.doctors[id]?.archived==false && p.active)item {Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-            listOf("录销量" to "sales","记结算" to "payment","转余额" to "move").forEach {(label,path)->
+            listOf("录销量" to "sales","记兑现" to "payment","转余额" to "move").take(if(d.fees.payout)3 else 1).forEach {(label,path)->
                 OutlinedButton({go("$path/$id")},Modifier.weight(1f),enabled=path!="move" || d.left(id)>0){Text(label)}
             }
         }}
-        item {Segments(listOf("全部","纯销","结算","转账"),filter){filter=it}}
+        item {Segments(listOf("全部","纯销","兑现","转账"),filter){filter=it}}
         val shown=if(filter==0)events else events.filter {it.first.kind+1==filter}
         if(shown.isEmpty())item {Caption("暂无记录")}
         items(shown,key={it.first.id}){(e,total)->

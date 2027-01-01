@@ -28,8 +28,8 @@ private fun Methods(repo:SalesRepository,selected:String,close:()->Unit,pick:(St
     val scope=rememberCoroutineScope()
     var error by remember {mutableStateOf("")}
     LaunchedEffect(Unit){names=repo.methods()}
-    Sheet(if(adding)"新增结算方式" else "选择结算方式",close){
-        Input(if(adding)"方式名称" else "搜索结算方式",query){query=it}
+    Sheet(if(adding)"新增兑现方式" else "选择兑现方式",close){
+        Input(if(adding)"方式名称" else "搜索兑现方式",query){query=it}
         if(adding){
             Button({scope.launch(Dispatchers.Main.immediate) {
                 try {repo.addMethod(query.trim());pick(query.trim())}
@@ -38,7 +38,7 @@ private fun Methods(repo:SalesRepository,selected:String,close:()->Unit,pick:(St
             }},Modifier.fillMaxWidth(),enabled=query.trim().length in 1..16 && query.trim() !in names){Text("添加并选用")}
             TextButton({adding=false}){Text("返回选择")}
         } else {
-            TextButton({adding=true}){Text("＋ 新增结算方式")}
+            TextButton({adding=true}){Text("＋ 新增兑现方式")}
             LazyColumn(Modifier.heightIn(max=340.dp)){
                 items(names.filter {it.matchesSearch(query)}){name->
                     Row(Modifier.fillMaxWidth().clickable {pick(name)}.padding(14.dp)){
@@ -59,7 +59,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
     val ctx=androidx.compose.ui.platform.LocalContext.current
     val sale=route=="sales"
     val move=route=="move"
-    val title=if(sale)(if(d.mode.purchases)"纯销录入" else "销量录入") else if(move)"余额转账" else "结算录入"
+    val title=if(sale)"纯销录入" else if(move)"余额转账" else "兑现录入"
     if(p==null || !p.active){
         Page(title,back){item {if(p==null)EmptyProducts(go) else InfoCard("该产品已停用","请在产品管理中切换至启用的产品。")}}
         return
@@ -100,7 +100,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
         val until=minOf(end,m.atEndOfMonth().toString())
         val count=if(months.size==1)q else runCatching {parseAmount(split[m.toString()].orEmpty())}.getOrNull()?:-1L
         SaleInput(customer,p.id,"_",if(monthly)month else from,monthly,count,note,batch+"-"+m,
-            through=if(monthly || from==until)null else until,requirePrice=true,outlet=store?.let {d.names[it]}?:old?.shop?.takeIf {old.pharmacyId==null && customer==old.customer},pharmacyId=store)
+            through=if(monthly || from==until)null else until,requirePrice=d.fees.payout,outlet=store?.let {d.names[it]}?:old?.shop?.takeIf {old.pharmacyId==null && customer==old.customer},pharmacyId=store)
     }
     fun price(part:SaleInput):Long? {
         if(old!=null && old.lockedPrice!=null && (old.day?:old.month)==part.date && old.through==part.through)return old.lockedPrice
@@ -140,7 +140,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
                     if(bill!=null)repo.changeEntry(bill,input) else repo.post(input)
                 }
                 Diagnostics.record(ctx,event+" saved")
-                android.widget.Toast.makeText(ctx,if(sale)"销量已保存" else if(move)"余额已转账" else "结算已保存",android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(ctx,if(sale)"销量已保存" else if(move)"余额已转账" else "兑现已保存",android.widget.Toast.LENGTH_SHORT).show()
                 back()
             } catch(e:AllocateSale){
                 Diagnostics.record(ctx,event+" allocation_required choices="+e.choices.size,e)
@@ -183,7 +183,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
             if(sale){
                 if(splitChannels)Channel(store,d.doctors[customer]?.hospital,go){outlet=it}
                 Selector("销售日期",periodLabel(if(monthly)month else start+"/"+end),Icons.Outlined.DateRange){calendar=true}
-            }else DateButton(if(move)"转账日期" else "结算日期",start){start=it}
+            }else DateButton(if(move)"转账日期" else "兑现日期",start){start=it}
         }}
         if(sale){
             item {Paper {
@@ -191,24 +191,24 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
                 if(months.size>120 || !monthly && end<start)Caption("请检查日期范围")
             }}
             if(months.size in 2..120)items(months){m->Input(m.cn()+"销量",split[m.toString()].orEmpty(),decimals=3){split[m.toString()]=it}}
-            item {Paper {
+            if(d.fees.payout)item {Paper {
                 val valid=parts.filter {it.quantity!=0L}
                 if(parts.any {price(it)==null && (it.quantity!=0L || parts.size==1)})
-                    MenuRow("请补充该时段结算价",Icons.Outlined.Event){go("productEdit/"+p.id)}
+                    MenuRow("请补充该时段兑现价",Icons.Outlined.Event){go("productEdit/"+p.id)}
                 else {
-                    if(parts.size==1)Caption("结算价  "+displayMoney(price(parts.first())?:0)+" / "+p.unit)
+                    if(parts.size==1)Caption("兑现价  "+displayMoney(price(parts.first())?:0)+" / "+p.unit)
                     val total=valid.sumOf {BigDecimal.valueOf(it.quantity.coerceAtLeast(0),3).multiply((price(it)?:0).toBigDecimal()).setScale(0,RoundingMode.HALF_UP)}
-                    Strip("本笔应结算"){Text("¥ "+total.movePointLeft(2).toPlainString(),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)}
+                    Strip("本笔应兑现"){Text("¥ "+total.movePointLeft(2).toPlainString(),color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold)}
                 }
             }}
         } else item {Paper {
-            Strip(if(move)"可转余额" else "未结算"){
+            Strip(if(move)"可转余额" else "未兑现"){
                 Text(balanceText(left),fontWeight=FontWeight.Bold)
-                if(left>0)TextButton({value=amount(left,2)}){Text(if(move)"全部转出" else "全部结算")}
+                if(left>0)TextButton({value=amount(left,2)}){Text(if(move)"全部转出" else "全部兑现")}
             }
-            Input(if(move)"转账金额（元）" else "结算金额（元）",value,decimals=2){value=it}
+            Input(if(move)"转账金额（元）" else "兑现金额（元）",value,decimals=2){value=it}
             if(customer!="")Caption("操作后余额  "+balanceText(left-q))
-            if(!move)Selector("结算方式",method,Icons.Outlined.AccountBalanceWallet){methods=true}
+            if(!move)Selector("兑现方式",method,Icons.Outlined.AccountBalanceWallet){methods=true}
             else if(recipient!="")Caption(d.name(recipient)+" 接收后  "+balanceText(d.left(recipient)+q))
         }}
         item {Input("备注",note){note=it}}
@@ -217,7 +217,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
             accepted.clear()
             if(move)confirm=true else submit()
         },Modifier.fillMaxWidth().heightIn(min=50.dp),enabled=!busy && (!move || recipient!="" && q in 1..left)){
-            Text(if(editing)"保存修改" else if(sale)"保存销量" else if(move)"确认转账" else "保存结算")
+            Text(if(editing)"保存修改" else if(sale)"保存销量" else if(move)"确认转账" else "保存兑现")
         }}
     }
     if(calendar)Months(if(monthly)month else start+"/"+end,range=true,close={calendar=false}){period->
