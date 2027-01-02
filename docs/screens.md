@@ -4,7 +4,13 @@
 
 [新增录入面板](screenshots/new-entry.png)按产品开关显示可用操作。手动到账模式下还会显示结算到账。
 
-## 4.0.0 业绩与对账
+## 4.1.0 产品与趋势
+
+| 按月切换产品 | 全部终端纯销 | 全部终端进货 |
+| :---: | :---: | :---: |
+| ![产品销量](screenshots/product-picker.png) | ![纯销](screenshots/trend-sales.png) | ![进货](screenshots/trend-orders.png) |
+
+## 业绩与对账
 
 | 业绩管理 | 趋势分析 | 个人对账单 |
 | :---: | :---: | :---: |

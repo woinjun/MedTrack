@@ -79,7 +79,7 @@ class VisualCheckTest {
                     val image=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
                     val canvas=Canvas(image)
                     view.draw(canvas)
-                    if(name=="remove-doctor" || name=="sales-calendar" || name=="purchase-terminals" || name=="new-entry"){
+                    if(name=="product-picker" || name=="remove-doctor" || name=="sales-calendar" || name=="purchase-terminals" || name=="new-entry"){
                         val dialog=requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog().window).decorView
                         check(dialog.width>0 && dialog.height>0)
                         canvas.drawColor(0x50000000)
@@ -108,6 +108,18 @@ class VisualCheckTest {
             ui.onNodeWithText("趋势分析",substring=true).performClick()
             ui.waitUntil(10000){ui.onNodeWithText("恢复全部").isDisplayed()}
             shot("trends")
+            for((metric,total) in listOf("纯销" to "1,280 盒","进货" to "1,030 盒")){
+                ui.onNodeWithText(metric).performClick()
+                ui.waitUntil(10000){ui.onNodeWithText("全部终端 ▾").isDisplayed() && ui.onAllNodesWithText(total).fetchSemanticsNodes().isNotEmpty()}
+                shot(if(metric=="纯销")"trend-sales" else "trend-orders")
+                ui.onNodeWithText("全部终端 ▾").performClick()
+                ui.waitUntil(10000){ui.onAllNodesWithText("明湖医院").fetchSemanticsNodes().isNotEmpty()}
+                ui.onNode(hasText("明湖医院") and hasClickAction()).performClick()
+                ui.onNodeWithText("已选 1 / 10").assertIsDisplayed()
+                ui.onNodeWithText("清空").performClick()
+                ui.onNodeWithContentDescription("关闭").performClick()
+                ui.waitUntil(10000){ui.onNodeWithText("全部终端 ▾").isDisplayed()}
+            }
             ui.onNodeWithContentDescription("返回").performClick()
             ui.waitForIdle()
             ui.onNodeWithTag("settings").performClick()
@@ -237,7 +249,13 @@ class VisualCheckTest {
                 ui.onNodeWithText(label).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
                 ui.waitForIdle()
             }
-            tap("林悦");shot("contact-detail");tap("删除");ui.waitUntil(10000){ui.onNodeWithText("确认删除").isDisplayed()};shot("remove-doctor");confirm("确认删除")
+            tap("林悦")
+            ui.waitUntil(10000){ui.onNodeWithText("删除").isDisplayed()}
+            shot("contact-detail")
+            confirm("删除")
+            ui.waitUntil(10000){ui.onNodeWithText("确认删除").isDisplayed()}
+            shot("remove-doctor")
+            confirm("确认删除")
             try {
                 ui.waitUntil(10000){ui.onNodeWithText("新增客户").isDisplayed() && ui.onAllNodesWithText("林悦").fetchSemanticsNodes().isEmpty()}
             }catch(e:ComposeTimeoutException){throw AssertionError(ui.onAllNodes(isRoot()).fetchSemanticsNodes().indices.joinToString {ui.onAllNodes(isRoot())[it].printToString()},e)}
@@ -268,6 +286,23 @@ class VisualCheckTest {
             ui.onNodeWithText("在用").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
             ui.waitForIdle()
             ui.waitUntil(10000){ui.onNodeWithText("产品 A ·",substring=true).isDisplayed()}
+            back()
+            ui.waitUntil(10000){ui.onNodeWithText("客户管理").isDisplayed()}
+            back()
+            ui.waitUntil(10000){ui.onNodeWithTag("tab_0").isDisplayed()}
+            ui.onNodeWithTag("tab_0").performClick()
+            ui.waitUntil(10000){ui.onNodeWithTag("primary-performance").isDisplayed()}
+            runBlocking {sales.product(Product(name="产品 B",spec="10 mg",unit="支"))}
+            val picker=ui.onNode(hasText("产品 A") and hasClickAction() and !hasText("账户余额"))
+            ui.waitUntil(10000){picker.isDisplayed()}
+            picker.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+            ui.waitUntil(10000){ui.onNodeWithTag("picker_month").isDisplayed()}
+            ui.waitUntil(10000){ui.onNodeWithText("0 支").isDisplayed()}
+            ui.onNodeWithText("医院 1,030 · 药店 250").assertIsDisplayed()
+            ui.onNodeWithText("0 支").assertIsDisplayed()
+            shot("product-picker")
+            ui.onNodeWithContentDescription("关闭").performClick()
+            ui.waitForIdle()
         } finally {
             ui.runOnIdle {visible.value=false}
             ui.waitForIdle()

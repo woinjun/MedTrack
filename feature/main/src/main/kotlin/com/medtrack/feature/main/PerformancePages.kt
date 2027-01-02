@@ -265,7 +265,7 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
         }
         BackHandler(picker.isEmpty()){close()}
         fun update(next:BusinessOptions){
-            if(!p.active || next==options)return
+            if(!p.active || next==(pending?:stored))return
             pending=next
             if(saving)return
             saving=true
@@ -285,6 +285,7 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
                             terminals=target.links.takeIf {it!=saved.links},
                             excluded=target.excluded.takeIf {it!=saved.excluded},
                             fees=target.fees.takeIf {it!=saved.fees})
+                        Diagnostics.record(context,"business.saved purchases="+target.purchases+" stock="+target.tracking+" payout="+target.fees.payout+" company="+target.fees.company)
                         saved=target
                     }
                 }catch(e:CancellationException){throw e}
@@ -307,22 +308,22 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
         Page("业务管理",::close){
             if(d.products.count {it.active}>1)item {ProductPicker(!saving && pending==null)}
             item {Paper {
-                ModeToggle("药店销售",options.channels,p.active){update(options.copy(channels=it))}
+                ModeToggle("药店销售",options.channels,p.active){val latest=pending?:stored;update(latest.copy(channels=!latest.channels))}
                 HorizontalDivider()
-                ModeToggle("进货管理",options.purchases,p.active){update(options.copy(purchases=it))}
+                ModeToggle("进货管理",options.purchases,p.active){val latest=pending?:stored;update(latest.copy(purchases=!latest.purchases))}
                 if(options.purchases)Selector("进货终端","已选 "+visible.count {it !in options.excluded}+" 家",Lucide.Inventory2){if(p.active)picker="进货终端"}
                 HorizontalDivider()
-                ModeToggle("库存管理",options.tracking,p.active){update(options.copy(tracking=it))}
+                ModeToggle("库存管理",options.tracking,p.active){val latest=pending?:stored;update(latest.copy(tracking=!latest.tracking))}
                 if(options.tracking)Selector("库存终端","已选 "+visible.count {it in options.links}+" 家",Lucide.Warehouse){if(p.active)picker="库存终端"}
             }}
             item {Paper {
-                ModeToggle("兑现管理",options.fees.payout,p.active){update(options.copy(fees=options.fees.copy(payout=it)))}
+                ModeToggle("兑现管理",options.fees.payout,p.active){val latest=pending?:stored;update(latest.copy(fees=latest.fees.copy(payout=!latest.fees.payout)))}
                 HorizontalDivider()
-                ModeToggle("结算管理",options.fees.company,p.active){update(options.copy(fees=options.fees.copy(company=it)))}
+                ModeToggle("结算管理",options.fees.company,p.active){val latest=pending?:stored;update(latest.copy(fees=latest.fees.copy(company=!latest.fees.company)))}
             }}
             item {Caption("底栏预览")}
             item {
-                var selected by rememberSaveable(options.purchases,options.tracking,options.fees){mutableIntStateOf(0)}
+                var selected by remember(options.purchases,options.tracking,options.fees){mutableIntStateOf(0)}
                 Box(Modifier.fillMaxWidth().clip(paperShape)){
                     AppDock(options.purchases || options.tracking,selected,preview=true,fees=options.fees.company || options.fees.payout){selected=it}
                 }

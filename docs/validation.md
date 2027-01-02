@@ -1,3 +1,11 @@
+# Medtrack 4.1.0 验证记录
+
+- 191 项自动化测试通过，失败和跳过均为 0。Lint 无错误和警告。执行了 testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease。
+- 在 4.0.0 上复现从结算切至仅兑现时费用卡片未显示的问题。4.1.0 在 Android 10 和 15 模拟环境下通过相同回归测试。还覆盖了关闭最后一个费用功能、快速切换六次和费用页前方的流向入口消失等场景。返回测试按页面顺序等待上一步完成。
+- 使用示例账本核对纯销 1,280 盒、进货 1,030 盒及切换产品时的医院和药店分项。SQLite 模拟数据含 30 万条纯销、8 万条进货、10 万条费用和 2 万条盘点记录，按产品查询与全量统计一致。
+- 沿用 4.0.0 正式签名、权限与数据库结构。包名 com.medtrack.app，版本码 40，已检查对齐、DEX 和关键类。共 9174738 字节，SHA-256 为 302ef1275706b8c50e0e1729bf5f9ac70fe3eb0908ed98d808a99205171b16de。
+- 未在实体手机上实测覆盖安装、实际 GPU 帧率、系统进程回收或第三方 WebDAV。建议升级前导出加密备份。
+
 # Medtrack 4.0.0 验证记录
 
 - 185 项自动化测试通过，失败和跳过均为 0。Lint 无错误和警告。构建任务包括 testDebugUnitTest、:core:model:test、lintDebug、:app:assembleRelease。

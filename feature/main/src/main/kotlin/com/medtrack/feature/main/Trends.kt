@@ -25,38 +25,42 @@ import androidx.compose.foundation.gestures.detectDragGestures
 
 private val inks=listOf(0xff2876db,0xff009482,0xffa269d1,0xffdc585d,0xffbc8927,0xff428fa8,0xff8e9838,0xffcd6596,0xff6480a0,0xff784cba).map {Color(it)}
 private const val OVERALL="@total"
-private class Series(val labels:Map<String,String>,val values:Map<String,LongArray>)
+private class Series(val labels:Map<String,String>,val values:Map<String,LongArray>,val terminals:List<String>)
 
 private fun aggregate(d:Desk,metric:Int,dimension:Int,start:YearMonth,end:YearMonth):Series{
     val names=linkedMapOf<String,String>()
     val sums=mutableMapOf<String,LongArray>()
+    val involved=linkedSetOf<String>()
     val n=(end.toTotalMonths()-start.toTotalMonths()+2).toInt()
-    val first=start.minusMonths(1).toString()
-    val last=end.toString()
-    val months=HashMap<String,Int>()
-    val base=start.toTotalMonths()
+    val byMonth=if(metric==2)d.months else d.activityMonths
     if(dimension==0){
         for(t in d.terminals(true))names[t.id]=t.name
-        if(metric==2)sums[OVERALL]=LongArray(n)
+        sums[OVERALL]=LongArray(n)
     }
-    for(row in if(metric==2)d.performance else d.activity){
-        if(row.month<first || row.month>last || metric==0 && row.sale==null || metric==1 && row.order==null)continue
-        val i=months.getOrPut(row.month){(YearMonth.parse(row.month).toTotalMonths()-base+1).toInt()}
-        val sale=row.sale
-        val id=when(dimension){
-            1->sale!!.customer
-            2->row.hospital+"/"+sale!!.department.orEmpty()
-            else->row.terminalKey()
+    for(i in 0 until n){
+        val month=start.plusMonths(i-1L).toString()
+        for(row in byMonth[month].orEmpty()){
+            if(metric==0 && row.sale==null || metric==1 && row.order==null)continue
+            val sale=row.sale
+            val id=when(dimension){
+                1->sale!!.customer
+                2->row.hospital+"/"+sale!!.department.orEmpty()
+                else->row.terminalKey()
+            }
+            names.getOrPut(id){when(dimension){
+                1->d.name(id)+" · "+sale!!.hospitalName+" "+sale.departmentName
+                2->sale!!.hospitalName+" · "+sale.departmentName.ifBlank {"未设科室"}
+                else->d.terminalName(id)
+            }}
+            sums.getOrPut(id){LongArray(n)}[i]+=row.quantity
+            if(dimension==0){
+                sums.getValue(OVERALL)[i]+=row.quantity
+                // Slot 0 is only for prior-month comparisons.
+                if(i>0) involved.add(id)
+            }
         }
-        names.getOrPut(id){when(dimension){
-            1->d.name(id)+" · "+sale!!.hospitalName+" "+sale.departmentName
-            2->sale!!.hospitalName+" · "+sale.departmentName.ifBlank {"未设科室"}
-            else->d.terminalName(id)
-        }}
-        sums.getOrPut(id){LongArray(n)}[i]+=row.quantity
-        if(metric==2)sums.getValue(OVERALL)[i]+=row.quantity
     }
-    return Series(names,sums)
+    return Series(names,sums,names.keys.filter {it in involved})
 }
 private fun YearMonth.toTotalMonths()=year*12L+monthValue
 
@@ -79,13 +83,14 @@ internal fun Trends(back:()->Unit){
     var cursor by remember(first,last){mutableIntStateOf(n-1)}
     var date by remember {mutableIntStateOf(0)}
     var sheet by remember {mutableIntStateOf(0)}
-    val series by key(metric,dim,start,end){produceState<Series?>(null,d.activity,d.performance,d.doctors,d.names){
+    val series by key(d.current?.id,metric,dim,start,end){produceState<Series?>(null,if(metric==2)d.performance else d.activity,d.doctors,d.directory){
         value=null
         value=withContext(Dispatchers.Default){aggregate(d,metric,dim,start,end)}
     }}
     val data=series
     val chosen=selections[key].orEmpty()
-    val overall=metric==2 && chosen.isEmpty()
+    val overall=dim==0 && chosen.isEmpty()
+    val allLabel=if(metric==2)"全部考核终端" else "全部终端"
     val ids=if(overall)listOf(OVERALL) else chosen
     var hidden by remember(key,ids){mutableStateOf(emptySet<String>())}
     var more by remember(key){mutableStateOf(false)}
@@ -111,27 +116,27 @@ internal fun Trends(back:()->Unit){
             }
             Row(verticalAlignment=Alignment.CenterVertically){
                 OutlinedButton({sheet=2},Modifier.weight(1f),enabled=data!=null){
-                    Text(if(overall)"全部考核终端 ▾" else "选择"+labels[dim]+"  "+chosen.size+"/10 ▾")
+                    Text(if(overall)allLabel+" ▾" else "选择"+labels[dim]+"  "+chosen.size+"/10 ▾")
                 }
-                if(metric==2 && !overall)TextButton({selections.remove(key)}){Text("全部")}
+                if(chosen.isNotEmpty())TextButton({selections.remove(key)}){Text("全部")}
             }
         }}
         if(data!=null && ids.isNotEmpty()){
             val month=start.plusMonths(cursor.toLong())
             val visible=ids.filterNot {it in hidden}
             val focus=visible.singleOrNull()
-            val targets=List(n){i->
-                val m=start.plusMonths(i.toLong()).toString()
-                when {
-                    metric!=2 || focus==null->null
-                    focus==OVERALL->d.plan.totals[m]
-                    else->d.plan.target(m,focus)
-                }
-            }
-            val rows=ids.map {data.values[it]?:LongArray(n+1)}
             item {Paper {
+                val targets=remember(metric,focus,start,end,d.plan){List(n){i->
+                    val m=start.plusMonths(i.toLong()).toString()
+                    when {
+                        metric!=2 || focus==null->null
+                        focus==OVERALL->d.plan.totals[m]
+                        else->d.plan.target(m,focus)
+                    }
+                }}
+                val rows=remember(data,ids){ids.map {data.values[it]?:LongArray(n+1)}}
                 Strip(month.cn()){TextButton({hidden=emptySet()}){Text("恢复全部")}}
-                val max=maxOf(1L,rows.maxOf {it.maxOrNull()?:0L},targets.filterNotNull().maxOrNull()?:0L)
+                val max=remember(rows,targets,hidden){maxOf(1L,rows.indices.maxOf {j->if(ids[j] in hidden)0L else (1..n).maxOf {rows[j][it]}},targets.filterNotNull().maxOrNull()?:0L)}
                 fun select(x:Float,w:Int){cursor=(x/w*n).toInt().coerceIn(0,n-1)}
                 Canvas(Modifier.fillMaxWidth().height(176.dp).padding(vertical=8.dp)
                     .pointerInput(n){detectTapGestures {select(it.x,size.width)}}
@@ -161,22 +166,23 @@ internal fun Trends(back:()->Unit){
                         hidden=if(id in hidden)hidden-id else if(visible.size==1)emptySet() else hidden+id
                     },onLongClick={hidden=ids.toSet()-id}).padding(vertical=7.dp)){
                         Text("●  ",color=if(id in hidden)Color.Gray else inks[j])
-                        Text(if(id==OVERALL)"全部考核终端" else data.labels[id]?:d.names[id]?:"本期无记录",Modifier.weight(1f))
+                        Text(if(id==OVERALL)allLabel else data.labels[id]?:d.names[id]?:"本期无记录",Modifier.weight(1f))
                         Text(d.qty(rows[j][cursor+1]))
                     }
                 }
                 if(ids.size>5)TextButton({more=!more}){Text(if(more)"收起图例" else "展开全部图例")}
             }}
             item {SectionLabel("月度明细 · "+month.cn())}
-            items(ids.size){j->
-                val id=ids[j]
-                val row=rows[j]
+            val details=if(overall && metric!=2)data.terminals else ids
+            if(details.isEmpty())item {Caption("所选期间暂无记录")}
+            items(details,key={it}){id->
+                val row=data.values[id]?:LongArray(n+1)
                 val v=row[cursor+1]
                 val prev=row[cursor]
                 Paper {
-                    Strip(if(id==OVERALL)"全部考核终端" else data.labels[id]?:"本期无记录"){Text(d.qty(v))}
+                    Strip(if(id==OVERALL)allLabel else data.labels[id]?:"本期无记录"){Text(d.qty(v))}
                     Caption("环比 "+if(prev==0L)"—" else "%+.1f%%".format((v-prev)*100.0/prev))
-                    Caption("区间合计 "+d.qty(row.sum()-row[0]))
+                    Caption("区间合计 "+d.qty(remember(row){row.sum()-row[0]}))
                 }
             }
         }else item {Caption(if(data==null)"正在统计…" else "选择 1～10 个"+labels[dim]+"查看趋势")}

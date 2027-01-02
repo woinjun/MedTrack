@@ -21,7 +21,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.PagerState
+import kotlinx.coroutines.CancellationException
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -85,15 +86,33 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     val records by remember(sales,current){
         sales?.records(current)?:kotlinx.coroutines.flow.flowOf(ProductRecords(current))
     }.collectAsStateWithLifecycle(null)
-    val snapshot by produceState<Desk?>(null,current,products,records,rates,people,directory,rules,modes,overrides,stock,plans,goals,accounts) {
+    var retry by remember {mutableIntStateOf(0)}
+    var failed by remember {mutableStateOf(false)}
+    val snapshot by produceState<Desk?>(null,retry,current,products,records,rates,people,directory,rules,modes,overrides,stock,plans,goals,accounts) {
         val data=records?.takeIf {it.product==current}?:return@produceState
         val previous=value
-        value=withContext(Dispatchers.Default){Desk(current,products,data.sales,rates,data.bills,people,directory,rules,data.orders,modes,overrides,stock,previous,plans,goals,accounts){id->
+        failed=false
+        val started=android.os.SystemClock.elapsedRealtime()
+        try {
+            value=withContext(Dispatchers.Default){Desk(current,products,data.sales,rates,data.bills,people,directory,rules,data.orders,modes,overrides,stock,previous,plans,goals,accounts){id->
             if(latestProducts.any {it.id==id && !it.active})history=id
             else {history="";selected=id;prefs.edit {putString("product",id)}}
         }}
+            val elapsed=android.os.SystemClock.elapsedRealtime()-started
+            if(elapsed>500) Diagnostics.record(context,"dashboard.slow ms=$elapsed")
+        } catch(cancel:CancellationException){throw cancel}
+        catch(e:Exception){
+            Diagnostics.record(context,"dashboard.load",e)
+            failed=true
+        }
     }
-    val desk=snapshot?:return
+    if(failed || snapshot==null){
+        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center){
+            if(failed) Button({retry++}){Text("加载失败，点击重试")} else CircularProgressIndicator()
+        }
+        return
+    }
+    val desk=requireNotNull(snapshot)
     LaunchedEffect(desk.current?.id,desk.current?.active) {
         desk.current?.let {if(it.active && (it.id!=selected || history.isNotEmpty()))desk.select(it.id)}
     }
@@ -108,7 +127,7 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
             }
         }
     }
-    CompositionLocalProvider(LocalProducts provides products, LocalDesk provides desk, LocalWriter provides writer.takeIf {exchange!=null}) {
+    CompositionLocalProvider(LocalCatalogRepo provides sales, LocalProducts provides products, LocalDesk provides desk, LocalWriter provides writer.takeIf {exchange!=null}) {
     NavHost(navController=nav,startDestination="main",
         enterTransition={slideInHorizontally(tween(165)){it/12}+fadeIn(tween(170))},
         exitTransition={slideOutHorizontally(tween(145)){-it/18}+fadeOut(tween(150))},
@@ -194,15 +213,15 @@ internal fun AppDock(purchases:Boolean,selected:Int,preview:Boolean=false,fees:B
         MochiTabItem(tab.label) { tint -> Icon(tab.icon, null, Modifier.size(22.dp), tint = tint) }
     } }
     val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
-    MochiTabBar(
-        selectedIndex = selected, onSelect = onSelect, items = items,
+    key(tabs) { MochiTabBar(
+        selectedIndex = selected.coerceIn(tabs.indices), onSelect = { if(it in tabs.indices) onSelect(it) }, items = items,
         tagPrefix = if(preview) "preview_tab_" else "tab_",
         modifier = (if (preview) Modifier else Modifier.navigationBarsPadding()).padding(horizontal = 14.dp, vertical = 9.dp),
         windowInsets = WindowInsets(0, 0, 0, 0),
         colors = MochiTabBarDefaults.colors(container = colors.surface, indicator = colors.primaryContainer,
             selectedContent = colors.onPrimaryContainer, content = colors.onSurfaceVariant, shadow = colors.onSurface.copy(alpha=.38f)),
         behavior = MochiTabBarDefaults.behavior(height = 46.dp + 20.dp * scale, itemWidth = 100.dp, gel = .23f, pressScale = 1.035f)
-    )
+    ) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -223,13 +242,21 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
         if(tracking)put("stocktake","库存盘点")
     } }
     val tabs=mainTabs(flow,fees)
-    val pager = key(tabs){rememberPagerState(pageCount = { tabs.size })}
+    // Persist the destination, never a numeric page from an older set of tabs.
+    var destination by rememberSaveable { mutableStateOf(MainTab.Board) }
+    val context=androidx.compose.ui.platform.LocalContext.current
+    key(tabs){
+    val pager=remember { PagerState(currentPage=tabs.indexOf(destination).coerceAtLeast(0),pageCount={tabs.size}) }
+    LaunchedEffect(pager){
+        Diagnostics.record(context,"tabs "+tabs.joinToString {it.name}+" restore="+tabs[pager.currentPage].name)
+        snapshotFlow { pager.settledPage }.collect { destination=tabs.getOrElse(it){MainTab.Board} }
+    }
     val scope = rememberCoroutineScope()
-    var showEntries by rememberSaveable { mutableStateOf(false) }
+    var showEntries by remember(d.current?.id) { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,scrolledContainerColor=androidx.compose.ui.graphics.Color.Transparent),title = { Text(tabs[pager.targetPage.coerceAtMost(tabs.lastIndex)].label, fontSize=25.sp,letterSpacing=(-0.6).sp,fontWeight = FontWeight.Bold) }, actions = {
-            IconButton(onClick = onSettings, modifier = Modifier.testTag("settings")) { Icon(Lucide.Settings, "设置",Modifier.background(MaterialTheme.colorScheme.surface,MochiRoundedRectangle(12.dp)).padding(8.dp),tint=MaterialTheme.colorScheme.primary) }
+            IconButton(onClick = {destination=tabs.getOrElse(pager.targetPage){MainTab.Board};onSettings()}, modifier = Modifier.testTag("settings")) { Icon(Lucide.Settings, "设置",Modifier.background(MaterialTheme.colorScheme.surface,MochiRoundedRectangle(12.dp)).padding(8.dp),tint=MaterialTheme.colorScheme.primary) }
         }) },
         bottomBar = {
             var motion by remember(pager){mutableStateOf<kotlinx.coroutines.Job?>(null)}
@@ -250,14 +277,14 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
             }
         },
     ) { padding ->
-        HorizontalPager(verticalAlignment=Alignment.Top, state = pager, modifier = Modifier.padding(padding).fillMaxSize().testTag("main_pager")) { index ->
-            val tab=tabs.getOrNull(index)?:return@HorizontalPager
+        HorizontalPager(key={tabs[it].name},verticalAlignment=Alignment.Top, state = pager, modifier = Modifier.padding(padding).fillMaxSize().testTag("main_pager")) { index ->
+            val tab=tabs.getOrElse(index){MainTab.Board}
             key(tab,mode,d.current?.id){
                 when(tab) {
                     MainTab.Board -> Dashboard(onEntry){onEntry("performance/"+it)}
                     MainTab.Sales -> Volume(Report.Sales,YearMonth.now().toString(),onEntry,active=pager.currentPage==index)
                     MainTab.Orders -> PurchaseStock(onEntry,pager.currentPage==index)
-                    MainTab.Balance -> if(sales!=null)FeesPage(sales,onEntry)
+                    MainTab.Balance -> if(sales!=null)FeesPage(sales,onEntry) else EmptyProducts(onEntry)
                 }
             }
         }
@@ -295,6 +322,7 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
                 }
             }
         }
+    }
     }
 }
 

@@ -51,7 +51,8 @@ internal fun ChangeList(repo:SalesRepository,back:()->Unit){
 @Composable
 internal fun RecordPage(repo:SalesRepository,kind:String,id:String,go:(String)->Unit,back:()->Unit){
     val d=LocalDesk.current
-    val p=d.current?:return
+    val p=d.current
+    if(p==null){Page("记录详情",back){item {Caption("当前产品不可用")}};return}
     val s=remember(id,d.rows){d.rows.find {it.id==id && kind=="sale"}}
     val o=remember(id,d.productOrders){d.productOrders.find {it.id==id && kind=="order" && it.product==p.id}}
     val b=remember(id,d.bills){d.bills.find {it.id==id && kind=="bill"}}

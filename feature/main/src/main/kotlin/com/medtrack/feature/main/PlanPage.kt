@@ -138,7 +138,7 @@ internal fun PlanPage(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
         BackHandler {close()}
         Page("业绩管理",::close){
             item {Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                if(d.products.count {it.active}>1)Box(Modifier.weight(1f)){ProductPicker(!busy,compact=true)}
+                if(d.products.count {it.active}>1)Box(Modifier.weight(1f)){ProductPicker(!busy,compact=true,initialMonth=month)}
                 Box(Modifier.weight(1f)){PlanSelector(YearMonth.parse(month).cn(),Lucide.DateRange){if(!busy)calendar=true}}
             }}
             item {Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xff203e78),Color(0xff2867ac))),paperShape).padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){

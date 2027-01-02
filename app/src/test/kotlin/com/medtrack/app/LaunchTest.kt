@@ -436,7 +436,10 @@ class LaunchTest {
         click("保存产品")
         compose.waitUntil(10000){compose.onNodeWithText("产品乙 · 支").isDisplayed()}
         back();back()
-        click("示例产品");click("产品乙")
+        click("示例产品")
+        compose.waitUntil(10000){compose.onAllNodesWithText("医院 0 · 药店 0").fetchSemanticsNodes().size==2}
+        compose.onNodeWithTag("picker_month").assertIsDisplayed()
+        click("产品乙")
         compose.waitUntil(10000){compose.onNodeWithText("产品乙").isDisplayed()}
         settings();click("业绩管理");click("产品乙");click("示例产品")
         compose.waitUntil(10000){compose.onNodeWithText("示例产品").isDisplayed()}
@@ -473,6 +476,52 @@ class LaunchTest {
         compose.onNodeWithTag("到账金额（元）").performTextReplacement("250")
         click("确认到账")
         compose.waitUntil(10000){compose.onAllNodesWithText("¥250").fetchSemanticsNodes().size>=2}
+    }
+
+    @Test fun closingCompanyReturnsToPayoutThenDashboard(){
+        createProduct()
+        fun toggle(label:String){
+            settings();click("业务管理")
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(label))
+            click(label);back()
+            compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
+            back();compose.waitForIdle()
+        }
+        toggle("结算管理")
+        compose.onNodeWithTag("tab_3").performClick()
+        click("结算")
+        toggle("结算管理")
+        compose.onNodeWithTag("tab_3").assertIsSelected()
+        compose.onNodeWithTag("summary-Balance").assertIsDisplayed()
+        toggle("兑现管理")
+        compose.onNodeWithTag("tab_3").assertDoesNotExist()
+        compose.onNodeWithTag("tab_0").assertIsSelected()
+        compose.onNodeWithTag("primary-performance").assertIsDisplayed()
+    }
+
+    @Test fun switchingOffFlowWhileViewingFeesPreservesDestination(){
+        createProduct()
+        compose.onNodeWithTag("tab_3").performClick()
+        settings();click("业务管理");click("进货管理")
+        back()
+        compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
+        back()
+        compose.waitUntil(10000){compose.onNodeWithTag("summary-Balance").isDisplayed()}
+        compose.onNodeWithTag("tab_2").assertIsSelected()
+        compose.onNodeWithTag("tab_3").assertDoesNotExist()
+    }
+
+    @Test fun rapidFeeChangesPersistLastChoice(){
+        createProduct()
+        settings();click("业务管理")
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("兑现管理"))
+        val change=compose.onNodeWithText("兑现管理").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!
+        compose.runOnIdle { repeat(6){change()} }
+        compose.waitForIdle()
+        back();back()
+        compose.waitUntil(10000){compose.onNodeWithTag("tab_3").isDisplayed()}
+        compose.onNodeWithTag("tab_3").performClick()
+        compose.onNodeWithTag("summary-Balance").assertIsDisplayed()
     }
 
     @Test fun dynamicFees(){

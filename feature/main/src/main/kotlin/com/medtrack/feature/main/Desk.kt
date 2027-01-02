@@ -129,7 +129,7 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
     var year by rememberSaveable {mutableIntStateOf(now.year)}
     LazyColumn(Modifier.fillMaxSize(),contentPadding=mainInsets,verticalArrangement=sectionSpacing) {
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
-        if(multiple)item {ProductPicker()}
+        if(multiple)item {ProductPicker(initialMonth=period)}
         item {
             Column(Modifier.fillMaxWidth().testTag("primary-performance").heightIn(min=244.dp).background(Brush.linearGradient(if(dark)listOf(Color(0xFF1E354E),Color(0xFF28557B)) else listOf(Color(0xFFE6F3FE),Color(0xFFC4DFF6))),MochiRoundedRectangle(22.dp)).padding(horizontal=18.dp,vertical=12.dp)) {
                 CompositionLocalProvider(LocalContentColor provides ink) {

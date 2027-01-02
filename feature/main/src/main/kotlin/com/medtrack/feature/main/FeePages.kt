@@ -1,6 +1,7 @@
 package com.medtrack.feature.main
 
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -18,19 +19,53 @@ import com.medtrack.database.*
 import java.time.*
 import kotlinx.coroutines.*
 
+internal val LocalCatalogRepo=staticCompositionLocalOf<SalesRepository?> {null}
+
 @Composable
-internal fun ProductPicker(enabled:Boolean=true,compact:Boolean=false){
+internal fun ProductPicker(enabled:Boolean=true,compact:Boolean=false,initialMonth:String=YearMonth.now().toString()){
     val d=LocalDesk.current
     val p=d.current?:return
     var open by remember {mutableStateOf(false)}
     if(compact)PlanSelector(p.name,p.symbol){if(enabled)open=true}
     else Line(p.name,p.spec,"",p.symbol){if(enabled)open=true}
-    if(open)Sheet("切换产品",{open=false}){
-        var search by remember {mutableStateOf("")}
+    if(!open)return
+    val repo=LocalCatalogRepo.current?:return
+    var month by rememberSaveable {mutableStateOf(initialMonth)}
+    var calendar by remember {mutableStateOf(false)}
+    var search by rememberSaveable {mutableStateOf("")}
+    val products=remember(d.products,search){d.products.filter {it.active && it.full.matchesSearch(search)}}
+    val totals=key(month){remember(repo,month){repo.catalog(month)}.collectAsStateWithLifecycle(null).value}
+    if(calendar){
+        Months(month,close={calendar=false}){month=it;calendar=false}
+        return
+    }
+    Sheet("切换产品",{open=false}){
         Input("搜索产品",search){search=it}
-        LazyColumn(Modifier.heightIn(max=350.dp)){
-            items(d.products.filter {it.active && it.full.matchesSearch(search)},key={it.id}) {row->
-                Line(row.name,row.spec,if(row.id==p.id)"✓" else "",row.symbol){open=false;d.select(row.id)}
+        Strip(if(d.mode.purchases)"当月纯销" else "当月销量"){
+            TextButton({calendar=true},Modifier.testTag("picker_month")){
+                Icon(Lucide.DateRange,null);Text("  "+YearMonth.parse(month).cn())
+            }
+        }
+        LazyColumn(Modifier.heightIn(max=380.dp).weight(1f,false)){
+            if(products.isEmpty())item {Caption("没有匹配的产品")}
+            items(products,key={it.id}) {row->
+                val q=totals?.get(row.id)
+                val hospital=q?.hospital?:0L
+                val shop=q?.shop?:0L
+                Row(Modifier.fillMaxWidth().clickable {open=false;d.select(row.id)}
+                    .heightIn(min=listRowHeight).padding(vertical=9.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                    BadgeIcon(row.symbol)
+                    Column(Modifier.weight(1f)){
+                        Text(row.name,style=MaterialTheme.typography.titleMedium)
+                        if(row.spec.isNotBlank())Caption(row.spec)
+                        if(totals!=null)Caption("医院 "+displayQty(hospital)+" · 药店 "+displayQty(shop))
+                    }
+                    Text(if(totals==null)"…" else displayQty(hospital+shop)+" "+row.unit,
+                        Modifier.widthIn(max=112.dp).testTag("picker_volume_"+row.id),
+                        fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
+                    if(row.id==p.id)Icon(Lucide.Check,"已选",Modifier.size(18.dp),tint=MaterialTheme.colorScheme.primary)
+                }
             }
         }
     }
@@ -97,7 +132,11 @@ internal fun FeesPage(repo:SalesRepository,go:(String)->Unit){
         if(f.company && f.payout)Box(Modifier.padding(horizontal=16.dp,vertical=6.dp)){
             Segments(listOf("兑现","结算"),index){index=it}
         }
-        if(f.payout && index==0)Settlement(go) else if(f.company)CompanyPage(repo,go)
+        when {
+            f.payout && (!f.company || index!=1) -> Settlement(go)
+            f.company -> CompanyPage(repo,go)
+            else -> Caption("费用管理已关闭")
+        }
     }
 }
 
@@ -105,7 +144,11 @@ internal fun FeesPage(repo:SalesRepository,go:(String)->Unit){
 internal fun CompanyPage(repo:SalesRepository,go:(String)->Unit,back:(()->Unit)?=null){
     val d=LocalDesk.current
     val book=d.book
-    val p=d.current?:return
+    val p=d.current
+    if(p==null){
+        if(back!=null) Page("公司结算",back){item {EmptyProducts(go)}} else EmptyProducts(go)
+        return
+    }
     var all by remember {mutableStateOf(false)}
     var month by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
     var calendar by remember {mutableStateOf(false)}
@@ -180,7 +223,8 @@ internal fun CompanyPage(repo:SalesRepository,go:(String)->Unit,back:(()->Unit)?
 
 @Composable
 internal fun CreditPage(repo:SalesRepository,back:()->Unit){
-    val p=LocalDesk.current.current?:return
+    val p=LocalDesk.current.current
+    if(p==null){Page("结算到账",back){item {Caption("当前产品不可用")}};return}
     var day by rememberSaveable {mutableStateOf(LocalDate.now().toString())}
     var value by rememberSaveable {mutableStateOf("")}
     var note by rememberSaveable {mutableStateOf("")}

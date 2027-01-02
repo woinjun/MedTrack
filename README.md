@@ -12,7 +12,7 @@ Android 10 及以上 · 无需账号 · 按产品核算业绩，按终端盘点�
 ![Android 10 及以上](https://img.shields.io/badge/Android-10%2B-15836C)
 [![Android checks](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml)
 
-**[下载 4.0.0 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v4.0.0/MedTrack-4.0.0.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)　 ·　[验证记录](docs/validation.md)
+**[下载 4.1.0 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v4.1.0/MedTrack-4.1.0.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)　 ·　[验证记录](docs/validation.md)
 
 </div>
 
@@ -21,6 +21,13 @@ Android 10 及以上 · 无需账号 · 按产品核算业绩，按终端盘点�
 | 看板 · 本月目标 | 纯销 · 医院明细 | 兑现 · 未兑余额 |
 | :---: | :---: | :---: |
 | ![产品看板](docs/screenshots/home.png) | ![按医院查看纯销](docs/screenshots/sales.png) | ![核对医院未兑余额](docs/screenshots/balance.png) |
+
+## 4.1.0 · 产品销量、终端趋势与导航修复
+
+- 修复在结算页关闭结算管理后返回费用可能空白的问题。费用或流向全部关闭时自动回到可用页面。
+- 切换产品时可按月份查看各产品纯销量、医院和药店分项，沿用产品管理的统计口径。
+- 趋势分析的纯销与进货默认显示全部终端合计及分终端明细，仍可单独选择 1 至 10 个对象对比。
+- 优化业务开关连续操作、趋势取数和库存计算复用，补充底栏恢复及设置保存诊断。
 
 ## 4.0.0 · 界面与交互
 
