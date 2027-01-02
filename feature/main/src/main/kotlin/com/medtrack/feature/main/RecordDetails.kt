@@ -53,7 +53,7 @@ internal fun RecordPage(repo:SalesRepository,kind:String,id:String,go:(String)->
     val d=LocalDesk.current
     val p=d.current?:return
     val s=remember(id,d.rows){d.rows.find {it.id==id && kind=="sale"}}
-    val o=remember(id,d.orders){d.orders.find {it.id==id && kind=="order" && it.product==p.id}}
+    val o=remember(id,d.productOrders){d.productOrders.find {it.id==id && kind=="order" && it.product==p.id}}
     val b=remember(id,d.bills){d.bills.find {it.id==id && kind=="bill"}}
     val created=s?.created?:o?.created?:b?.created
     val history by remember(id){repo.revisions(id)}.collectAsState(emptyList())

@@ -253,11 +253,19 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
         val terminals=remember(d.directory,options.channels){d.terminals(options.channels)}
         val visible=remember(terminals){terminals.map {it.id}.toSet()}
         // Keep optimistic edits until the Room snapshot catches up with the last transaction.
-        LaunchedEffect(stored,pending,saving){
-            if(!saving && stored==pending)pending=null
+        LaunchedEffect(stored,pending,saving,leave){
+            if(!saving && (pending==null || stored==pending)){
+                pending=null
+                if(leave){
+                    leave=false
+                    back()
+                }
+            }
         }
-        fun close(){if(saving)leave=true else back()}
-        BackHandler(saving && picker.isEmpty()){leave=true}
+        fun close(){
+            if(saving || (pending!=null && pending!=stored))leave=true else back()
+        }
+        BackHandler(picker.isEmpty()){close()}
         fun update(next:BusinessOptions){
             if(!p.active || next==options)return
             pending=next
@@ -267,7 +275,10 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
                 var saved=options
                 try {
                     while(true){
-                        val target=pending?:break
+                        val requested=pending?:break
+                        // Disabling tracking preserves the last committed terminal links.
+                        val target=if(saved.tracking && !requested.tracking)requested.copy(links=saved.links) else requested
+                        pending=target
                         if(saved==target)break
                         repo.businessSettings(p.id,
                             channels=target.channels.takeIf {it!=saved.channels},
@@ -285,7 +296,6 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
                     leave=false
                     error="设置未保存，已恢复上一次的选择。请重试。"
                 }finally{saving=false}
-                if(leave)back()
             }
         }
         if(picker.isNotEmpty()){
@@ -297,7 +307,7 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
             }
         }
         Page("业务管理",::close){
-            if(d.products.count {it.active}>1)item {ProductPicker(!saving)}
+            if(d.products.count {it.active}>1)item {ProductPicker(!saving && pending==null)}
             item {Paper {
                 ModeToggle("药店销售",options.channels,p.active){update(options.copy(channels=it))}
                 HorizontalDivider()

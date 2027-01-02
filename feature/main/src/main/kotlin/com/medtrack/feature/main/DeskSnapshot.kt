@@ -23,13 +23,13 @@ internal fun summarizeBalances(balances:Collection<Position>):BalanceTotals {
 internal class Desk(
     selected:String,
     val products:List<Product>,
-    val all:List<Sale>,
+    val rows:List<Sale>,
     val rates:List<ProductRate>,
-    val entries:List<BookEntry>,
+    val bills:List<BookEntry>,
     val people:List<Customer>,
     val directory:List<DirectoryItem>,
     val rules:List<PerformanceRule>,
-    val orders:List<Purchase>,
+    val productOrders:List<Purchase>,
     val defaults:List<BusinessMode>,
     val overrides:List<ProductMode>,
     val stock:Inventory=Inventory(),
@@ -55,10 +55,10 @@ internal class Desk(
 
     val stockSections=tracked.groupBy {it.kind}
 
-    val rows:List<Sale> = previous?.takeIf {it.current?.id==current?.id && it.all===all}?.rows?:all.filter {it.product==current?.id}
     val pharmacies=directory.filter {it.kind==Kind.PHARMACY}.map {it.id}.toSet()
-    val productOrders:List<Purchase> = previous?.takeIf {it.current?.id==current?.id && it.orders===orders}?.productOrders?:orders.filter {it.product==current?.id}
     val activity:List<ActivityRow> = previous?.takeIf {it.rows===rows && it.productOrders===productOrders && it.pharmacies==pharmacies}?.activity?:activityRows(current?.id.orEmpty(),rows,productOrders,pharmacies)
+    val activityMonths:Map<String,List<ActivityRow>> = previous?.takeIf {it.activity===activity}?.activityMonths?:activity.groupBy {it.month}
+    val unknownShop:Boolean=previous?.takeIf {it.activity===activity}?.unknownShop?:activity.any {it.terminalKey()==UNKNOWN_SHOP}
     val stockActivity:Map<String?,List<ActivityRow>> = previous?.takeIf {it.tracking==tracking && it.activity===activity}?.stockActivity?:if(tracking)activity.groupBy {it.stockTerminal()} else emptyMap()
     val estimates:Map<String,Estimate> = previous?.takeIf {it.stockActivity===stockActivity && it.counts===counts && it.tracked==tracked && it.mode.purchases==mode.purchases && it.excluded==excluded}?.estimates?:tracked.associate {it.id to stockActivity[it.id].orEmpty().estimate(counts[it.id]?.firstOrNull(),mode.purchases && it.id !in excluded)}
     val stockTotal=estimates.values.mapNotNull {it.quantity}.takeIf {it.isNotEmpty()}?.sum()
@@ -66,7 +66,6 @@ internal class Desk(
     val performance:List<ActivityRow> = previous?.takeIf {it.current?.id==current?.id && it.activity===activity && it.rules===rules && it.modes==modes && it.plans===plans}?.performance?:activity.performance(current?.id.orEmpty(),rules,modes,plan)
     val months:Map<String,List<ActivityRow>> = previous?.takeIf {it.performance===performance}?.months?:performance.groupBy {it.month}
     val monthly:Map<String,Long> = previous?.takeIf {it.performance===performance}?.monthly?:months.mapValues {(_,rows)->rows.sumOf {it.quantity}}
-    val bills:List<BookEntry> = previous?.takeIf {it.current?.id==current?.id && it.entries===entries}?.bills?:entries.filter {it.product==current?.id}
     val book:AccountBook=previous?.takeIf {it.accounts===accounts && it.activity===activity && it.bills===bills && it.fees==fees}?.book?:if(fees.company)accounts.book(fees.product,activity,bills) else AccountBook()
     val balances:Map<String,Position> = previous?.takeIf {it.current?.id==current?.id && it.rows===rows && it.rates===rates && it.bills===bills}?.balances?:positions(current?.id.orEmpty(),rows,rates,bills)
     val totals:BalanceTotals=previous?.takeIf {it.balances===balances}?.totals?:summarizeBalances(balances.values)

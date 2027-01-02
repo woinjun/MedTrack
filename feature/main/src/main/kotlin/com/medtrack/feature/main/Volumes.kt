@@ -173,10 +173,15 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
     val split=view!=Report.Purchases && d.mode.channels && d.modes.mode(a.toString()).channels &&
         d.modes.none {it.start in a.toString().take(7)..b.toString().take(7) && !it.channels}
     val detail=hospital!=null
-    val source=if(view==Report.Performance)d.performance else d.activity
+    val source=when {
+        period.length!=7->if(view==Report.Performance)d.performance else d.activity
+        view==Report.Performance->d.months[period].orEmpty()
+        else->d.activityMonths[period].orEmpty()
+    }
     val from=a.toString()
     val through=b.toString()
     val scopeRows=remember(source,period,hospital,report){
+        if(period.length==7 && hospital==null)source else
         source.filter {it.start>=from && it.end<=through && (hospital==null || hospital==if(report==Report.Performance)it.terminalKey() else it.hospital)}
     }
     val rows=remember(scopeRows,view,dept){scopeRows.filter {
@@ -271,7 +276,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                 }}}
             } else {
               if(hospital!=null && view==Report.Performance && d.mode.purchases && dept==null){
-                val comparison=d.activity.filter {it.terminalKey()==hospital && it.start>=from && it.end<=through}
+                val comparison=d.activityMonths[period].orEmpty().filter {it.terminalKey()==hospital && it.start>=from && it.end<=through}
                 item {Paper {
                     Text("进货与纯销对照",style=MaterialTheme.typography.titleMedium)
                     listOf(Report.Sales,Report.Purchases).forEach {kind->

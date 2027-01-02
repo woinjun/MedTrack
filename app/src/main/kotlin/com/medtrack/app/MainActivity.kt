@@ -1,6 +1,7 @@
 package com.medtrack.app
 
 import android.os.Bundle
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.content.edit
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -51,7 +52,7 @@ class MainActivity : ComponentActivity() {
                     val color=background.toArgb()
                     if(previous[0]==color)return@SideEffect
                     previous[0]=color
-                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(color))
+                    window.setBackgroundDrawable(color.toDrawable())
                     androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).apply {
                         isAppearanceLightStatusBars=light
                         isAppearanceLightNavigationBars=light

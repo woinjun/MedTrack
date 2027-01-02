@@ -140,14 +140,14 @@ internal class DragOrder<T>(
         } else with(scope){Modifier.animateItem(fadeInSpec=null,fadeOutSpec=null,placementSpec=tween(150))}
         Box(style){body()}
     }
-    @Composable fun gesture():Modifier {
-        if(writer==null)return Modifier
+    @Composable fun Modifier.gesture():Modifier {
+        if(writer==null)return this
         val feedback=LocalHapticFeedback.current
         val edge=with(androidx.compose.ui.platform.LocalDensity.current){56.dp.toPx()}
-        LaunchedEffect(this,active){
+        LaunchedEffect(this@DragOrder,active){
             if(active!=null)autoScroll(edge)
         }
-        return Modifier.pointerInput(this){
+        return pointerInput(this@DragOrder){
             detectDragGesturesAfterLongPress(
                 onDragStart={if(start(it.y))feedback.performHapticFeedback(HapticFeedbackType.LongPress)},
                 onDragCancel={finish(true)},onDragEnd={finish(false)}

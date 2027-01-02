@@ -42,7 +42,10 @@ android {
     sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/versionNotes"))
     buildTypes {
         debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-$stageName" }
-        release { isMinifyEnabled = false }
+        release {
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android.txt"),"proguard-rules.pro")
+        }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }

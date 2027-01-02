@@ -38,6 +38,18 @@ class PlanTest {
         assertEquals(1,ledger("c","p",listOf(s.copy(lockedPrice=null)),emptyList(),emptyList()).statement("2027-01-01","2027-02-01",setOf(0)).missing)
     }
 
+    @Test fun compareIntegerAndDecimalPricing(){
+        val quantities=listOf(0L,1,499,500,501,999,1000,1250,1000000000000)
+        for(q in quantities)for(price in listOf(0L,1,2,33,8000,100000000)){
+            val sale=s.copy(quantity=q,lockedPrice=price)
+            val expected=sale.productCents(emptyList())!!.setScale(0,java.math.RoundingMode.HALF_UP).longValueExact()
+            assertEquals(expected,sale.earned(emptyList()))
+            val rows=activityRows("p",listOf(sale),emptyList(),emptySet())
+            val a=Accounts(rules=listOf(FundingRule("p",month,false,1,1,price)))
+            assertEquals(expected,a.book("p",rows,emptyList(),details=false).balance)
+        }
+    }
+
     @Test fun automaticManualAndTransfers(){
         val pharmacy=s.copy(outlet="店",pharmacyId="shop",quantity=40000)
         val order=Purchase(product="p",hospital="h",date="2027-01-01",monthly=true,quantity=150000)

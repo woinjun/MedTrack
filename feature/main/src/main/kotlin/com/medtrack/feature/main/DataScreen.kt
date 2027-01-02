@@ -24,6 +24,7 @@ import java.io.File
 
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.edit
 import java.io.*
 
 @Composable
@@ -65,7 +66,8 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
             LaunchedEffect(Unit) {withContext(Dispatchers.IO){footprint()}}
             val desk=LocalDesk.current
             var reset by remember {mutableStateOf<String?>(null)}
-            val counts="客户 ${desk.people.size} · 产品 ${desk.products.size} · 兑现与转账 ${desk.entries.size} 笔"
+            val records by remember(exchange){exchange.db.sales().recordCounts()}.collectAsState(com.medtrack.database.RecordCounts())
+            val counts="客户 ${desk.people.size} · 产品 ${desk.products.size} · 兑现与转账 ${records.entries} 笔"
             reset?.let {raw->AlertDialog({reset=null},title={Text("清空全部业务数据？")},text={Column {
                 Text(counts)
                 Text("将永久删除全部客户、产品、价格、考核规则、库存盘点、进货、销量、兑现、公司结算、转账、旧账、本机恢复点、附件和业务设置，关闭自动备份。保留外观和外部备份。请先备份。")
@@ -82,7 +84,7 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
             }},enabled=raw=="清空"){Text("永久删除",color=MaterialTheme.colorScheme.error)}},
                 dismissButton={TextButton({reset=null}){Text("取消")}})}
             Page("数据管理",back) {
-                item {LocalCounts(desk)}
+                item {LocalCounts(desk,records)}
                 item {SectionLabel("迁移与备份")}
                 item {MenuGroup {
                     SettingLink("导入与导出",Icons.Outlined.SwapVert){go("sheet")}
@@ -141,7 +143,7 @@ private fun BackupPage(vault:Portable,exchange:Exchange,lock:Protection,submit:S
             }
             if(point==null){
                 manual=java.time.LocalDateTime.now().withSecond(0).withNano(0).toString().replace('T',' ')
-                lock.prefs.edit().putString("manual.last",manual).apply()
+                lock.prefs.edit {putString("manual.last",manual)}
             }
             point=null;key="";confirm="";notify("备份已写入并核对文件内容，请另行保存密码。")
         }
@@ -301,15 +303,15 @@ private fun SheetPage(exchange:Exchange,submit:Submit,back:()->Unit,notify:(Stri
 }
 
 @Composable
-private fun LocalCounts(d:Desk){
-    val transfers=d.entries.count {it.recipient!=null}
+private fun LocalCounts(d:Desk,records:com.medtrack.database.RecordCounts){
+    val transfers=records.transfers
     val stats=buildList {
         add(Triple("客户",d.people.size.toString()+" 位",DoctorMark))
         add(Triple("产品",d.products.size.toString()+" 个",Icons.Outlined.Medication))
-        add(Triple(if(d.mode.purchases)"有效纯销" else "有效销量",d.all.size.toString()+" 笔",Icons.Outlined.BarChart))
-        if(d.mode.purchases)add(Triple("有效进货",d.orders.count {it.counted}.toString()+" 笔",Icons.Outlined.Inventory2))
+        add(Triple(if(d.mode.purchases)"有效纯销" else "有效销量",records.sales.toString()+" 笔",Icons.Outlined.BarChart))
+        if(d.mode.purchases)add(Triple("有效进货",records.orders.toString()+" 笔",Icons.Outlined.Inventory2))
         if(d.stock.products.isNotEmpty() || d.stock.counts.isNotEmpty())add(Triple("库存盘点",d.stock.counts.size.toString()+" 条",Icons.AutoMirrored.Outlined.FactCheck))
-        add(Triple("兑现",(d.entries.size-transfers).toString()+" 笔",Icons.Outlined.AccountBalanceWallet))
+        add(Triple("兑现",(records.entries-transfers).toString()+" 笔",Icons.Outlined.AccountBalanceWallet))
         if(d.accounts.rules.isNotEmpty())add(Triple("公司到账",d.accounts.credits.size.toString()+" 笔",Icons.Outlined.Payments))
         add(Triple("转账",transfers.toString()+" 笔",Icons.Outlined.SwapHoriz))
     }

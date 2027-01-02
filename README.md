@@ -12,7 +12,7 @@ Android 10 及以上 · 无需账号 · 按产品核算业绩，按终端盘点�
 ![Android 10 及以上](https://img.shields.io/badge/Android-10%2B-15836C)
 [![Android checks](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml)
 
-**[下载 3.3.1 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v3.3.1/MedTrack-3.3.1.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)　 ·　[验证记录](docs/validation.md)
+**[下载 3.5.0 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v3.5.0/MedTrack-3.5.0.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)　 ·　[验证记录](docs/validation.md)
 
 </div>
 
@@ -22,7 +22,13 @@ Android 10 及以上 · 无需账号 · 按产品核算业绩，按终端盘点�
 | :---: | :---: | :---: |
 | ![产品看板](docs/screenshots/home.png) | ![按医院查看纯销](docs/screenshots/sales.png) | ![核对医院未兑余额](docs/screenshots/balance.png) |
 
-## 3.3.1 · 月度业绩与对账单
+## 3.5.0 · 多产品账本优化
+
+- 打开看板时按当前产品读取有效纯销、进货与账款。产品列表的月销量由数据库汇总。
+- 转账只核对转出医生在当前产品下的账目，含历史转入。调整考核终端只写入发生变化的指标和名单。
+- 导出业务流水按月份查询，保留历史留档和作废状态。原有数据库和备份格式不变。
+
+## 月度业绩与对账单
 
 | 业绩管理 | 趋势分析 | 个人对账单 |
 | :---: | :---: | :---: |
@@ -91,7 +97,7 @@ Android 10 及以上 · 无需账号 · 按产品核算业绩，按终端盘点�
 
 ## 备份、换机与隐私
 
-3.3.1 备份包含公司账户、终端考核名单与分月指标，恢复时请使用相同或更新的版本。对账图片独立保存在相册或发送给接收方，包含客户姓名和账款信息。分享前请核对预览，尤其是转账对象姓名。
+3.5.0 备份包含公司账户、终端考核名单与分月指标，恢复时请使用相同或更新的版本。对账图片独立保存在相册或发送给接收方，包含客户姓名和账款信息。分享前请核对预览，尤其是转账对象姓名。
 
 日常记账无需注册账号。普通业务表保存在手机上，未做整库加密，请设置设备锁屏。敏感自定义字段和保存的 WebDAV 凭据由设备密钥保护。
 

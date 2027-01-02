@@ -29,12 +29,13 @@ class Exchange @Inject constructor(val db:MedTrackDatabase) {
         require(start<=end) {"开始月份不能晚于结束月份"}
         fun inside(s:String)=YearMonth.parse(s.take(7)) in start..end
         fun created(ms:Long)=YearMonth.from(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())) in start..end
-        val people=contacts.people.first().associateBy {it.id}
-        val directory=contacts.directory.first().associateBy {it.id}
+        val people=if(kind=="产品" || kind=="进货")emptyMap() else contacts.people.first().associateBy {it.id}
+        val directory=if(kind=="产品" || kind=="销量")emptyMap() else contacts.directory.first().associateBy {it.id}
         val dir=directory.mapValues {it.value.name}
-        val products=sales.products.first().associateBy {it.id}
-        val prices=sales.rates.first().groupBy {it.product}
-        val book=finance.ledger.first()
+        val products=if(kind=="客户")emptyMap() else sales.products.first().associateBy {it.id}
+        val prices=if(kind=="产品")sales.rates.first().groupBy {it.product} else emptyMap()
+        val firstDay=start.atDay(1).toString()
+        val lastDay=end.atEndOfMonth().toString()
         val header=columns.getValue(kind)+when(kind) {
             "费用","付款"->listOf("单号","状态","已抵扣","凭证摘要")
             "销量"->listOf("状态","批次")
@@ -53,28 +54,34 @@ class Exchange @Inject constructor(val db:MedTrackDatabase) {
                 prices[p.id].orEmpty().ifEmpty {listOf(null)}.forEach {r->
                     add(p.name,p.spec,p.unit,r?.let {amount(it.cents,2)},r?.start,r?.end,p.note,if(p.active)"启用" else "停用")
                 }}
-            "结算","余额转账"->sales.entries.first().filter {inside(it.date) && (it.recipient==null)==(kind=="结算")}.forEach {e->
+            "结算","余额转账"->db.sales().entryExport(firstDay,lastDay,kind=="结算").forEach {e->
                 val p=products.getValue(e.product)
                 val c=people.getValue(e.customer)
                 if(e.recipient==null)add(c.name,dir[c.hospital],p.name,p.spec,p.unit,e.date,e.method,amount(e.cents,2),e.note)
                 else add(c.name,people[e.recipient]?.name,p.name,p.spec,p.unit,e.date,amount(e.cents,2),e.note,e.id)
             }
-            "进货"->sales.purchases.first().filter {inside(it.date)}.forEach {o->
+            "进货"->db.sales().purchaseExport(firstDay,lastDay).forEach {o->
                 val p=products[o.product]
                 add(if(o.monthly)o.month else o.date+o.through?.let {" 至 "+it}.orEmpty(),if(directory[o.hospital]?.kind==Kind.PHARMACY)"药店" else "医院",dir[o.hospital],p?.name,p?.spec,p?.unit,
                     if(o.monthly)"整月" else if(o.through!=null)"区间" else "单日",
                     amount(o.quantity),if(o.counted)"已计入" else "留档",o.note)
             }
-            "销量"->sales.lines.first().filter {inside(it.sale.month)}.forEach {l->
+            "销量"->db.sales().salesExport(start.toString(),end.toString()).forEach {l->
                 val s=l.sale
                 add(people[s.customer]?.name,s.hospitalName,products[s.product]?.name,products[s.product]?.spec,s.unit,
                     s.day?:s.month,s.through,amount(s.quantity),s.lockedPrice?.let {amount(it,2)},s.note,if(s.shop==null)"院内" else "院外",s.shop,when {s.voided->"已作废";l.counted->"已计入";else->"未计入"},s.batch)}
-            "抵扣"->book.links.filter {inside(it.date)}.forEach {a->
-                add(people[book.byId[a.payment]?.customer]?.name,a.payment,a.expense,a.date,amount(a.cents,2),if(a.cancelled==null) "有效" else "已撤销")}
-            else->book.docs.filter {it.payment==(kind=="付款") && inside(it.month)}.forEach {v->
-                val rest=arrayOf(v.id,book.status(v),amount(book.used(v),2),v.digest)
-                if(v.payment) add(people[v.customer]?.name,dir[v.hospital],v.date,v.category,amount(v.cents,2),v.basis,v.note,*rest)
-                else add(people[v.customer]?.name,dir[v.hospital],v.date,v.month,v.category,amount(v.cents,2),v.description,v.basis,v.note,*rest)
+            "抵扣"->{
+                val book=finance.ledger.first()
+                book.links.filter {inside(it.date)}.forEach {a->
+                    add(people[book.byId[a.payment]?.customer]?.name,a.payment,a.expense,a.date,amount(a.cents,2),if(a.cancelled==null) "有效" else "已撤销")}
+            }
+            else->{
+                val book=finance.ledger.first()
+                book.docs.filter {it.payment==(kind=="付款") && inside(it.month)}.forEach {v->
+                    val rest=arrayOf(v.id,book.status(v),amount(book.used(v),2),v.digest)
+                    if(v.payment) add(people[v.customer]?.name,dir[v.hospital],v.date,v.category,amount(v.cents,2),v.basis,v.note,*rest)
+                    else add(people[v.customer]?.name,dir[v.hospital],v.date,v.month,v.category,amount(v.cents,2),v.description,v.basis,v.note,*rest)
+                }
             }
         }
         rows
@@ -141,7 +148,7 @@ class Exchange @Inject constructor(val db:MedTrackDatabase) {
                                     require(p!=null) {"产品、规格或单位不匹配"}
                                     if(kind=="结算"){
                                         val e=BookEntry(product=p.id,customer=c.id,date=required("日期"),method=required("结算方式"),cents=parseAmount(required("金额"),2),note=note)
-                                        require(sales.entries.first().none {it.customer==e.customer && it.product==p.id && it.date==e.date && it.cents==e.cents && it.recipient==null}) {"已有相同结算"}
+                                        require(!db.sales().duplicatePayment(e.customer,e.product,e.date,e.cents)) {"已有相同结算"}
                                         sales.post(e)
                                         return@forEachIndexed
                                     }

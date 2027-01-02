@@ -35,15 +35,21 @@ suspend fun SalesRepository.savePlan(product:String,month:String,total:Long,targ
     require(total in 0..1000000000000L && targets.all {it.key.isNotBlank() && it.value in 0..1000000000000L})
     if(rule!=null){
         require(rule.product==product && rule.start==month)
-        saveRule(rule)
+        if(dao.exactRule(product,month)!=rule)saveRule(rule)
     }
     val key="product:"+product
-    if(total==0L)dao.clearGoal(month,key) else dao.save(MonthlyGoal(month,key,total))
-    dao.clearPlan(product,month,false)
-    dao.savePlan(targets.filterValues {it>0}.map {(id,q)->TerminalPlan(product,month,false,id,q)})
-    if(scope!=null){
-        dao.clearPlan(product,month,true)
-        dao.savePlan((scope+"").map {TerminalPlan(product,month,true,it)})
+    if(dao.goalValue(month,key)!=total.takeIf {it>0}){
+        if(total==0L)dao.clearGoal(month,key) else dao.save(MonthlyGoal(month,key,total))
+    }
+    // A null scope inherits the previous selection. An explicit empty scope still needs its marker.
+    val old=dao.monthPlan(product,month).filter {scope!=null || !it.scope}.toSet()
+    val next=buildSet {
+        for((id,q) in targets)if(q>0)add(TerminalPlan(product,month,false,id,q))
+        if(scope!=null)for(id in scope+"")add(TerminalPlan(product,month,true,id))
+    }
+    if(old!=next){
+        dao.removePlan((old-next).toList())
+        dao.savePlan((next-old).toList())
     }
 }
 

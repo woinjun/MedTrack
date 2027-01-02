@@ -4,6 +4,7 @@ import android.app.*
 import android.app.job.*
 import android.content.*
 import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.DocumentsContract
 import android.util.Base64
 import com.medtrack.database.*
@@ -72,13 +73,13 @@ class Protection(val ctx:Context) {
             }
         }
         if(previous!=null && previous!=uri?.toString()) runCatching {
-            ctx.contentResolver.releasePersistableUriPermission(Uri.parse(previous),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            ctx.contentResolver.releasePersistableUriPermission(previous.toUri(),Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
         }
         schedule()
     }
     suspend fun daily(db:MedTrackDatabase) {
         val destination=prefs.getString("tree",null)?:return
-        val uri=Uri.parse(destination)
+        val uri=destination.toUri()
         val password=Secrets.decrypt(requireNotNull(prefs.getString("protected",null)),"medtrack:auto-backup")
         var hash=""
         val bytes=Portable(db,ctx.filesDir).create(password){hash=it}
@@ -86,7 +87,7 @@ class Protection(val ctx:Context) {
         val previous=prefs.getString("copies","").orEmpty().lines().filter {it.isNotBlank()}
         val digest=java.security.MessageDigest.getInstance("SHA-256")
         if(previous.isNotEmpty() && hash==prefs.getString("daily.hash",null) &&
-            runCatching {r.openInputStream(Uri.parse(previous.first()))?.use {input->
+            runCatching {r.openInputStream(previous.first().toUri())?.use {input->
                 val block=ByteArray(65536)
                 while(true){val n=input.read(block);if(n<0)break;digest.update(block,0,n)}
                 digest.digest().joinToString(""){"%02x".format(it)}==prefs.getString("daily.check",null)
@@ -101,7 +102,7 @@ class Protection(val ctx:Context) {
         if(destination!=prefs.getString("tree",null)) return
         val entries=(listOf(target.toString())+previous).distinct()
         persist {putString("daily.check",digest.digest(bytes).joinToString(""){"%02x".format(it)}).putString("daily.hash",hash).putString("copies",entries.take(7).joinToString("\n")).putString("last","已完成 "+LocalDate.now())}
-        entries.drop(7).forEach {runCatching {DocumentsContract.deleteDocument(r,Uri.parse(it))}}
+        entries.drop(7).forEach {runCatching {DocumentsContract.deleteDocument(r,it.toUri())}}
     }
 }
 

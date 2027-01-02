@@ -70,8 +70,39 @@ data class ProductMode(val product:String,val start:String,val channels:Boolean,
 data class Revision(@PrimaryKey(autoGenerate=true) val seq:Long=0,val record:String,val product:String,
     val changed:Long=System.currentTimeMillis(),val created:Long,val label:String,val before:String,val after:String?,val original:String)
 
+// Keep the active-source predicate identical for reports, transfers and exported detail.
+private const val COUNTED = "s.voided=0 AND (s.day IS NULL) = (SELECT monthly FROM SourceChoice WHERE bucket=s.bucket ORDER BY seq DESC LIMIT 1)"
+private const val SALES_ORDER = " ORDER BY s.month DESC, s.day DESC, s.created DESC"
+data class ProductVolume(val product:String,val hospital:Long,val shop:Long)
+data class RecordCounts(val sales:Int=0,val orders:Int=0,val entries:Int=0,val transfers:Int=0)
+
 @Dao
 interface SalesDao {
+    @Query("SELECT s.* FROM Sale s WHERE s.product=:product AND "+COUNTED+SALES_ORDER)
+    fun countedSales(product:String):Flow<List<Sale>>
+    @Query("SELECT * FROM Purchase WHERE product=:product ORDER BY date DESC,created DESC")
+    fun productOrders(product:String):Flow<List<Purchase>>
+    @Query("SELECT * FROM BookEntry WHERE product=:product ORDER BY date DESC,created DESC")
+    fun productBills(product:String):Flow<List<BookEntry>>
+    @Query("SELECT s.* FROM Sale s WHERE s.product=:product AND s.customer=:customer AND "+COUNTED)
+    suspend fun doctorSales(product:String,customer:String):List<Sale>
+    @Query("SELECT * FROM BookEntry WHERE product=:product AND (customer=:customer OR recipient=:customer)")
+    suspend fun doctorBills(product:String,customer:String):List<BookEntry>
+    @Query("SELECT EXISTS(SELECT 1 FROM BookEntry WHERE customer=:customer AND product=:product AND date=:day AND cents=:cents AND recipient IS NULL)")
+    suspend fun duplicatePayment(customer:String,product:String,day:String,cents:Long):Boolean
+    @Query("SELECT method FROM BookEntry WHERE recipient IS NULL GROUP BY method ORDER BY MAX(date || printf('%020d',created)) DESC")
+    suspend fun paymentMethods():List<String>
+    @Query("SELECT (SELECT COUNT(*) FROM Sale s WHERE "+COUNTED+") AS sales, "+
+        "(SELECT COUNT(*) FROM Purchase WHERE counted=1) AS orders, "+
+        "(SELECT COUNT(*) FROM BookEntry) AS entries, "+
+        "(SELECT COUNT(*) FROM BookEntry WHERE recipient IS NOT NULL) AS transfers")
+    fun recordCounts():Flow<RecordCounts>
+    @Query("SELECT s.product, "+
+        "SUM(CASE WHEN s.outlet IS NULL AND s.channel!='default-5' THEN s.quantity ELSE 0 END) AS hospital, "+
+        "SUM(CASE WHEN s.outlet IS NOT NULL OR s.channel='default-5' THEN s.quantity ELSE 0 END) AS shop "+
+        "FROM Sale s WHERE s.month=:month AND "+COUNTED+" GROUP BY s.product")
+    fun productVolumes(month:String):Flow<List<ProductVolume>>
+
     @Query("SELECT * FROM ProductMode ORDER BY start") fun productModes():Flow<List<ProductMode>>
     @Upsert suspend fun save(mode:ProductMode)
     @Insert suspend fun revise(value:Revision)
@@ -86,8 +117,13 @@ interface SalesDao {
     @Query("SELECT * FROM BusinessMode ORDER BY start") fun modes():Flow<List<BusinessMode>>
     @Upsert suspend fun save(mode:BusinessMode)
     @Query("SELECT * FROM TerminalPlan") fun plans():Flow<List<TerminalPlan>>
-    @Query("DELETE FROM TerminalPlan WHERE product=:product AND month=:month AND scope=:scope")
-    suspend fun clearPlan(product:String,month:String,scope:Boolean)
+    @Query("SELECT * FROM TerminalPlan WHERE product=:product AND month=:month")
+    suspend fun monthPlan(product:String,month:String):List<TerminalPlan>
+    @Delete suspend fun removePlan(rows:List<TerminalPlan>)
+    @Query("SELECT quantity FROM MonthlyGoal WHERE month=:month AND unit=:unit")
+    suspend fun goalValue(month:String,unit:String):Long?
+    @Query("SELECT * FROM PerformanceRule WHERE product=:product AND start=:month")
+    suspend fun exactRule(product:String,month:String):PerformanceRule?
     @Query("DELETE FROM MonthlyGoal WHERE month=:month AND unit=:unit")
     suspend fun clearGoal(month:String,unit:String)
     @Upsert suspend fun savePlan(rows:List<TerminalPlan>)
@@ -126,10 +162,14 @@ interface SalesDao {
     @Query("SELECT EXISTS(SELECT 1 FROM Sale WHERE product=:id UNION ALL SELECT 1 FROM Purchase WHERE product=:id UNION ALL SELECT 1 FROM StockCount WHERE product=:id)") suspend fun used(id:String):Boolean
     @Query("SELECT EXISTS(SELECT 1 FROM Sale WHERE customer=:id)") suspend fun hasSales(id:String):Boolean
     @Query("SELECT * FROM SourceChoice WHERE bucket=:key ORDER BY seq DESC LIMIT 1") suspend fun choice(key:String):SourceChoice?
-    @Query("""SELECT s.*, (s.voided=0 AND (s.day IS NULL) =
-        (SELECT monthly FROM SourceChoice WHERE bucket=s.bucket ORDER BY seq DESC LIMIT 1)) AS counted
-        FROM Sale s ORDER BY s.month DESC, s.day DESC, s.created DESC""")
+    @Query("SELECT s.*, ("+COUNTED+") AS counted FROM Sale s"+SALES_ORDER)
     fun lines():Flow<List<SalesLine>>
+    @Query("SELECT s.*, ("+COUNTED+") AS counted FROM Sale s WHERE s.month BETWEEN :from AND :to"+SALES_ORDER)
+    suspend fun salesExport(from:String,to:String):List<SalesLine>
+    @Query("SELECT * FROM Purchase WHERE date BETWEEN :from AND :to ORDER BY date DESC,created DESC")
+    suspend fun purchaseExport(from:String,to:String):List<Purchase>
+    @Query("SELECT * FROM BookEntry WHERE date BETWEEN :from AND :to AND (recipient IS NULL)=:payment ORDER BY date DESC,created DESC")
+    suspend fun entryExport(from:String,to:String,payment:Boolean):List<BookEntry>
     @Upsert suspend fun save(p:Product)
     @Delete suspend fun remove(p:Product)
     @Upsert suspend fun save(opt:SalesOption)

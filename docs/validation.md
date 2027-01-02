@@ -1,3 +1,11 @@
+# Medtrack 3.5.0 验证记录
+
+- testDebugUnitTest、:core:model:test、lintDebug 与 :app:assembleRelease 均通过。共 177 项测试，0 失败、0 跳过，Lint 0 错误、0 警告。
+- Android 10 和 15 的 Robolectric 回归覆盖更改进货终端后立即打开录入、月度追加和替换，以及跨产品报表与账本核对。另有金额精度和溢出边界测试。
+- scripts/volume-check.mjs 在内存 SQLite 生成 50 个产品共 50 万条业务记录，其中纯销 30 万、进货 8 万、账款 10 万、盘点 2 万。对照单产品纯销合计一致，返回行数从 300,000 降至 6,000。索引、排序、外键和 quick_check 均通过。该结果仅反映模拟数据的查询范围，不代表手机端耗时。
+- 版本码 37，包名 com.medtrack.app，沿用 Room 20 与备份格式 19。正式包 8437499 字节，通过签名、对齐、DEX 校验和关键入口类检查，签名证书与 3.3.1 一致。SHA-256 为 badd2202e1fa5ea2f268e1511e0ef9af5bff39e97eab2b9e96f8fa57ae2cf4ee。
+- 未做实体手机覆盖升级、冷启动与帧率测量，也未连接真实 WebDAV 服务。详见[真机复测清单](device-acceptance.md)。
+
 # Medtrack 3.3.1 验证记录
 
 - testDebugUnitTest、:core:model:test、lintDebug 和 :app:assembleRelease 运行成功。174 项测试通过，0 失败、0 跳过。Lint 0 错误、7 条警告。

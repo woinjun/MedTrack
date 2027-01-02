@@ -2,7 +2,6 @@ package com.medtrack.data
 
 import androidx.room.withTransaction
 import com.medtrack.database.*
-import java.math.RoundingMode
 import java.time.*
 import kotlinx.coroutines.flow.combine
 
@@ -34,38 +33,43 @@ suspend fun SalesRepository.receive(row:CompanyCredit)=db.withTransaction {
 suspend fun SalesRepository.reverse(row:CompanyCredit)=db.accounts().delete(row)
 
 data class Movement(val day:String,val cents:Long,val label:String,val receipt:CompanyCredit?=null)
-data class AccountBook(val opening:Long=0,val due:Long=0,val lines:List<Movement> = emptyList()){
-    val income=lines.sumOf {it.cents.coerceAtLeast(0)}
-    val spent=lines.sumOf {(-it.cents).coerceAtLeast(0)}
+data class AccountBook(val opening:Long=0,val due:Long=0,val lines:List<Movement> = emptyList(),
+    val income:Long=0,val spent:Long=0){
     val balance=opening+income-spent
 }
 
 // Derive automatic credits from counted rows only. Corrections and voids then need no compensating entries.
-fun Accounts.book(id:String,activity:List<ActivityRow>,entries:List<BookEntry>):AccountBook {
+fun Accounts.book(id:String,activity:List<ActivityRow>,entries:List<BookEntry>,details:Boolean=true):AccountBook {
     val history=history(id)
     val start=history.firstOrNull()?:return AccountBook()
     val monthly=mutableMapOf<String,FundingRule>()
     val scopes=history.associateWith {it.terminals?.split('|')?.toSet()}
     val rows=mutableListOf<Movement>()
     var due=0L
+    var income=0L
+    var spent=0L
     for(a in activity){
         if(a.month<start.month || (a.order?.product?:a.sale?.product)!=id)continue
         val r=monthly.getOrPut(a.month){history.at(a.month)?:start}
         if(scopes[r]?.contains(a.terminalKey())==false)continue
         if((if(a.pharmacy)r.outside else r.inside)!=(if(a.order!=null)0 else 1))continue
-        val value=if(r.price==0L)0L else if(a.quantity<=(Long.MAX_VALUE-500)/r.price)
-            (a.quantity*r.price+500)/1000
-        else a.quantity.toBigDecimal().multiply(r.price.toBigDecimal()).movePointLeft(3).setScale(0,RoundingMode.HALF_UP).longValueExact()
+        val value=lineCents(a.quantity,r.price)
         due+=value
-        if(!r.manual && value!=0L)rows+=Movement(a.end,value,if(a.order!=null)"进货划入" else "纯销划入")
+        if(!r.manual && value!=0L){
+            income+=value
+            if(details)rows+=Movement(a.end,value,if(a.order!=null)"进货划入" else "纯销划入")
+        }
     }
-    credits.filter {it.product==id && history.at(it.day.take(7))?.manual==true}.forEach {
-        rows+=Movement(it.day,it.cents,it.note.ifBlank {"公司到账"},it)
+    for(credit in credits)if(credit.product==id && history.at(credit.day.take(7))?.manual==true){
+        income+=credit.cents
+        if(details)rows+=Movement(credit.day,credit.cents,credit.note.ifBlank {"公司到账"},credit)
     }
-    entries.filter {it.product==id && it.recipient==null && it.date.take(7)>=start.month}.forEach {
-        rows+=Movement(it.date,-it.cents,"兑现 · "+it.method)
+    for(entry in entries)if(entry.product==id && entry.recipient==null && entry.date.take(7)>=start.month){
+        spent+=entry.cents
+        if(details)rows+=Movement(entry.date,-entry.cents,"兑现 · "+entry.method)
     }
-    return AccountBook(start.opening,due,rows.sortedByDescending {it.day})
+    rows.sortByDescending {it.day}
+    return AccountBook(start.opening,due,rows,income,spent)
 }
 
 data class Estimate(val quantity:Long?,val note:String)

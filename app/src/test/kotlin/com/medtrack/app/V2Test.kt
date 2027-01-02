@@ -18,6 +18,65 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[29,35],application=Application::class)
 class V2Test {
+    @Test fun reportsMatchCountedLedger()=runBlocking {
+        val ctx=ApplicationProvider.getApplicationContext<Application>()
+        val db=Room.inMemoryDatabaseBuilder(ctx,MedTrackDatabase::class.java).build()
+        try {
+            val dao=db.sales()
+            val repo=SalesRepository(db)
+            val hospital=DirectoryItem(kind=Kind.HOSPITAL,name="示例医院")
+            val contacts=ContactRepository(db)
+            contacts.saveItem(hospital)
+            for(c in listOf("甲","乙"))contacts.save(Customer(id=c,name=c,hospital=hospital.id),emptyMap(),false)
+            val month="2024-02"
+            val day=month+"-29"
+            for(p in listOf("A","B")){
+                repo.product(Product(id=p,name=p))
+                val row=Sale(batch=newId(),bucket=p,customer="甲",product=p,channel="_",month=month,day=null,
+                    hospital=hospital.id,department=null,hospitalName=hospital.name,departmentName="",quantity=12000,unit="盒",description="",note="",lockedPrice=10)
+                dao.add(row)
+                dao.add(row.copy(id=newId(),day=day,quantity=8000))
+                dao.add(row.copy(id=newId(),voided=true))
+                dao.add(row.copy(id=newId(),bucket=p+"s",channel="default-5",quantity=4000))
+                dao.decide(SourceChoice(bucket=p+"s",monthly=true))
+                dao.decide(SourceChoice(bucket=p,monthly=false))
+                dao.decide(SourceChoice(bucket=p,monthly=true))
+                val pay=BookEntry(product=p,customer="甲",cents=20,date=day,method="现金")
+                repo.post(pay);repo.post(pay)
+                repo.post(pay.copy(id=newId(),recipient="乙",cents=120))
+                assertTrue(runCatching {repo.post(pay.copy(id=newId(),recipient="乙",cents=21))}.isFailure)
+                assertTrue(dao.duplicatePayment("甲",p,day,20))
+                dao.save(Purchase(product=p,hospital=hospital.id,date=day,monthly=false,quantity=6000))
+                dao.save(Purchase(product=p,hospital=hospital.id,date=day,monthly=false,quantity=1000,counted=false))
+            }
+            assertEquals(RecordCounts(4,2,4,2),dao.recordCounts().first())
+            val exchange=Exchange(db)
+            for((kind,count) in mapOf("销量" to 8,"进货" to 4,"结算" to 2,"余额转账" to 2)){
+                assertEquals(count+1,exchange.export(kind,columns.getValue(kind),month,month).size)
+                assertEquals(1,exchange.export(kind,columns.getValue(kind),"2024-03","2024-03").size)
+            }
+            assertEquals(ProductVolume("A",12000,4000),repo.catalog(month).first()["A"])
+            assertEquals(listOf("现金"),dao.paymentMethods())
+            val records=repo.records("A").first()
+            val all=repo.lines.first().filter {it.counted}.map {it.sale}
+            assertEquals(all.filter {it.product=="A"}.toSet(),records.sales.toSet())
+            assertEquals(2,records.bills.size)
+            assertEquals(2,records.orders.size)
+            for(c in listOf("甲","乙")){
+                assertEquals(ledger(c,"A",all,emptyList(),repo.entries.first()),repo.statementEvents(c,"A"))
+            }
+            dao.decide(SourceChoice(bucket="A",monthly=false))
+            assertEquals(ProductVolume("A",8000,4000),repo.catalog(month).first()["A"])
+            assertEquals(12000L,repo.records("A").first().sales.sumOf {it.quantity})
+            repo.savePlan("A",month,3000,mapOf("h" to 2000),setOf("h"),null)
+            repo.savePlan("A",month,3000,mapOf("h" to 1000),null,null)
+            assertEquals(1000L,repo.loadPlan("A").target(month,"h"))
+            repo.savePlan("A",month,0,emptyMap(),emptySet(),null)
+            assertEquals(emptySet<String>(),repo.loadPlan("A").scope(month))
+            assertNull(dao.goalValue(month,"product:A"))
+        }finally{db.close()}
+    }
+
     @Test fun modesEditsAndRestore()=runBlocking {
         val ctx=ApplicationProvider.getApplicationContext<Application>()
         val db=Room.inMemoryDatabaseBuilder(ctx,MedTrackDatabase::class.java).build()

@@ -141,7 +141,7 @@ private fun Receipt.export(context:Context,share:Boolean):ArrayList<Uri>{
 }
 
 @Composable
-internal fun Statement(id:String,back:()->Unit){
+internal fun Statement(id:String,repo:SalesRepository,back:()->Unit){
     val d=LocalDesk.current
     val context=LocalContext.current
     var product by rememberSaveable {mutableStateOf(d.current?.id)}
@@ -156,8 +156,9 @@ internal fun Statement(id:String,back:()->Unit){
     var error by remember {mutableStateOf("")}
     val scope=rememberCoroutineScope()
     if(p==null){Page("个人对账单",back){item {Caption("暂无产品")}};return}
-    val events by key(p.id,d.all,d.rates,d.entries){produceState<List<LedgerEvent>?>(null){
-        value=withContext(Dispatchers.Default){ledger(id,p.id,d.all,d.rates,d.entries)}
+    val events by key(id,p.id,d.rows,d.rates,d.bills){produceState<List<LedgerEvent>?>(null){
+        value=if(p.id==d.current?.id)withContext(Dispatchers.Default){ledger(id,p.id,d.rows,d.rates,d.bills)}
+        else repo.statementEvents(id,p.id)
     }}
     val receipt by key(id,p,events,first,last,kinds,names,d.people,d.directory){produceState<Receipt?>(null){
         val list=events?:return@produceState

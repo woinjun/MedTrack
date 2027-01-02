@@ -54,10 +54,12 @@ data class ActivityRow(val hospital:String,val month:String,val shop:String?,val
         (if(shop==null)rule.inside else rule.outside)==(if(order!=null)0 else 1)
 }
 fun activityRows(product:String,sales:List<Sale>,orders:List<Purchase>,pharmacies:Set<String>)=buildList {
+    val ends=mutableMapOf<String,String>()
+    fun end(month:String)=ends.getOrPut(month){YearMonth.parse(month).atEndOfMonth().toString()}
     for(s in sales)if(s.product==product && !s.voided)add(ActivityRow(s.hospital,s.month,s.shop,s.quantity,
-        s.day?:s.month+"-01",s.through?:s.day?:YearMonth.parse(s.month).atEndOfMonth().toString(),sale=s,pharmacy=s.shop!=null))
+        s.day?:s.month+"-01",s.through?:s.day?:end(s.month),sale=s,pharmacy=s.shop!=null))
     for(o in orders)if(o.product==product && o.counted)add(ActivityRow(o.hospital,o.month,o.outlet,o.quantity,
-        o.date,if(o.monthly)YearMonth.parse(o.month).atEndOfMonth().toString() else o.through?:o.date,order=o,pharmacy=o.hospital in pharmacies))
+        o.date,if(o.monthly)end(o.month) else o.through?:o.date,order=o,pharmacy=o.hospital in pharmacies))
 }
 fun List<ActivityRow>.performance(product:String,rules:List<PerformanceRule>,modes:List<BusinessMode> = emptyList(),plan:PlanIndex=PlanIndex(product,emptyList(),emptyList())):List<ActivityRow> {
     val policies=mutableMapOf<String,PerformanceRule>()

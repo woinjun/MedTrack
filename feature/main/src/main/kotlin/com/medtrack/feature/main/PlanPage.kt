@@ -75,10 +75,11 @@ internal fun PlanPage(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
         val mode=d.modes.mode(month)
         val base=d.rules.policy(p.id,month)
         val inherited=d.plan.scope(month)
-        val options=remember(d.directory,d.activity,month,mode.channels,inherited){
+        val activity=d.activityMonths[month].orEmpty()
+        val options=remember(d.directory,activity,d.unknownShop,mode.channels,inherited){
             val ids=d.terminals(mode.channels).map {it.id}.toMutableSet()
-            if(mode.channels && d.activity.any {it.terminalKey()==UNKNOWN_SHOP})ids.add(UNKNOWN_SHOP)
-            for(row in d.activity)if(row.month==month)ids.add(row.terminalKey())
+            if(mode.channels && d.unknownShop)ids.add(UNKNOWN_SHOP)
+            for(row in activity)ids.add(row.terminalKey())
             ids.addAll(inherited.orEmpty())
             ids.associateWith {d.terminalName(it)}
         }
@@ -93,9 +94,9 @@ internal fun PlanPage(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
         var targets by remember {mutableStateOf(d.plan.targets(month))}
         val allocated=selected.sumOf {targets[it]?:0L}
         val delta=goal-allocated
-        val trial by produceState<Long?>(null,d.activity,month,effective,selected,allTerminals){
+        val trial by produceState<Long?>(null,activity,month,effective,selected,allTerminals){
             value=withContext(Dispatchers.Default){
-                d.activity.sumOf {if(it.month==month && it.matches(effective) && (allTerminals || it.terminalKey() in selected))it.quantity else 0L}
+                activity.sumOf {if(it.matches(effective) && (allTerminals || it.terminalKey() in selected))it.quantity else 0L}
             }
         }
         var picker by remember {mutableStateOf(false)}

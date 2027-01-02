@@ -32,30 +32,28 @@ internal fun Sheet(title:String,close:()->Unit,content:@Composable ColumnScope.(
         }
     }
 }
+// Product names are ready before their sales and stock snapshots. Do not block catalog refresh on them.
+internal val LocalProducts=compositionLocalOf<List<Product>> {emptyList()}
+
 @Composable
-internal fun Catalog(go:(String)->Unit,back:()->Unit){
+internal fun Catalog(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
     val d=LocalDesk.current
+    val products=LocalProducts.current
     var search by rememberSaveable {mutableStateOf("")}
     var month by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
     var open by remember {mutableStateOf(false)}
-    val totals by produceState<Map<String,LongArray>>(emptyMap(),d.all,month){
-        value=withContext(Dispatchers.Default){
-            val sums=mutableMapOf<String,LongArray>()
-            for(s in d.all)if(s.month==month && !s.voided)sums.getOrPut(s.product){LongArray(2)}[if(s.shop==null)0 else 1]+=s.quantity
-            sums
-        }
-    }
-    var deleted by rememberSaveable {mutableStateOf(d.products.isNotEmpty() && d.products.none {it.active})}
-    val visible=d.products.filter {it.active!=deleted && it.full.matchesSearch(search)}
+    val totals by key(month){remember(repo){repo.catalog(month)}.collectAsState(emptyMap())}
+    var deleted by rememberSaveable {mutableStateOf(products.isNotEmpty() && products.none {it.active})}
+    val visible=products.filter {it.active!=deleted && it.full.matchesSearch(search)}
     val order=orderFor(visible,com.medtrack.data.OrderList.PRODUCTS,!deleted && search.isBlank(),{it.id})
     Page("产品管理",back,order){
         item {ManagementSearch("搜索产品",search){search=it}}
-        if(deleted || d.products.any {!it.active})item {Segments(listOf("在用","已删除"),if(deleted)1 else 0){deleted=it==1}}
+        if(deleted || products.any {!it.active})item {Segments(listOf("在用","已删除"),if(deleted)1 else 0){deleted=it==1}}
         item {Strip("产品 · "+visible.size){Button({go("product")}){Icon(Icons.Outlined.Add,null);Text("新增产品")}}}
         item {Strip(if(d.mode.purchases)"当月纯销" else "当月销量"){TextButton({open=true}){Icon(Icons.Outlined.DateRange,null);Text("  "+YearMonth.parse(month).cn())}}}
         if(visible.isEmpty())item {Caption(if(deleted)"没有匹配的已删除产品" else "没有匹配的在用产品")}
         items(order.rows,key={it.id}){p->order.Cell(this,p.id){
-            val q=totals[p.id]?:LongArray(2)
+            val q=totals[p.id]?:ProductVolume(p.id,0,0)
             Surface(onClick={d.select(p.id)},shape=paperShape,modifier=Modifier.fillMaxWidth()){
                 Column(Modifier.padding(start=14.dp,end=6.dp,top=8.dp,bottom=14.dp)){
                     Row(verticalAlignment=Alignment.CenterVertically){
@@ -64,13 +62,13 @@ internal fun Catalog(go:(String)->Unit,back:()->Unit){
                             if(p.id==d.current?.id)Icon(Icons.Outlined.Check,"已选",Modifier.align(Alignment.BottomEnd).offset(3.dp,3.dp).background(Color(0xff108664),androidx.compose.foundation.shape.CircleShape).padding(2.dp).size(14.dp),tint=Color.White)
                         }
                         Text(p.full+" · "+p.unit,Modifier.weight(1f).padding(horizontal=9.dp),fontWeight=FontWeight.Bold)
-                        Text(displayQty(q.sum())+" "+p.unit,style=MaterialTheme.typography.titleMedium)
+                        Text(displayQty(q.hospital+q.shop)+" "+p.unit,style=MaterialTheme.typography.titleMedium)
                         IconButton({go("productEdit/"+p.id)}){Icon(Icons.Outlined.Edit,"编辑"+p.name,Modifier.size(19.dp))}
                     }
                     HorizontalDivider(Modifier.padding(vertical=8.dp))
                     Row(Modifier.fillMaxWidth().padding(end=10.dp),horizontalArrangement=Arrangement.SpaceBetween){
-                        Caption("医院 "+displayQty(q[0])+" "+p.unit)
-                        Caption("药店 "+displayQty(q[1])+" "+p.unit)
+                        Caption("医院 "+displayQty(q.hospital)+" "+p.unit)
+                        Caption("药店 "+displayQty(q.shop)+" "+p.unit)
                     }
                 }
             }}

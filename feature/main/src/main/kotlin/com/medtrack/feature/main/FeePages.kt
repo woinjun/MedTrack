@@ -92,12 +92,9 @@ internal fun CompanyPage(repo:SalesRepository,go:(String)->Unit,back:(()->Unit)?
     val scope=rememberCoroutineScope()
     val totals by produceState<Map<String,Long>>(emptyMap(),all,d){
         if(all)value=withContext(Dispatchers.Default){
-            val sales=d.all.groupBy {it.product}
-            val orders=d.orders.groupBy {it.product}
-            val entries=d.entries.groupBy {it.product}
             d.products.filter {d.accounts.flags(it.id).company}.associate {product->
                 val id=product.id
-                id to if(id==p.id)book.balance else d.accounts.book(id,activityRows(id,sales[id].orEmpty(),orders[id].orEmpty(),d.pharmacies),entries[id].orEmpty()).balance
+                id to if(id==p.id)book.balance else repo.companyTotal(id,d.accounts,d.pharmacies)
             }
         }
     }
