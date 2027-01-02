@@ -1,6 +1,4 @@
 package com.medtrack.feature.main
-import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 
@@ -53,13 +51,13 @@ internal fun Input(label:String,v:String,secret:Boolean=false,multi:Boolean=fals
             }
         },Modifier.fillMaxWidth().testTag(label).onFocusChanged {
             if(it.isFocused)field=current.copy(selection=androidx.compose.ui.text.TextRange(0,v.length))
-        },label={Text(label)},singleLine=true,shape=paperShape,
+        },label={Text(label)},singleLine=true,shape=com.medtrack.designsystem.MedTrackStyle.control, textStyle=MaterialTheme.typography.titleLarge.copy(fontFeatureSettings="tnum"),
         keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Decimal),
         colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surface,focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant))
         return
     }
     OutlinedTextField(v,change,Modifier.fillMaxWidth().testTag(label).onFocusChanged {focus?.invoke(it.isFocused)},label={Text(label)},singleLine=!multi,
-        shape=paperShape,colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surface,focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant),minLines=if(multi) 3 else 1, visualTransformation=if(secret) PasswordVisualTransformation() else VisualTransformation.None)
+        shape=com.medtrack.designsystem.MedTrackStyle.control,colors=OutlinedTextFieldDefaults.colors(unfocusedContainerColor=MaterialTheme.colorScheme.surface,focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedBorderColor=MaterialTheme.colorScheme.outlineVariant),minLines=if(multi) 3 else 1, visualTransformation=if(secret) PasswordVisualTransformation() else VisualTransformation.None)
 }
 
 @Composable
@@ -147,7 +145,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                         }
                     }}
                     item {Button({go("account/"+c.id)},Modifier.fillMaxWidth().heightIn(min=64.dp),shape=paperShape){
-                        Icon(androidx.compose.material.icons.Icons.Outlined.AccountBalanceWallet,null,Modifier.size(26.dp))
+                        Icon(Lucide.AccountBalanceWallet,null,Modifier.size(26.dp))
                         Spacer(Modifier.width(10.dp))
                         Text("个人账本",fontSize=18.sp,fontWeight=FontWeight.Bold)
                     }}
@@ -239,7 +237,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                         }
                     }
                     item { Input("备注",person.note,multi=true) { person=person.copy(note=it) } }
-                    item {MenuRow("客户自定义字段",androidx.compose.material.icons.Icons.Outlined.Tune){managingFields=true}}
+                    item {MenuRow("客户自定义字段",Lucide.Tune){managingFields=true}}
                     items(fields.filter { it.visible },key={it.id}) { f->
                         val v=edits[f.id]?:if(f.type==FieldType.SECRET) "" else saved[f.id]?.value.orEmpty()
                         val title=f.name+(if(f.required) " *" else "")

@@ -3,8 +3,6 @@ package com.medtrack.feature.main
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,29 +16,28 @@ import com.medtrack.data.*
 import com.medtrack.database.*
 import java.time.*
 import kotlinx.coroutines.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 
 @Composable
 internal fun BadgeIcon(icon:ImageVector,large:Boolean=false,solid:Boolean=false){
     val tint=when {
-        solid && icon===DoctorMark->Color(0xFF5353BA)
-        solid && icon===HospitalMark->Color(0xFF2366BF)
+        solid && icon===DoctorMark->Color(0xFF59669E)
+        solid && icon===HospitalMark->Color(0xFF305F91)
         else->when(icon){
         HospitalMark,PharmacyMark,DoctorMark,DepartmentMark -> markTint(icon)
-        Icons.Outlined.Inventory2,Icons.Outlined.Vaccines,Icons.Outlined.Medication -> Color(0xFF6559D8)
-        Icons.Outlined.Storage -> Color(0xFF148779)
-        Icons.Outlined.Tune,Icons.Outlined.Event -> Color(0xFFD56A08)
-        Icons.Outlined.Info -> Color(0xFF687284)
+        Lucide.Inventory2,Lucide.Vaccines,Lucide.Medication -> Color(0xFF556BA3)
+        Lucide.Storage -> Color(0xFF148779)
+        Lucide.Tune,Lucide.Event -> Color(0xFF97602A)
+        Lucide.Info -> Color(0xFF687284)
         else -> lake
         }
     }
     val medical=!solid && (icon===HospitalMark || icon===PharmacyMark || icon===DoctorMark || icon===DepartmentMark)
-    Box(Modifier.size(if(large)42.dp else 34.dp).background(if(medical)tint.copy(.12f) else tint,RoundedCornerShape(if(large)14.dp else 10.dp)),contentAlignment=Alignment.Center){
+    Box(Modifier.size(if(large)42.dp else 34.dp).background(if(medical)tint.copy(.12f) else tint,MochiRoundedRectangle(if(large)14.dp else 10.dp)),contentAlignment=Alignment.Center){
         Icon(icon,null,Modifier.size(if(large)27.dp else 22.dp),tint=if(medical)tint else Color.White)
     }
 }
@@ -61,7 +58,7 @@ internal fun Selector(label:String,value:String,icon:ImageVector,action:()->Unit
             Text(value.ifBlank {"请选择"},Modifier.weight(1f),fontSize=14.sp,maxLines=2,overflow=TextOverflow.Ellipsis,
                 textAlign=androidx.compose.ui.text.style.TextAlign.End,color=if(value.isBlank()) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
         }
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Lucide.KeyboardArrowRight,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -70,10 +67,10 @@ private fun RowScope.DirectoryFilter(all:String,options:List<Pair<String,String>
     var open by remember {mutableStateOf(false)}
     val colors=MaterialTheme.colorScheme
     Box(Modifier.weight(1f)){
-        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(colors.surface)
+        Row(Modifier.fillMaxWidth().clip(MochiRoundedRectangle(14.dp)).background(colors.surface)
             .clickable {open=true}.heightIn(min=48.dp).padding(horizontal=12.dp),verticalAlignment=Alignment.CenterVertically){
             Text(options.find {it.first==id}?.second?:all,Modifier.weight(1f),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=14.sp)
-            Icon(Icons.Outlined.KeyboardArrowDown,null,tint=colors.primary)
+            Icon(Lucide.KeyboardArrowDown,null,tint=colors.primary)
         }
         DropdownMenu(open,{open=false}){
             (listOf("" to all)+options).forEach {(key,label)->
@@ -120,7 +117,7 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
             DirectoryFilter("全部医院",hospitals,hospital){hospital=it;department=""}
             DirectoryFilter("全部科室",departments,department){department=it}
         }}
-        if(add!=null)item {Strip("共 "+matches.size+" 位客户"){Button(add){Icon(Icons.Outlined.Add,null);Text("新增客户")}}}
+        if(add!=null)item {Strip("共 "+matches.size+" 位客户"){Button(add){Icon(Lucide.Add,null);Text("新增客户")}}}
         else item {Caption("共 "+matches.size+" 位客户")}
         if(matches.isEmpty())item {Text("没有符合条件的客户")}
         if(frequent.isNotEmpty())item {SectionLabel("常用客户")}
@@ -141,7 +138,7 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
                             if(p.note.isNotBlank())Text(p.note,fontSize=13.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
-                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(Lucide.KeyboardArrowRight,null,tint=MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }}
         }
@@ -151,9 +148,9 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
 @Composable
 internal fun ManagementSearch(hint:String,query:String,tag:String=hint,change:(String)->Unit){
             OutlinedTextField(query,change,singleLine=true,modifier=Modifier.fillMaxWidth().testTag(tag),
-                leadingIcon={Icon(Icons.Outlined.Search,null)},placeholder={Text(hint,fontSize=14.sp)},
-                trailingIcon={if(query!="")IconButton({change("")}){Icon(Icons.Outlined.Close,"清空搜索")}},
-                shape=paperShape,colors=OutlinedTextFieldDefaults.colors(
+                leadingIcon={Icon(Lucide.Search,null)},placeholder={Text(hint,fontSize=14.sp)},
+                trailingIcon={if(query!="")IconButton({change("")}){Icon(Lucide.Close,"清空搜索")}},
+                shape=com.medtrack.designsystem.MedTrackStyle.control,colors=OutlinedTextFieldDefaults.colors(
                     focusedContainerColor=MaterialTheme.colorScheme.surface,unfocusedContainerColor=MaterialTheme.colorScheme.surface,
                     unfocusedBorderColor=Color.Transparent))
 }

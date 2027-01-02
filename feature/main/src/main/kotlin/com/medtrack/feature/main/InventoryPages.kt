@@ -6,8 +6,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,7 +38,7 @@ internal fun PurchaseStock(go:(String)->Unit,active:Boolean){
 internal fun StockSummary(go:(String)->Unit){
     val d=LocalDesk.current
     Line("预计库存","暂估 · 已盘 "+d.latest.size+" / "+d.tracked.size+" 家",
-        d.stockTotal?.let {d.qty(it)}?:if(d.latest.isEmpty())"待盘点" else "待核对",Icons.Outlined.Inventory2){go("inventory")}
+        d.stockTotal?.let {d.qty(it)}?:if(d.latest.isEmpty())"待盘点" else "待核对",Lucide.Inventory2){go("inventory")}
 }
 
 @Composable
@@ -57,7 +55,7 @@ internal fun StockPage(go:(String)->Unit,back:(()->Unit)?=null){
                 Column(Modifier.weight(1f)){Caption("待首次盘点");Text((d.tracked.size-d.latest.size).toString()+" 家",fontWeight=FontWeight.Bold)}
             }
         }}
-        if(d.tracked.isEmpty())item {Line("选择库存终端","","",Icons.Outlined.Warehouse){go("business")}}
+        if(d.tracked.isEmpty())item {Line("选择库存终端","","",Lucide.Warehouse){go("business")}}
         d.stockSections.forEach {(kind,all)->
             val total=all.mapNotNull {d.estimates[it.id]?.quantity}.takeIf {it.isNotEmpty()}?.sum()
             item {Strip(kind.terminalLabel+" · "+all.size+" 家"){

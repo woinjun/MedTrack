@@ -1,8 +1,5 @@
 package com.medtrack.feature.main
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.automirrored.outlined.FactCheck
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -87,19 +84,15 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
                 item {LocalCounts(desk,records)}
                 item {SectionLabel("迁移与备份")}
                 item {MenuGroup {
-                    SettingLink("导入与导出",Icons.Outlined.SwapVert){go("sheet")}
-                    MenuDivider()
-                    SettingLink("本地备份与恢复",Icons.Outlined.Save,if(lock.auto)"每日自动备份已开启" else ""){go("backup")}
-                    MenuDivider()
-                    SettingLink("WebDAV 云备份",Icons.Outlined.CloudQueue){go("dav")}
+                    SettingLink("导入与导出",Lucide.SwapVert){go("sheet")}
+                    SettingLink("本地备份与恢复",Lucide.Save,if(lock.auto)"每日自动备份已开启" else ""){go("backup")}
+                    SettingLink("WebDAV 云备份",Lucide.CloudQueue){go("dav")}
                 }}
                 item {SectionLabel("记录与维护")}
                 item {MenuGroup {
-                    SettingLink("修改记录",Icons.Outlined.History){go("changes")}
-                    MenuDivider()
-                    SettingLink("数据安全检查",Icons.Outlined.VerifiedUser){submit {message=withContext(Dispatchers.IO){vault.audit()}}}
-                    MenuDivider()
-                    SettingLink("存储空间",Icons.Outlined.Storage,size){clean=true}
+                    SettingLink("修改记录",Lucide.History){go("changes")}
+                    SettingLink("数据安全检查",Lucide.VerifiedUser){submit {message=withContext(Dispatchers.IO){vault.audit()}}}
+                    SettingLink("存储空间",Lucide.Storage,size){clean=true}
                 }}
                 item {TextButton({reset=""},Modifier.fillMaxWidth().heightIn(min=50.dp),shape=paperShape,
                     colors=ButtonDefaults.textButtonColors(containerColor=MaterialTheme.colorScheme.surface,contentColor=MaterialTheme.colorScheme.error)){
@@ -307,13 +300,13 @@ private fun LocalCounts(d:Desk,records:com.medtrack.database.RecordCounts){
     val transfers=records.transfers
     val stats=buildList {
         add(Triple("客户",d.people.size.toString()+" 位",DoctorMark))
-        add(Triple("产品",d.products.size.toString()+" 个",Icons.Outlined.Medication))
-        add(Triple(if(d.mode.purchases)"有效纯销" else "有效销量",records.sales.toString()+" 笔",Icons.Outlined.BarChart))
-        if(d.mode.purchases)add(Triple("有效进货",records.orders.toString()+" 笔",Icons.Outlined.Inventory2))
-        if(d.stock.products.isNotEmpty() || d.stock.counts.isNotEmpty())add(Triple("库存盘点",d.stock.counts.size.toString()+" 条",Icons.AutoMirrored.Outlined.FactCheck))
-        add(Triple("兑现",(records.entries-transfers).toString()+" 笔",Icons.Outlined.AccountBalanceWallet))
-        if(d.accounts.rules.isNotEmpty())add(Triple("公司到账",d.accounts.credits.size.toString()+" 笔",Icons.Outlined.Payments))
-        add(Triple("转账",transfers.toString()+" 笔",Icons.Outlined.SwapHoriz))
+        add(Triple("产品",d.products.size.toString()+" 个",Lucide.Medication))
+        add(Triple(if(d.mode.purchases)"有效纯销" else "有效销量",records.sales.toString()+" 笔",Lucide.BarChart))
+        if(d.mode.purchases)add(Triple("有效进货",records.orders.toString()+" 笔",Lucide.Inventory2))
+        if(d.stock.products.isNotEmpty() || d.stock.counts.isNotEmpty())add(Triple("库存盘点",d.stock.counts.size.toString()+" 条",Lucide.FactCheck))
+        add(Triple("兑现",(records.entries-transfers).toString()+" 笔",Lucide.AccountBalanceWallet))
+        if(d.accounts.rules.isNotEmpty())add(Triple("公司到账",d.accounts.credits.size.toString()+" 笔",Lucide.Payments))
+        add(Triple("转账",transfers.toString()+" 笔",Lucide.SwapHoriz))
     }
     Paper {
         Strip("本机数据"){Caption("全部产品")}

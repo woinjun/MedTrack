@@ -32,6 +32,7 @@ android {
     compileSdk = 35
     defaultConfig {
         applicationId = "com.medtrack.app"
+        manifestPlaceholders["medtrackLabel"] = "@string/app_name"
         minSdk = 29
         targetSdk = 35
         versionCode = releaseCode
@@ -43,6 +44,12 @@ android {
     buildTypes {
         debug { applicationIdSuffix = ".debug"; versionNameSuffix = "-$stageName" }
         release {
+            if (providers.gradleProperty("mochiPreview").orNull == "true") {
+                applicationIdSuffix = ".mochi"
+                versionNameSuffix = "-mochi"
+                signingConfig = signingConfigs.getByName("debug")
+                manifestPlaceholders["medtrackLabel"] = "Medtrack · 预览"
+            }
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android.txt"),"proguard-rules.pro")
         }

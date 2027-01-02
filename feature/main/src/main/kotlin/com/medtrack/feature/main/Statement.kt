@@ -4,8 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,7 +30,7 @@ import java.io.File
 
 @Composable
 internal fun ShareAction(open:()->Unit){
-    IconButton(open){Icon(Icons.Outlined.Share,"分享对账单",tint=MaterialTheme.colorScheme.primary)}
+    IconButton(open){Icon(Lucide.Share,"分享对账单",tint=MaterialTheme.colorScheme.primary)}
 }
 
 internal fun LedgerEvent.description(d:Desk,p:Product,names:Boolean,privateView:Boolean=false):String {
@@ -215,7 +213,7 @@ internal fun Statement(id:String,repo:SalesRepository,back:()->Unit){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                 (if(events.orEmpty().any {it.kind==3})listOf("纯销","兑现","转账","调整") else listOf("纯销","兑现","转账")).forEachIndexed {i,t->FilterChip(i in kinds,{kinds=if(i in kinds)kinds-i else kinds+i},{Text(t)})}
             }
-            if(2 in kinds)Strip("显示转账对象姓名"){Switch(names,{names=it})}
+            if(2 in kinds)Strip("显示转账对象姓名"){ui.feice.mochi.basic.MochiSwitch(names,{names=it})}
             Caption("区间与整月销量按结束日入账，余额按完整账本计算。")
         }}
         receipt?.let {image->

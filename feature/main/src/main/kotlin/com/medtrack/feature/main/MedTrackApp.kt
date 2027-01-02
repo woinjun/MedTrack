@@ -13,22 +13,20 @@ import androidx.compose.foundation.clickable
 import androidx.core.content.edit
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import ui.feice.mochi.basic.MochiTabBar
+import ui.feice.mochi.basic.MochiTabItem
+import ui.feice.mochi.basic.MochiTabBarDefaults
+import ui.feice.mochi.list.*
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.automirrored.outlined.FactCheck
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,10 +49,10 @@ import com.medtrack.database.Kind
 import java.time.*
 
 private enum class MainTab(val label:String,val icon:ImageVector){
-    Board("看板",Icons.Outlined.Dashboard),
-    Sales("纯销",Icons.Outlined.BarChart),
-    Orders("流向",Icons.Outlined.Inventory2),
-    Balance("费用",Icons.Outlined.AccountBalanceWallet)
+    Board("看板",Lucide.Dashboard),
+    Sales("纯销",Lucide.BarChart),
+    Orders("流向",Lucide.Inventory2),
+    Balance("费用",Lucide.AccountBalanceWallet)
 }
 
 @Composable
@@ -191,22 +189,19 @@ private fun mainTabs(flow:Boolean,fees:Boolean)=buildList {
 internal fun AppDock(purchases:Boolean,selected:Int,preview:Boolean=false,fees:Boolean=true,onSelect:(Int)->Unit){
     val tabs=mainTabs(purchases,fees)
     val colors=MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().background(colors.surface).then(if(preview)Modifier else Modifier.navigationBarsPadding())
-        .selectableGroup().padding(horizontal=12.dp,vertical=3.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-        tabs.forEachIndexed { i,tab ->
-            val active=selected==i
-            val ink=if(active)colors.primary else colors.onSurfaceVariant
-            Column(Modifier.weight(1f).testTag((if(preview)"preview_tab_" else "tab_")+i).clip(RoundedCornerShape(12.dp))
-                .selectable(selected=active,role=Role.Tab,onClick={onSelect(i)})
-                .padding(vertical=7.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                Box(Modifier.size(48.dp,30.dp).background(if(active)colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,RoundedCornerShape(15.dp)),contentAlignment=Alignment.Center){
-                    Icon(tab.icon,null,Modifier.size(23.dp),tint=ink)
-                }
-                Spacer(Modifier.height(3.dp))
-                Text(tab.label,color=ink,fontSize=12.sp,lineHeight=16.sp,fontWeight=if(active)FontWeight.Bold else FontWeight.Normal)
-            }
-        }
-    }
+    val items = remember(tabs) { tabs.map { tab ->
+        MochiTabItem(tab.label) { tint -> Icon(tab.icon, null, Modifier.size(22.dp), tint = tint) }
+    } }
+    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceIn(1f, 1.6f)
+    MochiTabBar(
+        selectedIndex = selected, onSelect = onSelect, items = items,
+        tagPrefix = if(preview) "preview_tab_" else "tab_",
+        modifier = (if (preview) Modifier else Modifier.navigationBarsPadding()).padding(horizontal = 14.dp, vertical = 9.dp),
+        windowInsets = WindowInsets(0, 0, 0, 0),
+        colors = MochiTabBarDefaults.colors(container = colors.surface, indicator = colors.primaryContainer,
+            selectedContent = colors.onPrimaryContainer, content = colors.onSurfaceVariant, shadow = colors.onSurface.copy(alpha=.38f)),
+        behavior = MochiTabBarDefaults.behavior(height = 46.dp + 20.dp * scale, itemWidth = 100.dp, gel = .23f, pressScale = 1.035f)
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -231,8 +226,8 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
     var showEntries by rememberSaveable { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,scrolledContainerColor=androidx.compose.ui.graphics.Color.Transparent),title = { Text(tabs[pager.targetPage.coerceAtMost(tabs.lastIndex)].label, fontSize=27.sp,letterSpacing=(-0.6).sp,fontWeight = FontWeight.Bold) }, actions = {
-            IconButton(onClick = onSettings, modifier = Modifier.testTag("settings")) { Icon(Icons.Outlined.Settings, "设置",Modifier.background(MaterialTheme.colorScheme.surface,RoundedCornerShape(12.dp)).padding(8.dp),tint=MaterialTheme.colorScheme.primary) }
+        topBar = { TopAppBar(colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,scrolledContainerColor=androidx.compose.ui.graphics.Color.Transparent),title = { Text(tabs[pager.targetPage.coerceAtMost(tabs.lastIndex)].label, fontSize=25.sp,letterSpacing=(-0.6).sp,fontWeight = FontWeight.Bold) }, actions = {
+            IconButton(onClick = onSettings, modifier = Modifier.testTag("settings")) { Icon(Lucide.Settings, "设置",Modifier.background(MaterialTheme.colorScheme.surface,MochiRoundedRectangle(12.dp)).padding(8.dp),tint=MaterialTheme.colorScheme.primary) }
         }) },
         bottomBar = {
             var motion by remember(pager){mutableStateOf<kotlinx.coroutines.Job?>(null)}
@@ -241,15 +236,15 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
                     motion?.cancel()
                     motion=scope.launch {
                         if(kotlin.math.abs(pager.currentPage-i)>1)pager.scrollToPage(i)
-                        else pager.animateScrollToPage(i,animationSpec=tween(180))
+                        else pager.animateScrollToPage(i,animationSpec=com.medtrack.designsystem.MedTrackStyle.spring)
                     }
                 }
             }
         },
         floatingActionButton = {
             if(!readOnly)FloatingActionButton(onClick = { showEntries = true }, modifier = Modifier.testTag("add"),
-                shape=RoundedCornerShape(18.dp),containerColor=lake,contentColor=Color.White) {
-                Icon(Icons.Outlined.Add, "新增录入")
+                shape=MochiRoundedRectangle(18.dp),containerColor=lake,contentColor=Color.White) {
+                Icon(Lucide.Add, "新增录入")
             }
         },
     ) { padding ->
@@ -271,31 +266,31 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(Modifier.fillMaxWidth().padding(top=12.dp),verticalAlignment=Alignment.CenterVertically) {
                     Text("新增录入",Modifier.weight(1f),fontWeight=FontWeight.Bold)
-                    IconButton({showEntries=false}){Icon(Icons.Outlined.Close,"关闭")}
+                    IconButton({showEntries=false}){Icon(Lucide.Close,"关闭")}
                 }
                 LocalDesk.current.current?.let {Caption(it.full)}
                 entryLabels.forEach { (route,label) ->
                     val colors=MaterialTheme.colorScheme
                     val dark=colors.background.luminance()<.45f
                     val (icon,ink)=when(route){
-                        "sales"->Icons.Outlined.BarChart to colors.primary
-                        "purchase"->Icons.Outlined.MoveToInbox to if(dark)Color(0xff6cd9c0) else Color(0xff00766b)
-                        "stocktake"->Icons.AutoMirrored.Outlined.FactCheck to if(dark)Color(0xffcabaff) else Color(0xff6951bc)
-                        "payment"->Icons.Outlined.NorthEast to if(dark)Color(0xffffa6ad) else Color(0xffb8314c)
-                        else->Icons.Outlined.SouthWest to if(dark)Color(0xffffc072) else Color(0xffad5800)
+                        "sales"->Lucide.BarChart to colors.primary
+                        "purchase"->Lucide.MoveToInbox to if(dark)Color(0xff6cd9c0) else Color(0xff00766b)
+                        "stocktake"->Lucide.FactCheck to if(dark)Color(0xffcabaff) else Color(0xff6951bc)
+                        "payment"->Lucide.NorthEast to if(dark)Color(0xffffa6ad) else Color(0xffb8314c)
+                        else->Lucide.SouthWest to if(dark)Color(0xffffc072) else Color(0xffad5800)
                     }
-                    Card({showEntries=false;onEntry(route)},Modifier.fillMaxWidth().testTag("entry_"+route),shape=RoundedCornerShape(18.dp),colors=CardDefaults.cardColors(containerColor=ink.copy(.07f))) {
+                    Card({showEntries=false;onEntry(route)},Modifier.fillMaxWidth().testTag("entry_"+route),shape=MochiRoundedRectangle(18.dp),colors=CardDefaults.cardColors(containerColor=ink.copy(.07f))) {
                         Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                            Box(Modifier.size(46.dp).background(ink.copy(.12f),RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center){
+                            Box(Modifier.size(46.dp).background(ink.copy(.12f),MochiRoundedRectangle(14.dp)),contentAlignment=Alignment.Center){
                                 if(route=="credit" || route=="payment"){
-                                    Icon(Icons.Outlined.AccountBalanceWallet,null,Modifier.size(25.dp),tint=ink)
-                                    Icon(icon,null,Modifier.align(Alignment.BottomEnd).padding(2.dp).background(colors.surface,RoundedCornerShape(6.dp)).size(16.dp),tint=ink)
+                                    Icon(Lucide.AccountBalanceWallet,null,Modifier.size(25.dp),tint=ink)
+                                    Icon(icon,null,Modifier.align(Alignment.BottomEnd).padding(2.dp).background(colors.surface,MochiRoundedRectangle(6.dp)).size(16.dp),tint=ink)
                                 }else Icon(icon,null,Modifier.size(26.dp),tint=ink)
                             }
                             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                                 Text(label,fontWeight=FontWeight.SemiBold,fontSize=16.sp,color=colors.onSurface)
                             }
-                            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,tint=ink)
+                            Icon(Lucide.KeyboardArrowRight,null,tint=ink)
                         }
                     }
                 }
@@ -306,23 +301,17 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
 
 @Composable
 internal fun SettingLink(title:String,icon:ImageVector,detail:String="",external:Boolean=false,open:()->Unit){
-    Row(Modifier.fillMaxWidth().clip(paperShape).background(MaterialTheme.colorScheme.surface)
-        .clickable(onClick=open).padding(horizontal=14.dp,vertical=11.dp),
-        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        BadgeIcon(icon,solid=true)
-        Column(Modifier.weight(1f)){
-            Text(title,style=MaterialTheme.typography.labelLarge)
-            if(detail.isNotEmpty())Caption(detail)
-        }
-        Icon(if(external)Icons.AutoMirrored.Outlined.OpenInNew else Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,
-            Modifier.size(18.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    MochiListRow(title = title, subtitle = detail.ifBlank { null }, onClick = open,
+        leading = { BadgeIcon(icon,solid=true) }, trailing = {
+            Icon(if (external) Lucide.OpenInNew else Lucide.KeyboardArrowRight, null,
+                Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        })
 }
 
 @Composable
 private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onBack: () -> Unit, onNavigate: (String) -> Unit) {
     Page("设置",onBack) {
-        item {Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){BadgeIcon(Icons.Outlined.Dashboard);Text("Medtrack",fontWeight=FontWeight.Bold,fontSize=22.sp)}}
+        item {Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){BadgeIcon(Lucide.Dashboard);Text("Medtrack",fontWeight=FontWeight.Bold,fontSize=22.sp)}}
         item {
             SectionLabel("外观")
             Spacer(Modifier.height(6.dp))
@@ -333,21 +322,17 @@ private fun SettingsPage(state: MainState, onSave: (AppPreferences) -> Unit, onB
         }
         item {SectionLabel("基础资料")}
         item { MenuGroup {
-            SettingLink("产品管理",Icons.Outlined.Inventory2){onNavigate("products")}
-            MenuDivider()
-            SettingLink("业绩管理",Icons.Outlined.Flag){onNavigate("plan")}
-            MenuDivider()
+            SettingLink("产品管理",Lucide.Inventory2){onNavigate("products")}
+            SettingLink("业绩管理",Lucide.Flag){onNavigate("plan")}
             SettingLink("终端管理",HospitalMark){onNavigate("terminals")}
-            MenuDivider()
             SettingLink("客户管理",DoctorMark){onNavigate("customers")}
         }}
         item {SectionLabel("业务与数据")}
         item {MenuGroup {
-            SettingLink("业务管理",Icons.Outlined.Tune){onNavigate("business")}
-            MenuDivider()
-            SettingLink("数据管理",Icons.Outlined.Storage){onNavigate("data")}
+            SettingLink("业务管理",Lucide.Tune){onNavigate("business")}
+            SettingLink("数据管理",Lucide.Storage){onNavigate("data")}
         }}
-        item { SettingLink("版本与关于",Icons.Outlined.Info){onNavigate("about")} }
+        item { MenuGroup { SettingLink("版本与关于",Lucide.Info){onNavigate("about")} } }
     }
 }
 
@@ -361,15 +346,13 @@ internal fun Page(title: String, onBack: () -> Unit, order:DragOrder<*>?=null,ac
 @Composable
 internal fun PageWithFooter(title:String,onBack:()->Unit,footer:@Composable ()->Unit,order:DragOrder<*>?=null,actions:@Composable androidx.compose.foundation.layout.RowScope.()->Unit={},content:androidx.compose.foundation.lazy.LazyListScope.()->Unit){
     val focus=androidx.compose.ui.platform.LocalFocusManager.current
-    Scaffold(modifier=Modifier.pointerInput(focus){detectTapGestures {focus.clearFocus()}},containerColor = MaterialTheme.colorScheme.background,bottomBar=footer, topBar = {
-        CenterAlignedTopAppBar(actions=actions,colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,scrolledContainerColor=androidx.compose.ui.graphics.Color.Transparent),title = { Text(title,fontSize=18.sp,fontWeight=FontWeight.SemiBold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "返回",Modifier.size(32.dp),tint=MaterialTheme.colorScheme.primary) } })
+    Scaffold(modifier=Modifier.imePadding().pointerInput(focus){detectTapGestures {focus.clearFocus()}},containerColor = MaterialTheme.colorScheme.background,bottomBar=footer, topBar = {
+        CenterAlignedTopAppBar(actions=actions,colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,scrolledContainerColor=androidx.compose.ui.graphics.Color.Transparent),title = { Text(title,fontSize=18.sp,fontWeight=FontWeight.SemiBold) }, navigationIcon = { IconButton(onClick = onBack) { Icon(Lucide.KeyboardArrowLeft, "返回",Modifier.size(32.dp),tint=MaterialTheme.colorScheme.primary) } })
     }) { padding ->
         LazyColumn(state=order?.scroll?:androidx.compose.foundation.lazy.rememberLazyListState(),modifier = Modifier.padding(padding).fillMaxSize().then(order?.run {Modifier.gesture()}?:Modifier), contentPadding = PaddingValues(16.dp,6.dp,16.dp,28.dp), verticalArrangement = sectionSpacing, content = content)
     }
 }
 
-@Composable
-internal fun MenuDivider()=HorizontalDivider(Modifier.padding(start=58.dp),thickness=0.5.dp)
 
 @Composable
 internal fun SectionLabel(title:String){
@@ -379,7 +362,7 @@ internal fun SectionLabel(title:String){
 
 @Composable
 internal fun MenuGroup(content:@Composable ()->Unit){
-    Column(Modifier.fillMaxWidth().clip(paperShape).background(MaterialTheme.colorScheme.surface).padding(vertical=3.dp)) {content()}
+    MochiListSection(colors=MochiListDefaults.colors(container=MaterialTheme.colorScheme.surface), animateHeight=false, content=content)
 }
 
 @Composable
@@ -389,7 +372,7 @@ internal fun MenuRow(title: String, icon: ImageVector, modifier: Modifier = Modi
         Row(Modifier.fillMaxWidth().heightIn(min=52.dp).padding(horizontal=16.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)) {
             Icon(icon,null,Modifier.size(21.dp),tint=colors.primary)
             Text(title,Modifier.weight(1f),fontSize=15.sp)
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(18.dp),tint=colors.onSurfaceVariant)
+            Icon(Lucide.KeyboardArrowRight,null,Modifier.size(18.dp),tint=colors.onSurfaceVariant)
         }
     }
 }

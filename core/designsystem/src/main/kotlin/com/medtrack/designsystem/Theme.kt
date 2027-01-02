@@ -7,7 +7,9 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.medtrack.model.ThemeMode
-import androidx.compose.foundation.shape.RoundedCornerShape
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.MochiTheme
+import ui.feice.mochi.theme.toMochi
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
@@ -25,29 +27,39 @@ private val type=Typography(
     labelLarge=TextStyle(fontSize=15.sp,lineHeight=21.sp,fontWeight=FontWeight.SemiBold)
 )
 private val Light = lightColorScheme(
-    primary=Color(0xFF2366BF), onPrimary=Color.White,
-    primaryContainer=Color(0xFFE5F0FF), onPrimaryContainer=Color(0xFF004FAB),
-    secondary=Color(0xFF1E4378),secondaryContainer=Color(0xFFE1EAFE),onSecondaryContainer=Color(0xFF1E4378),
-    background=Color(0xFFEEF3FA),onBackground=Color(0xFF1C293E),
-    surface=Color.White,onSurface=Color(0xFF1C293E),onSurfaceVariant=Color(0xFF647184),
+    primary=Color(0xFF305F91), onPrimary=Color.White,
+    primaryContainer=Color(0xFFDCEBF9), onPrimaryContainer=Color(0xFF204D7E),
+    secondary=Color(0xFF29577E),secondaryContainer=Color(0xFFDDEBF8),onSecondaryContainer=Color(0xFF29577E),
+    background=Color(0xFFF3F6FA),onBackground=Color(0xFF182C42),
+    surface=Color.White,onSurface=Color(0xFF182C42),onSurfaceVariant=Color(0xFF54677C),
     surfaceContainer=Color.White,surfaceContainerHigh=Color.White,surfaceContainerHighest=Color.White,
-    surfaceVariant=Color(0xFFE5E9EF),outlineVariant=Color(0xFFE5E9EF),outline=Color(0xFF90909B)
+    surfaceVariant=Color(0xFFE3EAF2),outlineVariant=Color(0xFFE3EAF2),outline=Color(0xFF778699)
 )
 private val Dark = darkColorScheme(
-    primary=Color(0xFF56ABFF),onPrimary=Color(0xFF031F39),
-    primaryContainer=Color(0xFF123456),onPrimaryContainer=Color(0xFF56ABFF),
+    primary=Color(0xFF9AC9F6),onPrimary=Color(0xFF0A2844),
+    primaryContainer=Color(0xFF234766),onPrimaryContainer=Color(0xFF9AC9F6),
     secondary=Color(0xFFABCAFF),secondaryContainer=Color(0xFF243E65),onSecondaryContainer=Color(0xFFABCAFF),
-    background=Color(0xFF000000),onBackground=Color(0xFFF5F5F7),
-    surface=Color(0xFF1C1C1E),onSurface=Color(0xFFF5F5F7),onSurfaceVariant=Color(0xFFB6B6C1),
-    surfaceContainer=Color(0xFF1C1C1E),surfaceContainerHigh=Color(0xFF1C1C1E),surfaceContainerHighest=Color(0xFF1C1C1E),
-    surfaceVariant=Color(0xFF353539),outlineVariant=Color(0xFF353539),outline=Color(0xFF85858E)
+    background=Color(0xFF0D1621),onBackground=Color(0xFFF5F5F7),
+    surface=Color(0xFF172534),onSurface=Color(0xFFF5F5F7),onSurfaceVariant=Color(0xFFB4C6D9),
+    surfaceContainer=Color(0xFF172534),surfaceContainerHigh=Color(0xFF172534),surfaceContainerHighest=Color(0xFF172534),
+    surfaceVariant=Color(0xFF283A4D),outlineVariant=Color(0xFF283A4D),outline=Color(0xFF85858E)
 )
-private val rounded=Shapes(small=RoundedCornerShape(12.dp),medium=RoundedCornerShape(18.dp),large=RoundedCornerShape(20.dp))
+object MedTrackStyle {
+    val gutter = 16.dp
+    val gap = 14.dp
+    val panel = MochiRoundedRectangle(22.dp)
+    val control = MochiRoundedRectangle(15.dp)
+    val spring = androidx.compose.animation.core.spring<Float>(dampingRatio = .88f, stiffness = 510f)
+}
+private val rounded=Shapes(extraSmall=MochiRoundedRectangle(10.dp),small=MedTrackStyle.control,medium=MedTrackStyle.panel,large=MochiRoundedRectangle(26.dp),extraLarge=MochiRoundedRectangle(30.dp))
 
 @Composable
 fun MedTrackTheme(mode:ThemeMode, content:@Composable ()->Unit) {
     val dark=when(mode){ThemeMode.SYSTEM->isSystemInDarkTheme();ThemeMode.DARK->true;ThemeMode.LIGHT->false}
     // Apply one consistent palette, including components that derive contrast from luminance.
     val scheme=if(dark)Dark else Light
-    MaterialTheme(colorScheme=scheme,typography=type,shapes=rounded,content=content)
+    val palette = androidx.compose.runtime.remember(dark) { scheme.toMochi(dark) }
+    MochiTheme(colors = palette, systemBarAppearance = false) {
+        MaterialTheme(colorScheme=scheme, typography=type, shapes=rounded, content=content)
+    }
 }

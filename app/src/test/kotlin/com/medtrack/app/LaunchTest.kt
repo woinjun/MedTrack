@@ -8,6 +8,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+// Real path operations are needed for pointer hit tests inside continuous G2 outlines.
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29, 35], qualifiers = "w360dp-h780dp", application = MedTrackApplication::class)
 class LaunchTest {

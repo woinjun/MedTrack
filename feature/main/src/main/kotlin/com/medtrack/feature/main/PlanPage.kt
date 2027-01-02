@@ -4,8 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,7 +65,7 @@ internal fun PlanPage(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
     val d=LocalDesk.current
     val p=d.current
     if(p==null || !p.active){
-        Page("业绩管理",back){item {Line("请先选择在用产品","","",Icons.Outlined.Inventory2){go("products")}}}
+        Page("业绩管理",back){item {Line("请先选择在用产品","","",Lucide.Inventory2){go("products")}}}
         return
     }
     var month by rememberSaveable {mutableStateOf(YearMonth.now().toString())}
@@ -141,11 +139,11 @@ internal fun PlanPage(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
         Page("业绩管理",::close){
             item {Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
                 if(d.products.count {it.active}>1)Box(Modifier.weight(1f)){ProductPicker(!busy,compact=true)}
-                Box(Modifier.weight(1f)){PlanSelector(YearMonth.parse(month).cn(),Icons.Outlined.DateRange){if(!busy)calendar=true}}
+                Box(Modifier.weight(1f)){PlanSelector(YearMonth.parse(month).cn(),Lucide.DateRange){if(!busy)calendar=true}}
             }}
             item {Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xff203e78),Color(0xff2867ac))),paperShape).padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
                 CompositionLocalProvider(LocalContentColor provides Color.White){
-                Strip("月度总目标"){TextButton({edit=""},colors=ButtonDefaults.textButtonColors(contentColor=Color.White)){Text(d.qty(goal)+"  ",style=MaterialTheme.typography.titleLarge);Icon(Icons.Outlined.Edit,"编辑总目标",Modifier.size(18.dp))}}
+                Strip("月度总目标"){TextButton({edit=""},colors=ButtonDefaults.textButtonColors(contentColor=Color.White)){Text(d.qty(goal)+"  ",style=MaterialTheme.typography.titleLarge);Icon(Lucide.Edit,"编辑总目标",Modifier.size(18.dp))}}
                 GoalBar(allocated,goal,Color(0xff8fe5ff))
                 Strip("已分配 "+d.qty(allocated)){Text(if(delta==0L)"已分配完毕" else (if(delta<0)"超出 " else "待分配 ")+d.qty(kotlin.math.abs(delta)),fontSize=13.sp,color=if(delta<0)Color(0xffffdd98) else Color.White)}
                 Strip("业绩试算"){Text(trial?.let {d.qty(it)}?:"…",color=Color(0xffa3eaff),fontWeight=FontWeight.Bold)}
@@ -224,7 +222,7 @@ internal fun PlanSelector(text:String,icon:androidx.compose.ui.graphics.vector.I
                 if(showIcon)Icon(icon,null,Modifier.size(if(narrow)18.dp else 21.dp),tint=MaterialTheme.colorScheme.primary)
                 Text(text,Modifier.weight(1f),maxLines=1,softWrap=false,fontSize=if(narrow)14.sp else 15.sp,
                     fontWeight=FontWeight.SemiBold,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                Icon(Icons.Outlined.ChevronRight,null,Modifier.size(14.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+                Icon(Lucide.ChevronRight,null,Modifier.size(14.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

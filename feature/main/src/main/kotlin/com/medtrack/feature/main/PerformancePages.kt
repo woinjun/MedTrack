@@ -4,8 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -14,7 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.selection.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,14 +46,14 @@ internal fun SourceRow(pharmacy:Boolean,selected:Int,choose:(Int)->Unit){
     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
         Icon(kind.terminalIcon,null,tint=markTint(kind.terminalIcon),modifier=Modifier.size(21.dp))
         Text(kind.terminalLabel,fontWeight=FontWeight.SemiBold,modifier=Modifier.widthIn(min=40.dp))
-        Row(Modifier.weight(1f).selectableGroup().clip(RoundedCornerShape(13.dp)).background(colors.background).padding(4.dp)){
+        Row(Modifier.weight(1f).selectableGroup().clip(MochiRoundedRectangle(13.dp)).background(colors.background).padding(4.dp)){
             listOf("纯销","进货").forEachIndexed {i,label->
                 val active=selected==1-i
-                Row(Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                Row(Modifier.weight(1f).clip(MochiRoundedRectangle(10.dp))
                     .background(if(active)ink else Color.Transparent)
                     .testTag(kind.terminalLabel+label).selectable(active,role=Role.RadioButton){choose(1-i)}
                     .heightIn(min=42.dp),horizontalArrangement=Arrangement.Center,verticalAlignment=Alignment.CenterVertically){
-                    if(active)Icon(Icons.Outlined.Check,null,Modifier.size(16.dp),tint=Color.White)
+                    if(active)Icon(Lucide.Check,null,Modifier.size(16.dp),tint=Color.White)
                     Text(label,fontSize=14.sp,color=if(active)Color.White else colors.onSurfaceVariant,fontWeight=FontWeight.SemiBold)
                 }
             }
@@ -97,7 +95,7 @@ internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>,compact:Boolea
             val symbol=when {
                 label.startsWith("药店")->PharmacyMark
                 label.startsWith("医院")->HospitalMark
-                else->Icons.Outlined.Inventory2
+                else->Lucide.Inventory2
             }
             val ink=if(!compact)markTint(symbol) else LocalContentColor.current
             val background=if(compact)Color.White.copy(if(LocalContentColor.current==Color.White).06f else .44f) else MaterialTheme.colorScheme.surface.copy(.58f)
@@ -110,7 +108,7 @@ internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>,compact:Boolea
                 }
                 Row(verticalAlignment=Alignment.CenterVertically){
                     Text(d.qty(total),Modifier.weight(1f),fontWeight=FontWeight.Bold,fontSize=17.sp)
-                    if(open!=null)Icon(Icons.Outlined.ChevronRight,null,Modifier.size(16.dp),tint=hint)
+                    if(open!=null)Icon(Lucide.ChevronRight,null,Modifier.size(16.dp),tint=hint)
                 }
             }
         }
@@ -187,7 +185,7 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit,o
             }
             HorizontalDivider()
             Selector("归属终端",terminal?.name.orEmpty(),terminal?.kind?.terminalIcon?:HospitalMark){pick=true}
-            Selector("进货日期",periodLabel(period),Icons.Outlined.DateRange){calendar=true}
+            Selector("进货日期",periodLabel(period),Lucide.DateRange){calendar=true}
         }}
         item {Paper {Input("进货量 "+p.unit,quantity,decimals=3){quantity=it}}}
         if(months.size in 2..120)items(months){m->Input(m.cn()+"进货量",amounts[m.toString()].orEmpty(),decimals=3){amounts[m.toString()]=it}}
@@ -206,7 +204,7 @@ internal fun PurchaseForm(repo:SalesRepository,go:(String)->Unit,back:()->Unit,o
                 Text("进货日期交叉，继续将累计以下记录与本次进货。")
                 LazyColumn(Modifier.heightIn(max=150.dp)){
                     items(check.crossing){o->
-                        Line(periodLabel(o.period),if(o.counted)"查看或修改原记录" else "将恢复的明细",d.qty(o.quantity),Icons.Outlined.Edit){
+                        Line(periodLabel(o.period),if(o.counted)"查看或修改原记录" else "将恢复的明细",d.qty(o.quantity),Lucide.Edit){
                             review=null;go("record/order/"+o.id)
                         }
                     }
@@ -312,10 +310,10 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
                 ModeToggle("药店销售",options.channels,p.active){update(options.copy(channels=it))}
                 HorizontalDivider()
                 ModeToggle("进货管理",options.purchases,p.active){update(options.copy(purchases=it))}
-                if(options.purchases)Selector("进货终端","已选 "+visible.count {it !in options.excluded}+" 家",Icons.Outlined.Inventory2){if(p.active)picker="进货终端"}
+                if(options.purchases)Selector("进货终端","已选 "+visible.count {it !in options.excluded}+" 家",Lucide.Inventory2){if(p.active)picker="进货终端"}
                 HorizontalDivider()
                 ModeToggle("库存管理",options.tracking,p.active){update(options.copy(tracking=it))}
-                if(options.tracking)Selector("库存终端","已选 "+visible.count {it in options.links}+" 家",Icons.Outlined.Warehouse){if(p.active)picker="库存终端"}
+                if(options.tracking)Selector("库存终端","已选 "+visible.count {it in options.links}+" 家",Lucide.Warehouse){if(p.active)picker="库存终端"}
             }}
             item {Paper {
                 ModeToggle("兑现管理",options.fees.payout,p.active){update(options.copy(fees=options.fees.copy(payout=it)))}
@@ -338,8 +336,8 @@ internal fun BusinessPage(repo:SalesRepository,back:()->Unit){
 private fun ModeToggle(title:String,checked:Boolean,enabled:Boolean,change:(Boolean)->Unit){
     Row(Modifier.fillMaxWidth().toggleable(checked,enabled,Role.Switch,change),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
         Column(Modifier.weight(1f).padding(end=12.dp,top=8.dp,bottom=8.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
-            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){BadgeIcon(when(title){"药店销售"->PharmacyMark;"库存管理"->Icons.Outlined.Warehouse;"兑现管理"->Icons.Outlined.Payments;"结算管理"->Icons.Outlined.AccountBalanceWallet;else->Icons.Outlined.Inventory2});Text(title,style=MaterialTheme.typography.titleMedium)}
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){BadgeIcon(when(title){"药店销售"->PharmacyMark;"库存管理"->Lucide.Warehouse;"兑现管理"->Lucide.Payments;"结算管理"->Lucide.AccountBalanceWallet;else->Lucide.Inventory2});Text(title,style=MaterialTheme.typography.titleMedium)}
         }
-        Switch(checked,null,enabled=enabled)
+        ui.feice.mochi.basic.MochiSwitch(checked,null,enabled=enabled)
     }
 }

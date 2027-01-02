@@ -2,8 +2,6 @@ package com.medtrack.feature.main
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,7 +36,7 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
         if(d.mode.channels)item {Segments(listOf("医院","药店"),type){type=it}}
         item {Strip(label+" · "+list.size){
             Button({edit=DirectoryItem(kind=kind,name=query.trim())}){
-                Icon(Icons.Outlined.Add,null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text("新增"+label)
+                Icon(Lucide.Add,null,Modifier.size(18.dp));Spacer(Modifier.width(4.dp));Text("新增"+label)
             }
         }}
         if(list.isEmpty())item {Caption("没有匹配的"+label)}
@@ -49,7 +47,7 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
                 "$clients 位客户"+if(d.mode.channels)" · $stores 家药店" else ""
             }
             LineWithAction(row.name,info,"",kind.terminalIcon,{edit=row}){
-                IconButton({status=row}){Icon(Icons.Outlined.MoreHoriz,row.name+"管理选项",tint=MaterialTheme.colorScheme.onSurfaceVariant)}
+                IconButton({status=row}){Icon(Lucide.MoreHoriz,row.name+"管理选项",tint=MaterialTheme.colorScheme.onSurfaceVariant)}
             }
         }
         }
@@ -89,7 +87,7 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
                 LazyColumn(Modifier.heightIn(max=320.dp)){
                     if(hospitals.isEmpty())item {Caption("暂无匹配医院，请先在医院列表新增")}
                     items(hospitals,key={it.id}){h->
-                        Line(h.name,"",if(h.id in draft)"已选" else "",if(h.id in draft)Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked){draft=if(h.id in draft)draft-h.id else draft+h.id}
+                        Line(h.name,"",if(h.id in draft)"已选" else "",if(h.id in draft)Lucide.CheckCircle else Lucide.RadioButtonUnchecked){draft=if(h.id in draft)draft-h.id else draft+h.id}
                     }
                 }
             }

@@ -4,8 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -43,7 +41,7 @@ private fun Methods(repo:SalesRepository,selected:String,close:()->Unit,pick:(St
                 items(names.filter {it.matchesSearch(query)}){name->
                     Row(Modifier.fillMaxWidth().clickable {pick(name)}.padding(14.dp)){
                         Text(name,Modifier.weight(1f))
-                        if(name==selected)Icon(Icons.Outlined.Check,"已选",tint=MaterialTheme.colorScheme.primary)
+                        if(name==selected)Icon(Lucide.Check,"已选",tint=MaterialTheme.colorScheme.primary)
                     }
                 }
             }
@@ -182,7 +180,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
             if(d.people.none {!it.archived})TextButton({go("customer")}){Text("新增客户")}
             if(sale){
                 if(splitChannels)Channel(store,d.doctors[customer]?.hospital,go){outlet=it}
-                Selector("销售日期",periodLabel(if(monthly)month else start+"/"+end),Icons.Outlined.DateRange){calendar=true}
+                Selector("销售日期",periodLabel(if(monthly)month else start+"/"+end),Lucide.DateRange){calendar=true}
             }else DateButton(if(move)"转账日期" else "兑现日期",start){start=it}
         }}
         if(sale){
@@ -194,7 +192,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
             if(d.fees.payout)item {Paper {
                 val valid=parts.filter {it.quantity!=0L}
                 if(parts.any {price(it)==null && (it.quantity!=0L || parts.size==1)})
-                    MenuRow("请补充该时段兑现价",Icons.Outlined.Event){go("productEdit/"+p.id)}
+                    MenuRow("请补充该时段兑现价",Lucide.Event){go("productEdit/"+p.id)}
                 else {
                     if(parts.size==1)Caption("兑现价  "+displayMoney(price(parts.first())?:0)+" / "+p.unit)
                     val total=valid.sumOf {BigDecimal.valueOf(it.quantity.coerceAtLeast(0),3).multiply((price(it)?:0).toBigDecimal()).setScale(0,RoundingMode.HALF_UP)}
@@ -208,7 +206,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
             }
             Input(if(move)"转账金额（元）" else "兑现金额（元）",value,decimals=2){value=it}
             if(customer!="")Caption("操作后余额  "+balanceText(left-q))
-            if(!move)Selector("兑现方式",method,Icons.Outlined.AccountBalanceWallet){methods=true}
+            if(!move)Selector("兑现方式",method,Lucide.AccountBalanceWallet){methods=true}
             else if(recipient!="")Caption(d.name(recipient)+" 接收后  "+balanceText(d.left(recipient)+q))
         }}
         item {Input("备注",note){note=it}}
@@ -237,7 +235,7 @@ internal fun Booking(route:String,id:String,repo:SalesRepository,go:(String)->Un
             LazyColumn(Modifier.heightIn(max=200.dp)){
                 items(crossing){row->
                     val span=row.day.orEmpty()+(row.through?.let {" 至 "+it}?:"")
-                    if(d.rows.any {it.id==row.id})Line(span,"查看或修改原记录",d.qty(row.quantity),Icons.Outlined.Edit){
+                    if(d.rows.any {it.id==row.id})Line(span,"查看或修改原记录",d.qty(row.quantity),Lucide.Edit){
                         review=null;go("record/sale/"+row.id)
                     }else Caption(span+" · "+d.qty(row.quantity)+"（留档）")
                 }

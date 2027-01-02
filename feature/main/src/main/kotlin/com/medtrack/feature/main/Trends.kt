@@ -4,8 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -99,8 +97,8 @@ internal fun Trends(back:()->Unit){
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceEvenly){
             listOf(3L,6L,12L).forEach {v->TextButton({last=today.toString();first=today.minusMonths(v-1).toString();dates=false}){Text("近"+v+"月")}}
         }
-        Line("开始月","",from,Icons.Outlined.DateRange){date=1}
-        Line("结束月","",last,Icons.Outlined.DateRange){date=2}
+        Line("开始月","",from,Lucide.DateRange){date=1}
+        Line("结束月","",last,Lucide.DateRange){date=2}
     }
     Page("趋势分析",back){
         item {Segments(channels.map {listOf("纯销","进货","业绩")[it]},channels.indexOf(metric)){metric=channels[it]}}

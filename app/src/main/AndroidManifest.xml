@@ -10,7 +10,7 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
         android:icon="@drawable/ic_medtrack"
-        android:label="@string/app_name"
+        android:label="${medtrackLabel}"
         android:supportsRtl="true"
         android:theme="@style/Theme.MedTrack">
         <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.updates"

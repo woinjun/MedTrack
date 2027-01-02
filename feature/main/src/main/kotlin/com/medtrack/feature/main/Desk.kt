@@ -10,8 +10,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.withStyle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -33,37 +31,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import ui.feice.mochi.shape.MochiRoundedRectangle
 
 // Stored glyph indices are shared by existing products and backups.
-private val capsule=ImageVector.Builder("Capsule",24.dp,24.dp,24f,24f).apply {
-    path(stroke=SolidColor(Color.Black),strokeLineWidth=1.9f,strokeLineCap=StrokeCap.Round){
-        moveTo(4.6f,12.4f)
-        lineTo(12.4f,4.6f)
-        curveTo(17.1f,-.1f,24.1f,6.9f,19.4f,11.6f)
-        lineTo(11.6f,19.4f)
-        curveTo(6.9f,24.1f,-.1f,17.1f,4.6f,12.4f)
-        close()
-        moveTo(8.5f,8.5f)
-        lineTo(15.5f,15.5f)
-        moveTo(13.6f,7.2f)
-        lineTo(14.6f,6.2f)
-    }
-}.build()
-private val tablet=ImageVector.Builder("Tablet",24.dp,24.dp,24f,24f).apply {
-    path(stroke=SolidColor(Color.Black),strokeLineWidth=1.9f,strokeLineCap=StrokeCap.Round){
-        moveTo(12f,3f)
-        curveTo(17f,3f,21f,7f,21f,12f)
-        curveTo(21f,17f,17f,21f,12f,21f)
-        curveTo(7f,21f,3f,17f,3f,12f)
-        curveTo(3f,7f,7f,3f,12f,3f)
-        close()
-        moveTo(8f,16f)
-        lineTo(16f,8f)
-    }
-}.build()
-internal val glyphs=listOf(Icons.Outlined.Vaccines,capsule,tablet,Icons.Outlined.Medication,Icons.Outlined.WaterDrop)
+internal val glyphs=listOf(Lucide.Vaccines,Lucide.Capsule,Lucide.Tablet,Lucide.Medication,Lucide.WaterDrop)
 internal val Product.symbol get()=glyphs.getOrNull(glyph?:0)?:glyphs.first()
 internal val Product.full get()=listOf(name,spec).filter {it.isNotBlank()}.joinToString(" · ")+(if(active)"" else "（已删除）")
 internal fun balanceText(left:Long)=if(left<0)"超兑 "+displayMoney(-left) else displayMoney(left)
@@ -76,7 +47,7 @@ internal fun Paper(content:@Composable ColumnScope.()->Unit){
 @Composable
 internal fun Line(title:String,subtitle:String,value:String,icon:ImageVector,action:()->Unit){
     LineWithAction(title,subtitle,value,icon,action){
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Lucide.KeyboardArrowRight,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 @Composable
@@ -112,9 +83,11 @@ internal fun Strip(title:String,action:@Composable ()->Unit){
 @Composable
 internal fun EmptyProducts(go:(String)->Unit){
     val history=LocalDesk.current.products.isNotEmpty()
-    Paper {Text(if(history)"暂无在用产品" else "还没有产品",fontWeight=FontWeight.Bold);Caption("添加产品和兑现价后，即可按产品记录销量与兑现。")
+    Paper {
+        BadgeIcon(Lucide.Inventory2,large=true)
+        Text(if(history)"暂无在用产品" else "还没有产品",fontWeight=FontWeight.Bold);Caption("添加产品和兑现价后，即可按产品记录销量与兑现。")
         if(history)TextButton({go("products")}){Text("查看历史产品")}
-        Button({go("product")},Modifier.fillMaxWidth()){Text("新增产品")}}
+        Button({go("product")},Modifier.fillMaxWidth().heightIn(min=50.dp),shape=com.medtrack.designsystem.MedTrackStyle.control){Text("新增产品")}}
 }
 @Composable
 private fun Totals(go:(String)->Unit,board:Boolean=false){
@@ -125,7 +98,7 @@ private fun Totals(go:(String)->Unit,board:Boolean=false){
     Column(Modifier.fillMaxWidth().clickable {go("summary/2")}){
         Strip(labels[2]){
             if(!board)Text(d.current?.full.orEmpty(),Modifier.widthIn(max=155.dp),maxLines=1,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis,color=hint,fontSize=14.sp)
-            Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,null,Modifier.size(18.dp))
+            Icon(Lucide.KeyboardArrowRight,null,Modifier.size(18.dp))
         }
         BigNumber(displayMoney(values[2]))
     }
@@ -148,7 +121,7 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
     val title=if(now==YearMonth.now())"本月业绩" else "月度业绩"
     val target=d.plan.totals[now.toString()]
     val dark=MaterialTheme.colorScheme.background.luminance()<.45f
-    val ink=if(dark)Color.White else Color(0xFF153E74)
+    val ink=if(dark)Color.White else Color(0xFF133A60)
     val amounts=d.monthly
     val q=amounts[period]?:0L
     val ratio=target?.takeIf {it>0}?.let {q.toFloat()/it}
@@ -157,12 +130,12 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
         if(d.products.count {it.active}>1)item {ProductPicker()}
         item {
-            Column(Modifier.fillMaxWidth().testTag("primary-performance").heightIn(min=244.dp).background(Brush.linearGradient(if(dark)listOf(Color(0xFF203E78),Color(0xFF2663A8)) else listOf(Color(0xFFC4E0FF),Color(0xFF8FBEFE))),RoundedCornerShape(22.dp)).padding(horizontal=18.dp,vertical=12.dp)) {
+            Column(Modifier.fillMaxWidth().testTag("primary-performance").heightIn(min=244.dp).background(Brush.linearGradient(if(dark)listOf(Color(0xFF1E354E),Color(0xFF28557B)) else listOf(Color(0xFFE1F0FC),Color(0xFFB8D9F4))),MochiRoundedRectangle(22.dp)).padding(horizontal=18.dp,vertical=12.dp)) {
                 CompositionLocalProvider(LocalContentColor provides ink) {
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text(title,style=MaterialTheme.typography.titleMedium)
                         TextButton({calendar=true},Modifier.widthIn(max=164.dp),colors=ButtonDefaults.textButtonColors(contentColor=ink)){
-                            Text(periodLabel(period),Modifier.background(Color.White.copy(if(dark).13f else .46f),RoundedCornerShape(12.dp)).padding(10.dp,3.dp),fontSize=13.sp)
+                            Text(periodLabel(period),Modifier.background(Color.White.copy(if(dark).13f else .46f),MochiRoundedRectangle(12.dp)).padding(10.dp,3.dp),fontSize=13.sp)
                         }
                         if(d.products.count {it.active}<=1)Text(p.full,Modifier.weight(1f),color=hint,fontSize=13.sp,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
@@ -173,7 +146,7 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
                                     append(displayQty(q))
                                     withStyle(SpanStyle(fontSize=14.sp)){append(" "+p.unit)}
                                 },Modifier.weight(1f,false),fontWeight=FontWeight.Bold,fontSize=37.sp,lineHeight=42.sp)
-                                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight,"业绩详情",Modifier.size(19.dp),tint=hint)
+                                Icon(Lucide.KeyboardArrowRight,"业绩详情",Modifier.size(19.dp),tint=hint)
                             }
                             Row(Modifier.heightIn(min=40.dp),verticalAlignment=Alignment.CenterVertically){
                                 val goal=target?.let {d.qty(it)}?:"—"
@@ -190,16 +163,16 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
         }
         item {SummaryCard(SummaryKind.Trend) {
             Strip("月度业绩"){Row(verticalAlignment=Alignment.CenterVertically,modifier=Modifier.height(34.dp)){
-                IconButton({year--},enabled=year>1900){Icon(Icons.Outlined.Remove,"上一年")}
+                IconButton({year--},enabled=year>1900){Icon(Lucide.Remove,"上一年")}
                 Text(year.toString()+"年")
-                IconButton({year++},enabled=year<9999){Icon(Icons.Outlined.Add,"下一年")}
+                IconButton({year++},enabled=year<9999){Icon(Lucide.Add,"下一年")}
             }}
             val data=remember(amounts,year){(1..12).map {amounts[YearMonth.of(year,it).toString()]?:0L}}
             MonthlyLine(data,(1..12).map {d.plan.totals[YearMonth.of(year,it).toString()]},year,if(now.year==year)now.monthValue else 0){monthClick(YearMonth.of(year,it).toString())}
-            Strip("合计 "+d.qty(data.sum())){Text("趋势分析  ›",Modifier.clickable {go("trends")}.padding(horizontal=6.dp),color=MaterialTheme.colorScheme.primary,fontSize=14.sp)}
+            Strip("合计 "+d.qty(data.sum())){Row(Modifier.clickable {go("trends")}.heightIn(min=38.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(5.dp)){Icon(Lucide.Trend,null,Modifier.size(17.dp),tint=MaterialTheme.colorScheme.primary); Text("趋势分析  ›",color=MaterialTheme.colorScheme.primary,fontSize=14.sp)}}
         }}
         if(d.fees.payout)item {SummaryCard(SummaryKind.BoardBalance) {Totals(go,board=true)}}
-        if(d.fees.company)item {Line("账户余额",p.name,if(d.funding==null)"设置账户" else displayMoney(d.book.balance),Icons.Outlined.AccountBalanceWallet){go("account")}}
+        if(d.fees.company)item {Line("账户余额",p.name,if(d.funding==null)"设置账户" else displayMoney(d.book.balance),Lucide.AccountBalanceWallet){go("account")}}
         if(d.tracking)item {StockSummary(go)}
     }
     if(calendar)Months(period,close={calendar=false}){period=it;calendar=false}
@@ -263,7 +236,7 @@ private fun GoalRing(ratio:Float?){
             if(sweep>0f){
                 drawArc(Brush.linearGradient(listOf(ice,if(!dark)ice else if(reached)Color(0xFF49DFA3) else Color(0xFF53CAFF))),-90f,sweep,false,style=stroke)
                 val angle=Math.toRadians(sweep.toDouble())
-                drawCircle(Color(0xFF203E78),3.dp.toPx(),center+Offset(kotlin.math.sin(angle).toFloat(),-kotlin.math.cos(angle).toFloat())*(size.width/2))
+                drawCircle(Color(0xFF1E354E),3.dp.toPx(),center+Offset(kotlin.math.sin(angle).toFloat(),-kotlin.math.cos(angle).toFloat())*(size.width/2))
             }
         }
         Column(horizontalAlignment=Alignment.CenterHorizontally){
@@ -275,12 +248,12 @@ private fun GoalRing(ratio:Float?){
 
 @Composable
 private fun MonthlyLine(data:List<Long>,targets:List<Long?>,year:Int,selected:Int,open:(Int)->Unit){
-    val line=if(MaterialTheme.colorScheme.background.luminance()<.45f)Color(0xFF79BCFF) else Color(0xFF3182DF)
+    val line=if(MaterialTheme.colorScheme.background.luminance()<.45f)Color(0xFF79BCFF) else Color(0xFF346FA6)
     val paper=MaterialTheme.colorScheme.surface
     val reveal=remember(year){androidx.compose.animation.core.Animatable(0f)}
     LaunchedEffect(year){reveal.animateTo(1f,androidx.compose.animation.core.tween(450))}
     Box(Modifier.fillMaxWidth()){
-        Spacer(Modifier.fillMaxWidth().height(96.dp).padding(vertical=7.dp).drawWithCache {
+        Spacer(Modifier.fillMaxWidth().height(82.dp).padding(vertical=7.dp).drawWithCache {
             val today=YearMonth.now()
             val visible=data.take(when{year<today.year->12;year==today.year->today.monthValue;else->0})
             val max=maxOf(visible.maxOrNull()?:0L,targets.filterNotNull().maxOrNull()?:0L,1L)
@@ -329,7 +302,7 @@ private fun MonthlyLine(data:List<Long>,targets:List<Long?>,year:Int,selected:In
         Row {data.forEachIndexed {i,v->
             val month=i+1
             Column(Modifier.weight(1f).clickable(onClickLabel="查看"+month+"月业绩",onClick={open(month)}).semantics {contentDescription=month.toString()+"月 "+desk.qty(v)},horizontalAlignment=Alignment.CenterHorizontally){
-                Spacer(Modifier.height(96.dp))
+                Spacer(Modifier.height(82.dp))
                 Text(month.toString(),fontSize=12.sp,color=if(month==selected)line else MaterialTheme.colorScheme.onSurfaceVariant,fontWeight=if(month==selected)FontWeight.Bold else FontWeight.Normal)
             }
         }}

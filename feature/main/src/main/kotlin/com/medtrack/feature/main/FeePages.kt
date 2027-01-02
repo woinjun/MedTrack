@@ -4,8 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,7 +48,7 @@ internal fun FundingEditor(r:FundingRule,first:Boolean,price:String,opening:Stri
     Paper {
         Strip("公司结算"){Caption(if(first)"建立账户" else "本月起生效")}
         if(first){
-            Selector("起算月",r.month,Icons.Outlined.DateRange){calendar=true}
+            Selector("起算月",r.month,Lucide.DateRange){calendar=true}
             Input("期初余额（元）",opening,change=setOpening)
         }
         val accent=MaterialTheme.colorScheme.primary
@@ -82,7 +80,7 @@ internal fun FundingEditor(r:FundingRule,first:Boolean,price:String,opening:Stri
             if(mode.channels)SourceRow(true,r.outside){change(r.copy(outside=it))}
         }else Caption("按纯销计算")
         HorizontalDivider()
-        Selector("结算终端",chosen?.let {"已选 "+it.size+" 家"}?:"全部",Icons.Outlined.Store){picker=true}
+        Selector("结算终端",chosen?.let {"已选 "+it.size+" 家"}?:"全部",Lucide.Store){picker=true}
         if(chosen!=null)TextButton({change(r.copy(terminals=null))}){Text("恢复全部终端")}
     }
     if(calendar)Months(r.month,close={calendar=false}){change(r.copy(month=it));calendar=false}

@@ -4,8 +4,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -282,7 +280,7 @@ internal fun VersionPage(exchange:com.medtrack.data.Exchange?,defaultRepo:String
                 }
             }
             Button(::checkUpdate,Modifier.fillMaxWidth().heightIn(min=48.dp),shape=MaterialTheme.shapes.small,enabled=!busy && !checking){
-                Icon(Icons.Outlined.SystemUpdate,null,Modifier.size(20.dp))
+                Icon(Lucide.SystemUpdate,null,Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(when{checking->"正在检查…";busy->when(percent){0->"正在下载…";100->"校验并创建恢复点…";else->"正在下载 $percent%"};else->"检查更新"})
             }
@@ -301,14 +299,12 @@ internal fun VersionPage(exchange:com.medtrack.data.Exchange?,defaultRepo:String
             }
         }}
         item {MenuGroup {
-            SettingLink("GitHub 仓库",Icons.Outlined.Code,external=true){
+            SettingLink("GitHub 仓库",Lucide.Code,external=true){
                 try {ctx.startActivity(Intent(Intent.ACTION_VIEW,("https://github.com/"+repo).toUri()))}
                 catch(_:android.content.ActivityNotFoundException){message="请安装浏览器后打开仓库"}
             }
-            MenuDivider()
-            SettingLink("隐私说明",Icons.Outlined.Shield){go("privacy")}
-            MenuDivider()
-            SettingLink("开源许可",Icons.Outlined.Description){go("licenses")}
+            SettingLink("隐私说明",Lucide.Shield){go("privacy")}
+            SettingLink("开源许可",Lucide.Description){go("licenses")}
         }}
     }
     next?.let {update->AlertDialog({next=null},title={Text("发现新版本 "+update.version)},
@@ -355,12 +351,14 @@ internal fun VersionDocument(path:String,back:()->Unit) {
     val privacy=path=="privacy"
     Page(if(privacy)"隐私说明" else "开源许可",back) {
         if(privacy){
-            item {ReadingCard(Icons.Outlined.Storage,"本机数据","客户、产品、进货、考核规则、纯销、兑现、公司结算、转账、旧单据和偏好保存在本机。卸载应用会清除应用私有数据。")}
-            item {ReadingCard(Icons.Outlined.Lock,"设备与访问","敏感自定义字段加密保存，查看时需要系统锁屏验证。普通业务数据和本地凭证未整库加密。")}
-            item {ReadingCard(Icons.Outlined.CloudQueue,"导出与备份","表格以明文导出。文件写入你选择的位置，云盘目录可能自动同步。启用 WebDAV 后，加密备份会上传至指定服务器。关闭自动备份后，已有备份仍会保留。")}
-            item {ReadingCard(Icons.Outlined.SystemUpdate,"版本更新","检查更新时会访问 GitHub，确认后才下载安装包。更新请求不包含业务数据。")}
+            item {ReadingCard(Lucide.Storage,"本机数据","客户、产品、进货、考核规则、纯销、兑现、公司结算、转账、旧单据和偏好保存在本机。卸载应用会清除应用私有数据。")}
+            item {ReadingCard(Lucide.Lock,"设备与访问","敏感自定义字段加密保存，查看时需要系统锁屏验证。普通业务数据和本地凭证未整库加密。")}
+            item {ReadingCard(Lucide.CloudQueue,"导出与备份","表格以明文导出。文件写入你选择的位置，云盘目录可能自动同步。启用 WebDAV 后，加密备份会上传至指定服务器。关闭自动备份后，已有备份仍会保留。")}
+            item {ReadingCard(Lucide.SystemUpdate,"版本更新","检查更新时会访问 GitHub，确认后才下载安装包。更新请求不包含业务数据。")}
         }else{
-            item {ReadingCard(Icons.Outlined.Code,"开源组件","Medtrack 使用 Kotlin、AndroidX、Jetpack Compose、Material 3、Room、Dagger Hilt、OkHttp、Okio 和 kotlinx.coroutines 等开源组件。")}
+            item {ReadingCard(Lucide.Code,"开源组件","Medtrack 使用 Kotlin、AndroidX、Jetpack Compose、Material 3、Room、Dagger Hilt、OkHttp、Okio 和 kotlinx.coroutines 等开源组件。")}
+            item {ReadingCard(Lucide.Code,"Mochi Compose · Capsule","Mochi Compose 0.2.0 © 2026 mochi-compose contributors，Capsule 2.1.3 © Kyant0。采用 Apache 2.0 许可，部分源码经适配。")}
+            item {ReadingCard(Lucide.Info,"Lucide · Feather",remember(ctx){ctx.assets.open("Lucide-LICENSE.txt").bufferedReader().use {it.readText()}})}
             item {SectionLabel("许可原文")}
             item {Paper {
                 Text("Apache License 2.0",style=MaterialTheme.typography.titleMedium)

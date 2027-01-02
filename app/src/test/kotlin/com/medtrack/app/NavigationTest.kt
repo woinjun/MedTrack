@@ -14,10 +14,27 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+// Real path operations are needed for pointer hit tests inside continuous G2 outlines.
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29, 35], qualifiers = "w412dp-h892dp", application = Application::class)
 class NavigationTest {
     @get:Rule val compose = createComposeRule()
+    @Test @Config(qualifiers = "w320dp-h600dp")
+    fun largeFontOnCompactWidth() {
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, 1.5f)) {
+                MedTrackTheme(ThemeMode.DARK) { MedTrackApp(MainState(loaded=true), {}) }
+            }
+        }
+        compose.waitUntil(10000){compose.onNodeWithTag("tab_3").isDisplayed()}
+        for (i in 0..3) compose.onNodeWithTag("tab_$i").assertIsDisplayed().performClick().assertIsSelected()
+        compose.onNodeWithTag("settings").performClick()
+        compose.onNodeWithText("深色").assertIsDisplayed()
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("版本与关于"))
+        compose.onNodeWithText("版本与关于").assertIsDisplayed()
+    }
     @Test fun swipeKeepsAddAboveNavigationAndSettingsAtTopRight() {
         compose.setContent { MedTrackTheme(ThemeMode.DARK) { MedTrackApp(MainState(loaded = true), {}) } }
         compose.waitUntil(10000){compose.onNodeWithTag("tab_1").isDisplayed()}

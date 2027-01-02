@@ -6,8 +6,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -27,7 +25,7 @@ import androidx.compose.ui.draw.clip
 internal fun Sheet(title:String,close:()->Unit,content:@Composable ColumnScope.()->Unit){
     ModalBottomSheet(close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=MaterialTheme.colorScheme.surface,dragHandle=null){
         Column(Modifier.fillMaxWidth().imePadding().padding(16.dp),verticalArrangement=sectionSpacing){
-            Strip(title){IconButton(close){Icon(Icons.Outlined.Close,"关闭")}}
+            Strip(title){IconButton(close){Icon(Lucide.Close,"关闭")}}
             content()
         }
     }
@@ -49,8 +47,8 @@ internal fun Catalog(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
     Page("产品管理",back,order){
         item {ManagementSearch("搜索产品",search){search=it}}
         if(deleted || products.any {!it.active})item {Segments(listOf("在用","已删除"),if(deleted)1 else 0){deleted=it==1}}
-        item {Strip("产品 · "+visible.size){Button({go("product")}){Icon(Icons.Outlined.Add,null);Text("新增产品")}}}
-        item {Strip(if(d.mode.purchases)"当月纯销" else "当月销量"){TextButton({open=true}){Icon(Icons.Outlined.DateRange,null);Text("  "+YearMonth.parse(month).cn())}}}
+        item {Strip("产品 · "+visible.size){Button({go("product")}){Icon(Lucide.Add,null);Text("新增产品")}}}
+        item {Strip(if(d.mode.purchases)"当月纯销" else "当月销量"){TextButton({open=true}){Icon(Lucide.DateRange,null);Text("  "+YearMonth.parse(month).cn())}}}
         if(visible.isEmpty())item {Caption(if(deleted)"没有匹配的已删除产品" else "没有匹配的在用产品")}
         items(order.rows,key={it.id}){p->order.Cell(this,p.id){
             val q=totals[p.id]?:ProductVolume(p.id,0,0)
@@ -58,14 +56,14 @@ internal fun Catalog(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
                 Row(Modifier.fillMaxWidth().heightIn(min=listRowHeight).padding(start=14.dp,end=4.dp,top=9.dp,bottom=9.dp),verticalAlignment=Alignment.CenterVertically){
                         Box {
                             Icon(p.symbol,null,Modifier.background(MaterialTheme.colorScheme.primary,paperShape).padding(7.dp).size(22.dp),tint=Color.White)
-                            if(p.id==d.current?.id)Icon(Icons.Outlined.Check,"已选",Modifier.align(Alignment.BottomEnd).offset(3.dp,3.dp).background(Color(0xff108664),androidx.compose.foundation.shape.CircleShape).padding(2.dp).size(14.dp),tint=Color.White)
+                            if(p.id==d.current?.id)Icon(Lucide.Check,"已选",Modifier.align(Alignment.BottomEnd).offset(3.dp,3.dp).background(Color(0xff108664),androidx.compose.foundation.shape.CircleShape).padding(2.dp).size(14.dp),tint=Color.White)
                         }
                         Column(Modifier.weight(1f).padding(horizontal=9.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
                             Text(p.full+" · "+p.unit,fontWeight=FontWeight.SemiBold)
                             Caption("医院 "+displayQty(q.hospital)+" · 药店 "+displayQty(q.shop))
                         }
                         Text(displayQty(q.hospital+q.shop)+" "+p.unit,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
-                        IconButton({go("productEdit/"+p.id)}){Icon(Icons.Outlined.Edit,"编辑"+p.name,Modifier.size(19.dp))}
+                        IconButton({go("productEdit/"+p.id)}){Icon(Lucide.Edit,"编辑"+p.name,Modifier.size(19.dp))}
                     }
             }}
         }
@@ -144,7 +142,7 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
     }){
         if(id.isNotEmpty())item {
             LineWithAction(p.name,"产品资料 · "+p.unit,"",p.symbol,{expanded=!expanded}){
-                Icon(if(expanded)Icons.Outlined.ExpandLess else Icons.Outlined.ChevronRight,"产品资料")
+                Icon(if(expanded)Lucide.ExpandLess else Lucide.ChevronRight,"产品资料")
             }
         }
         if(expanded)item {Paper {
@@ -170,7 +168,7 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
         if(prices.isEmpty())item {Caption("请设置每"+p.unit+"的兑现价和生效月份。")}
         items(prices){r->
             Line(r.start.take(7)+" 至 "+if(r.end=="9999-12-31")"长期" else r.end.take(7),if(r.start.endsWith("-01") && r.end==YearMonth.parse(r.end.take(7)).atEndOfMonth().toString())"" else r.start+" 至 "+r.end,
-                displayMoney(r.cents)+" / "+p.unit,Icons.Outlined.Event){editing=r}
+                displayMoney(r.cents)+" / "+p.unit,Lucide.Event){editing=r}
         }
         prices.forEachIndexed {i,r->
             val next=prices.getOrNull(i+1)
@@ -209,8 +207,8 @@ private fun PriceEditor(r:ProductRate,unit:String,back:()->Unit,save:(ProductRat
         item {Paper {
             Input("兑现价（元 / $unit）",value,decimals=2){value=it}
             Segments(listOf("长期有效","仅当月","指定区间"),type){type=it}
-            Selector("生效月份",YearMonth.parse(start).cn(),Icons.Outlined.DateRange){month=1}
-            if(type==2)Selector("截止月份",YearMonth.parse(end).cn(),Icons.Outlined.DateRange){month=2}
+            Selector("生效月份",YearMonth.parse(start).cn(),Lucide.DateRange){month=1}
+            if(type==2)Selector("截止月份",YearMonth.parse(end).cn(),Lucide.DateRange){month=2}
             Caption("新价格覆盖所选月份，已入账的销量保留原单价。临时调价请使用「添加兑现价」。")
         }}
         item {Button({save(r.copy(start="$start-01",end=finish,cents=price))},Modifier.fillMaxWidth(),enabled=price>0 && "$start-01"<=finish){Text("确定")}}

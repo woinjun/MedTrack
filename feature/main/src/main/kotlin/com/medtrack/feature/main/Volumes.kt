@@ -3,12 +3,9 @@ package com.medtrack.feature.main
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
+import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,9 +48,9 @@ internal fun Months(period:String,range:Boolean=false,close:()->Unit,minimum:Str
     AlertDialog(close,title={Text(when {range->"选择日期";minimum!=null->"结束月份";maximum!=null->"开始月份";else->"选择月份"})},
         text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(6.dp)){
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically){
-                IconButton({year--},enabled=year>1900){Icon(Icons.Outlined.Remove,"上一年")}
+                IconButton({year--},enabled=year>1900){Icon(Lucide.Remove,"上一年")}
                 Text("$year 年",fontWeight=FontWeight.Bold)
-                IconButton({year++},enabled=year<9999){Icon(Icons.Outlined.Add,"下一年")}
+                IconButton({year++},enabled=year<9999){Icon(Lucide.Add,"下一年")}
             }
             repeat(3){i->Row(horizontalArrangement=Arrangement.spacedBy(4.dp)){
                 repeat(4){j->
@@ -84,7 +81,7 @@ internal fun Months(period:String,range:Boolean=false,close:()->Unit,minimum:Str
                     add("本月" to YearMonth.now().toString());add("上月" to YearMonth.now().minusMonths(1).toString())
                 }
                 for((label,value) in quick){
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(9.dp)).background(MaterialTheme.colorScheme.primary.copy(.09f))
+                    Box(Modifier.weight(1f).clip(MochiRoundedRectangle(9.dp)).background(MaterialTheme.colorScheme.primary.copy(.09f))
                         .clickable {choose(if(value.length==10)value+"/"+value else value)}.heightIn(min=48.dp),contentAlignment=Alignment.Center){
                         Text(label,fontSize=14.sp,color=MaterialTheme.colorScheme.primary)
                     }
@@ -256,7 +253,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                 Strip("期间"+label){
                     TextButton({choosing=true},colors=ButtonDefaults.textButtonColors(contentColor=LocalContentColor.current),
                         contentPadding=PaddingValues(0.dp)){
-                        Text(periodLabel(period),Modifier.background(MaterialTheme.colorScheme.surface.copy(.68f),RoundedCornerShape(12.dp)).padding(12.dp,6.dp),fontSize=14.sp)
+                        Text(periodLabel(period),Modifier.background(MaterialTheme.colorScheme.surface.copy(.68f),MochiRoundedRectangle(12.dp)).padding(12.dp,6.dp),fontSize=14.sp)
                     }
                 }
                 VolumeNumber(total)
@@ -297,7 +294,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
                             OutlinedButton({popup=1}){Text(if(byDept)"按科室 ▾" else "按客户 ▾")}
                             IconButton({popup=2}){
                                 BadgedBox(badge={if(filter.isNotEmpty())Badge(containerColor=MaterialTheme.colorScheme.primary)}){
-                                    Icon(Icons.Outlined.FilterList,"筛选",tint=if(filter.isEmpty())MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+                                    Icon(Lucide.FilterList,"筛选",tint=if(filter.isEmpty())MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
                                 }
                             }
                         }
@@ -361,7 +358,7 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
         containerColor=MaterialTheme.colorScheme.background,
         topBar={TopAppBar(title={Text(if(view==report)"业绩详情" else label+"明细")},
             colors=TopAppBarDefaults.topAppBarColors(containerColor=androidx.compose.ui.graphics.Color.Transparent,scrolledContainerColor=androidx.compose.ui.graphics.Color.Transparent),
-            navigationIcon={IconButton({up()}){Icon(Icons.AutoMirrored.Outlined.ArrowBack,"返回")}})}
+            navigationIcon={IconButton({up()}){Icon(Lucide.ArrowBack,"返回")}})}
     ){padding->content(Modifier.padding(padding))}
     if(choosing)Months(period,report!=Report.Performance,close={choosing=false}){period=it;choosing=false;mode=0;dept=null}
 }
