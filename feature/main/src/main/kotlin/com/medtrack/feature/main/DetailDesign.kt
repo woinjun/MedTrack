@@ -19,26 +19,24 @@ import kotlinx.coroutines.*
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 
 @Composable
-internal fun BadgeIcon(icon:ImageVector,large:Boolean=false,solid:Boolean=false){
-    val tint=when {
-        solid && icon===DoctorMark->Color(0xFF59669E)
-        solid && icon===HospitalMark->Color(0xFF305F91)
-        else->when(icon){
+internal fun BadgeIcon(icon:ImageVector,large:Boolean=false){
+    val colors=MaterialTheme.colorScheme
+    val dark=colors.surface.luminance()<.45f
+    val tint=when(icon){
         HospitalMark,PharmacyMark,DoctorMark,DepartmentMark -> markTint(icon)
-        Lucide.Inventory2,Lucide.Vaccines,Lucide.Medication -> Color(0xFF556BA3)
-        Lucide.Storage -> Color(0xFF148779)
-        Lucide.Tune,Lucide.Event -> Color(0xFF97602A)
-        Lucide.Info -> Color(0xFF687284)
-        else -> lake
-        }
+        Lucide.Inventory2,Lucide.Vaccines,Lucide.Medication -> if(dark)Color(0xFFB9C8FE) else Color(0xFF506898)
+        Lucide.Storage -> if(dark)Color(0xFF83DECE) else Color(0xFF157267)
+        Lucide.Tune,Lucide.Event -> if(dark)Color(0xFFF1BF89) else Color(0xFF89551F)
+        Lucide.Info -> colors.onSurfaceVariant
+        else -> colors.primary
     }
-    val medical=!solid && (icon===HospitalMark || icon===PharmacyMark || icon===DoctorMark || icon===DepartmentMark)
-    Box(Modifier.size(if(large)42.dp else 34.dp).background(if(medical)tint.copy(.12f) else tint,MochiRoundedRectangle(if(large)14.dp else 10.dp)),contentAlignment=Alignment.Center){
-        Icon(icon,null,Modifier.size(if(large)27.dp else 22.dp),tint=if(medical)tint else Color.White)
+    Box(Modifier.size(if(large)44.dp else 36.dp).background(tint.copy(if(dark).16f else .10f),MochiRoundedRectangle(if(large)15.dp else 12.dp)),contentAlignment=Alignment.Center){
+        Icon(icon,null,Modifier.size(if(large)26.dp else 21.dp),tint=tint)
     }
 }
 

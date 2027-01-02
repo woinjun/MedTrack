@@ -79,9 +79,9 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     val stock=remember(sales){sales?.inventory}?.collectAsStateWithLifecycle(Inventory())?.value?:Inventory()
     val overrides=sales?.productModes?.collectAsStateWithLifecycle(emptyList())?.value.orEmpty()
     var history by rememberSaveable {mutableStateOf("")}
-    val current=products.firstOrNull {it.id==history && !it.active}?.id
+    val current=remember(products,history,selected) { products.firstOrNull {it.id==history && !it.active}?.id
         ?:products.firstOrNull {it.id==selected && it.active}?.id
-        ?:products.firstOrNull {it.active}?.id.orEmpty()
+        ?:products.firstOrNull {it.active}?.id.orEmpty() }
     val records by remember(sales,current){
         sales?.records(current)?:kotlinx.coroutines.flow.flowOf(ProductRecords(current))
     }.collectAsStateWithLifecycle(null)
@@ -179,11 +179,12 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
     }}
 }
 
-private fun mainTabs(flow:Boolean,fees:Boolean)=buildList {
+@Composable
+private fun mainTabs(flow:Boolean,fees:Boolean)=remember(flow,fees) { buildList {
     add(MainTab.Board);add(MainTab.Sales)
     if(flow)add(MainTab.Orders)
     if(fees)add(MainTab.Balance)
-}
+} }
 
 @Composable
 internal fun AppDock(purchases:Boolean,selected:Int,preview:Boolean=false,fees:Boolean=true,onSelect:(Int)->Unit){
@@ -213,13 +214,14 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
     val d=LocalDesk.current
     val flow=mode.purchases || tracking
     val fees=d.fees.company || d.fees.payout
-    val entryLabels=buildMap {
+    val manualCredit=d.fees.company && d.funding?.manual==true
+    val entryLabels=remember(mode.purchases,manualCredit,d.fees.payout,tracking) { buildMap {
         put("sales","纯销录入")
         if(mode.purchases)put("purchase","进货录入")
-        if(d.fees.company && d.funding?.manual==true)put("credit","结算到账")
+        if(manualCredit)put("credit","结算到账")
         if(d.fees.payout)put("payment","兑现录入")
         if(tracking)put("stocktake","库存盘点")
-    }
+    } }
     val tabs=mainTabs(flow,fees)
     val pager = key(tabs){rememberPagerState(pageCount = { tabs.size })}
     val scope = rememberCoroutineScope()
@@ -276,16 +278,13 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
                         "sales"->Lucide.BarChart to colors.primary
                         "purchase"->Lucide.MoveToInbox to if(dark)Color(0xff6cd9c0) else Color(0xff00766b)
                         "stocktake"->Lucide.FactCheck to if(dark)Color(0xffcabaff) else Color(0xff6951bc)
-                        "payment"->Lucide.NorthEast to if(dark)Color(0xffffa6ad) else Color(0xffb8314c)
-                        else->Lucide.SouthWest to if(dark)Color(0xffffc072) else Color(0xffad5800)
+                        "payment"->Lucide.AccountBalanceWallet to if(dark)Color(0xffffa6ad) else Color(0xffb8314c)
+                        else->Lucide.Payments to if(dark)Color(0xffffc072) else Color(0xffad5800)
                     }
                     Card({showEntries=false;onEntry(route)},Modifier.fillMaxWidth().testTag("entry_"+route),shape=MochiRoundedRectangle(18.dp),colors=CardDefaults.cardColors(containerColor=ink.copy(.07f))) {
                         Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                             Box(Modifier.size(46.dp).background(ink.copy(.12f),MochiRoundedRectangle(14.dp)),contentAlignment=Alignment.Center){
-                                if(route=="credit" || route=="payment"){
-                                    Icon(Lucide.AccountBalanceWallet,null,Modifier.size(25.dp),tint=ink)
-                                    Icon(icon,null,Modifier.align(Alignment.BottomEnd).padding(2.dp).background(colors.surface,MochiRoundedRectangle(6.dp)).size(16.dp),tint=ink)
-                                }else Icon(icon,null,Modifier.size(26.dp),tint=ink)
+                                Icon(icon,null,Modifier.size(26.dp),tint=ink)
                             }
                             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
                                 Text(label,fontWeight=FontWeight.SemiBold,fontSize=16.sp,color=colors.onSurface)
@@ -302,7 +301,7 @@ private fun MainPages(sales: SalesRepository?, onSettings: () -> Unit, onEntry: 
 @Composable
 internal fun SettingLink(title:String,icon:ImageVector,detail:String="",external:Boolean=false,open:()->Unit){
     MochiListRow(title = title, subtitle = detail.ifBlank { null }, onClick = open,
-        leading = { BadgeIcon(icon,solid=true) }, trailing = {
+        leading = { BadgeIcon(icon) }, trailing = {
             Icon(if (external) Lucide.OpenInNew else Lucide.KeyboardArrowRight, null,
                 Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         })

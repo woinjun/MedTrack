@@ -12,7 +12,7 @@ Android 10 及以上 · 无需账号 · 按产品核算业绩，按终端盘点�
 ![Android 10 及以上](https://img.shields.io/badge/Android-10%2B-15836C)
 [![Android checks](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/woinjun/MedTrack/actions/workflows/ci.yml)
 
-**[下载 3.6.0 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v3.6.0/MedTrack-3.6.0.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)　 ·　[验证记录](docs/validation.md)
+**[下载 4.0.0 正式版 APK](https://github.com/woinjun/MedTrack/releases/download/v4.0.0/MedTrack-4.0.0.apk)**　 ·　[版本说明与校验文件](https://github.com/woinjun/MedTrack/releases/latest)　 ·　[使用手册](docs/guide.md)　 ·　[全部截图](docs/screens.md)　 ·　[验证记录](docs/validation.md)
 
 </div>
 
@@ -22,7 +22,16 @@ Android 10 及以上 · 无需账号 · 按产品核算业绩，按终端盘点�
 | :---: | :---: | :---: |
 | ![产品看板](docs/screenshots/home.png) | ![按医院查看纯销](docs/screenshots/sales.png) | ![核对医院未兑余额](docs/screenshots/balance.png) |
 
-## 3.6.0 · 看板、结算和档案管理
+## 4.0.0 · 界面与交互
+
+- 全局采用医疗蓝主题、连续圆角和 Lucide 线性图标，统一浅色与深色界面。
+- 底栏改为悬浮导航，保留快捷新增。兑现录入改用独立钱包图标，结算到账使用钞票图标。
+- 调整看板进度环、趋势图、设置分组及录入控件，优化大字体和键盘适配。
+- 复用月份、业绩目标和导航数据，减少重复计算与动画绘制开销。业务口径和数据库保持不变。
+
+[组件适配与许可说明](docs/mochi-ui.md)
+
+## 看板、结算和档案管理
 
 - 浅蓝看板保留完成率圆环。业务和管理列表使用统一基础行高，长名称与备注按需展开。
 - 在「设置 → 产品管理 → 编辑产品」维护公司结算价、到账方式、来源和终端。费用页直接查看收支、余额及待到账金额。

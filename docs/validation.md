@@ -1,3 +1,11 @@
+# Medtrack 4.0.0 验证记录
+
+- 185 项自动化测试通过，失败和跳过均为 0。Lint 无错误和警告。构建任务包括 testDebugUnitTest、:core:model:test、lintDebug、:app:assembleRelease。
+- Android 10 与 Android 15 模拟环境覆盖新增录入、业绩趋势、转账、备份恢复与动态导航，以及 320dp 宽度、150% 字号下的底栏与设置入口。页面截图使用模拟账本。
+- 与 3.6.0 对比，数据库、数据层、核心业务模型及权限列表未改动。安装包签名证书相同，包名 com.medtrack.app，版本码 39。已检查文件对齐、DEX 与关键类。
+- APK 共 9141970 字节，SHA-256 为 27bb2d1bca5c5cf2785cad26d219b9d7e2aa504d1b6e648cc59aed52f657c170。
+- 未在实体手机上实测覆盖安装、GPU 动画与第三方 WebDAV。升级前建议导出加密备份。预览版与正式版数据隔离。
+
 # Medtrack 3.6.0 验证记录
 
 - testDebugUnitTest、:core:model:test、lintDebug、:app:assembleRelease 通过。183 项测试，0 失败、0 跳过。Lint 0 错误、0 警告。
