@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
 import assert from 'node:assert/strict'
 
-const schema = JSON.parse(readFileSync(new URL('../core/database/schemas/com.medtrack.database.MedTrackDatabase/20.json', import.meta.url))).database
+const schema = JSON.parse(readFileSync(new URL('../core/database/schemas/com.medtrack.database.MedTrackDatabase/21.json', import.meta.url))).database
 const db = new DatabaseSync(':memory:')
 const sizes = { DirectoryItem:400, Product:50, Customer:1000, Sale:300000, Purchase:80000, BookEntry:100000, StockCount:20000 }
 for (const e of schema.entities) {

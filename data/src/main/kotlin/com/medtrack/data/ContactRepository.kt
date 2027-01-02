@@ -49,7 +49,7 @@ internal object Secrets {
 class DuplicateContact:Exception()
 
 @Singleton
-class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
+class ContactRepository @Inject constructor(internal val db:MedTrackDatabase) {
     private val dao=db.contacts()
     val people=dao.customers()
     val directory=dao.directory()
@@ -63,7 +63,7 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
         val lines=raw.lineSequence().withIndex().filter {it.value.isNotBlank()}.take(5002).toList()
         require(lines.size in 1..5001) {"请输入 1 至 5000 行客户资料"}
         val dir=directory.first().associateBy {it.id}
-        val existing=people.first()
+        val existing=people.first().filterNot {it.archived}
         val names=existing.mapTo(hashSetOf()){it.name}
         val keys=existing.mapTo(hashSetOf()){Triple(it.name,dir[it.hospital]?.name,dir[it.department]?.name.orEmpty())}
         val phones=existing.map {it.phone}.filter {it.isNotBlank()}.toHashSet()
@@ -96,7 +96,7 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
         val result=ContactBatch(rows,skipped,sameNames,drafts)
         if(approved!=null){
             require(result==approved) {"名单或档案已变化，请重新预览"}
-            val dictionary=dir.values.associateBy {Triple(it.kind,it.parent,it.name)}.toMutableMap()
+            val dictionary=dir.values.filter {it.active}.associateBy {Triple(it.kind,it.parent,it.name)}.toMutableMap()
             suspend fun resolve(kind:Kind,name:String,parent:String=""):String? {
                 if(name.isBlank())return null
                 val k=Triple(kind,parent,name)
@@ -127,7 +127,10 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
                 }) {"请选择关联医院"}
             }
             val conflict=dao.byName(item.kind,item.name.trim())
-            require(conflict==null || conflict.id==item.id) {if(conflict?.active==false)"同名终端已停用，请恢复使用" else "已有同名终端"}
+            if(conflict!=null && conflict.id!=item.id){
+                require(!conflict.active) {"已有同名终端"}
+                dao.save(conflict.copy(name=conflict.name+"（历史 "+conflict.id+"）"))
+            }
         }
         val old=dao.item(item.id)
         require(old==null || old.kind==item.kind && (item.kind==Kind.PHARMACY || old.parent==item.parent)) { "不能更换字典归属" }
@@ -173,7 +176,7 @@ class ContactRepository @Inject constructor(private val db:MedTrackDatabase) {
         val items=directory.first().toMutableList()
         suspend fun resolve(kind:Kind,text:String,parent:String=""):String? {
             val name=text.trim().ifBlank {return null}
-            val old=items.find {it.kind==kind && it.name==name && it.parent==parent}
+            val old=items.find {it.active && it.kind==kind && it.name==name && it.parent==parent}
             if(old!=null){require(old.active) {"该名称已停用"};return old.id}
             val item=DirectoryItem(kind=kind,name=name,parent=parent)
             saveItem(item)

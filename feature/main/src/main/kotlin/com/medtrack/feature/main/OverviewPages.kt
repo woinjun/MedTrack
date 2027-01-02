@@ -35,10 +35,10 @@ internal fun SummaryCard(kind:SummaryKind,content:@Composable ColumnScope.()->Un
     val shades=remember(kind,colors.surface,dark){
         when(kind){
             SummaryKind.Trend->SolidColor(colors.surface)
-            SummaryKind.BoardBalance->SolidColor(if(dark)Color(0xFF1D395C) else Color(0xFFDCEAFF))
-            SummaryKind.Balance->Brush.linearGradient(if(dark)listOf(Color(0xFF262C4B),Color(0xFF353F67)) else listOf(Color(0xFFEAEDFF),Color(0xFFD8DFFD)))
-            SummaryKind.Purchase,SummaryKind.Inventory->Brush.linearGradient(if(dark)listOf(Color(0xFF123041),Color(0xFF174C60)) else listOf(Color(0xFFE0F7FB),Color(0xFFC3E9F5)))
-            else->Brush.linearGradient(if(dark)listOf(Color(0xFF162F50),Color(0xFF204976)) else listOf(Color(0xFFE4F2FF),Color(0xFFCDE5FF)))
+            SummaryKind.BoardBalance->if(dark)SolidColor(Color(0xFF1D395C)) else Brush.linearGradient(listOf(Color(0xFFC0D4FF),Color(0xFFA6BFFF)))
+            SummaryKind.Balance->Brush.linearGradient(if(dark)listOf(Color(0xFF262C4B),Color(0xFF353F67)) else listOf(Color(0xFFD1D6FF),Color(0xFFABB6F9)))
+            SummaryKind.Purchase,SummaryKind.Inventory->Brush.linearGradient(if(dark)listOf(Color(0xFF123041),Color(0xFF174C60)) else listOf(Color(0xFFB6EDEE),Color(0xFF7DCFDB)))
+            else->Brush.linearGradient(if(dark)listOf(Color(0xFF162F50),Color(0xFF204976)) else listOf(Color(0xFFC4E0FF),Color(0xFF8FBEFE)))
         }
     }
     // Keep one baseline for overview cards. Let large accessibility text expand instead of clipping.

@@ -114,6 +114,15 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
     val names=desk.names
     fun label(key:String?)=names[key]?:"未设置"
     val c=rows.find { it.id==id }
+    // Observe the committed row outside the sheet, which can leave composition before
+    // the transaction continuation runs (including deletion of a customer without bills).
+    val wasActive=remember(id){mutableStateOf(false)}
+    if(path=="detail/{id}"){
+        LaunchedEffect(id,c?.archived){
+            if(c!=null && !c.archived)wasActive.value=true
+            else if(wasActive.value)back()
+        }
+    }
     if(id!=null && c==null) { Page("客户档案",back) { item { Text("此档案已不存在") } }; return }
     when(path) {
         "customers" -> CustomerDirectory(rows,dict,false,back,{go("customer")}){go("detail/"+it)}
@@ -130,10 +139,10 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                         if(c.phone.isNotBlank()) Text(c.phone.mask())
                         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                             if(!c.archived)FilledTonalButton({go("edit/"+c.id)},Modifier.weight(1f)) {Text("编辑")}
-                            val ink=if(c.archived)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                            Button({action=if(c.archived)"恢复" else "删除"},Modifier.weight(1f),
+                            val ink=MaterialTheme.colorScheme.error
+                            if(!c.archived)Button({action="删除"},Modifier.weight(1f),
                                 colors=ButtonDefaults.buttonColors(containerColor=ink.copy(.09f),contentColor=ink)){
-                                Text(if(c.archived)"恢复医生" else "删除")
+                                Text("删除")
                             }
                         }
                     }}
@@ -178,10 +187,7 @@ internal fun ContactsScreen(repo:ContactRepository,path:String,id:String?,go:(St
                         }
                     }}
                 }
-                if(action.isNotBlank()) AlertDialog({action=""},title={Text(action+"这份档案？")},
-                    text={Text(if(c.archived)"恢复「${c.name}」后，可继续录入业务。" else "「${c.name}」无业务记录时将永久删除。有关联账目的客户会移出在册名单，保留历史记录与余额，可从已删除名单恢复。")},
-                    confirmButton={TextButton({action="";submit {if(c.archived)repo.archive(c) else repo.removeProfile(c);back()}}) { Text("确认"+action) }},
-                    dismissButton={TextButton({action=""}) { Text("取消") }})
+                if(action.isNotBlank())RemovalSheet(repo,c.id,c.name,false,{action=""}){action=""}
             } else {
                 val initial=remember { c?:Customer() }
                 var person by remember { mutableStateOf(initial) }

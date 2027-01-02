@@ -86,8 +86,8 @@ private data class Receipt(val title:String,val affiliation:String,val product:S
             text(amount,64+416*i,281,if(amount.length>16)24 else 36,-1,width=392)
         }
         text(if(data.missing>0)"含 "+data.missing+" 笔待定价，余额仅含已定价款项" else if(partial)"已选明细 · 余额按完整账本计算" else "个人对账单 · 销量按区间结束日入账",44,361,24,muted)
-        val inks=intArrayOf(0xff096540.toInt(),0xffa32a40.toInt(),0xff804900.toInt())
-        val fills=intArrayOf(0xffd9f6ea.toInt(),0xffffe4e8.toInt(),0xffffedba.toInt())
+        val inks=intArrayOf(0xff096540.toInt(),0xffa32a40.toInt(),0xff804900.toInt(),0xff194275.toInt())
+        val fills=intArrayOf(0xffd9f6ea.toInt(),0xffffe4e8.toInt(),0xffffedba.toInt(),0xffdceaff.toInt())
         page.forEachIndexed {i,row->
             val y=384+i*114
             paint.color=if(row.summary)fills[row.kind] else android.graphics.Color.WHITE
@@ -149,7 +149,7 @@ internal fun Statement(id:String,repo:SalesRepository,back:()->Unit){
     val now=YearMonth.now()
     var first by rememberSaveable {mutableStateOf(now.withMonth(1).toString())}
     var last by rememberSaveable {mutableStateOf(now.toString())}
-    var kinds by remember {mutableStateOf(setOf(0,1,2))}
+    var kinds by remember {mutableStateOf(setOf(0,1,2,3))}
     var names by rememberSaveable {mutableStateOf(false)}
     var modal by remember {mutableIntStateOf(0)}
     var busy by remember {mutableStateOf(false)}
@@ -169,14 +169,14 @@ internal fun Statement(id:String,repo:SalesRepository,back:()->Unit){
         value=withContext(Dispatchers.Default){
             val data=list.statement(from,to,showKinds)
             val rows=buildList {
-                data.events.groupBy {it.label}.toSortedMap(compareBy {listOf("纯销","兑现","转入","转出").indexOf(it)}).forEach {(label,group)->
+                data.events.groupBy {it.label}.toSortedMap(compareBy {listOf("纯销","兑现","转入","转出","余额调整").indexOf(it)}).forEach {(label,group)->
                     val kind=group.first().kind
                     add(PrintRow(kind,label+"合计",group.size.toString()+" 笔"+if(kind==0)" · "+displayQty(group.sumOf {it.sale!!.quantity})+p.unit else "",
                         if(group.any {it.change==null})"含待定价" else displayMoney(kotlin.math.abs(group.sumOf {it.change!!})),summary=true))
                     for(e in group)add(PrintRow(kind,label,e.description(d,p,showNames),e.change?.let {(if(it<0)"−" else "+")+displayMoney(kotlin.math.abs(it))}?:"待定价"))
                 }
             }
-            Receipt(d.name(id),d.info(id),p.full,if(first==last)first else first+" 至 "+last,data,showKinds.size<3,rows)
+            Receipt(d.name(id),d.info(id),p.full,if(first==last)first else first+" 至 "+last,data,list.any {it.kind !in showKinds},rows)
         }
     }}
     fun export(share:Boolean){
@@ -213,7 +213,7 @@ internal fun Statement(id:String,repo:SalesRepository,back:()->Unit){
                 }
             }
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
-                listOf("纯销","兑现","转账").forEachIndexed {i,t->FilterChip(i in kinds,{kinds=if(i in kinds)kinds-i else kinds+i},{Text(t)})}
+                (if(events.orEmpty().any {it.kind==3})listOf("纯销","兑现","转账","调整") else listOf("纯销","兑现","转账")).forEachIndexed {i,t->FilterChip(i in kinds,{kinds=if(i in kinds)kinds-i else kinds+i},{Text(t)})}
             }
             if(2 in kinds)Strip("显示转账对象姓名"){Switch(names,{names=it})}
             Caption("区间与整月销量按结束日入账，余额按完整账本计算。")

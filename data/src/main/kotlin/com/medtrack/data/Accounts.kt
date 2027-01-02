@@ -64,7 +64,7 @@ fun Accounts.book(id:String,activity:List<ActivityRow>,entries:List<BookEntry>,d
         income+=credit.cents
         if(details)rows+=Movement(credit.day,credit.cents,credit.note.ifBlank {"公司到账"},credit)
     }
-    for(entry in entries)if(entry.product==id && entry.recipient==null && entry.date.take(7)>=start.month){
+    for(entry in entries)if(!entry.adjustment && entry.product==id && entry.recipient==null && entry.date.take(7)>=start.month){
         spent+=entry.cents
         if(details)rows+=Movement(entry.date,-entry.cents,"兑现 · "+entry.method)
     }

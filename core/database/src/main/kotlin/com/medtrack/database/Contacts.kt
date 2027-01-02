@@ -62,7 +62,7 @@ interface ContactDao {
     @Query("SELECT * FROM DirectoryItem WHERE kind=:kind AND name=:name LIMIT 1") suspend fun byName(kind:Kind,name:String):DirectoryItem?
     @Query("SELECT * FROM FieldDefinition ORDER BY position,name") suspend fun fields():List<FieldDefinition>
     @Query("SELECT COUNT(*) FROM FieldValue WHERE fieldId=:id") suspend fun uses(id:String):Int
-    @Query("SELECT COUNT(*) FROM Customer WHERE id!=:id AND (name=:name OR (:phone!='' AND phone=:phone))")
+    @Query("SELECT COUNT(*) FROM Customer WHERE archived=0 AND id!=:id AND (name=:name OR (:phone!='' AND phone=:phone))")
     suspend fun duplicates(id:String,name:String,phone:String):Int
     @Upsert suspend fun save(item:DirectoryItem)
     @Upsert suspend fun save(field:FieldDefinition)

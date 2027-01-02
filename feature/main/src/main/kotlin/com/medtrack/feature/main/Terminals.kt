@@ -27,7 +27,7 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
     var query by rememberSaveable{mutableStateOf("")}
     var edit by remember {mutableStateOf<DirectoryItem?>(null)}
     var status by remember {mutableStateOf<DirectoryItem?>(null)}
-    val list=d.directory.filter {it.visibleTerminal && it.kind==kind && (it.name.matchesSearch(query) || kind==Kind.PHARMACY && it.hospitalIds.any {id->d.names[id].orEmpty().matchesSearch(query)})}.sortedByDescending {it.active}
+    val list=d.directory.filter {it.active && it.visibleTerminal && it.kind==kind && (it.name.matchesSearch(query) || kind==Kind.PHARMACY && it.hospitalIds.any {id->d.names[id].orEmpty().matchesSearch(query)})}
     val clientCounts=remember(d.people){d.people.asSequence().filterNot {it.archived}.groupingBy {it.hospital}.eachCount()}
     val storeCounts=remember(d.directory){d.directory.asSequence()
         .filter {it.visibleTerminal && it.kind==Kind.PHARMACY && it.active}
@@ -48,30 +48,13 @@ internal fun TerminalManager(repo:ContactRepository,initial:Kind,back:()->Unit){
                 val stores=storeCounts[row.id]?:0
                 "$clients 位客户"+if(d.mode.channels)" · $stores 家药店" else ""
             }
-            val subtitle=listOfNotNull(info,if(!row.active)"已停用" else null).joinToString(" · ")
-            LineWithAction(row.name,subtitle,"",kind.terminalIcon,{edit=row}){
+            LineWithAction(row.name,info,"",kind.terminalIcon,{edit=row}){
                 IconButton({status=row}){Icon(Icons.Outlined.MoreHoriz,row.name+"管理选项",tint=MaterialTheme.colorScheme.onSurfaceVariant)}
             }
         }
         }
     }
-    status?.let {row->
-        val action=(if(row.active)"停用" else "恢复")+row.kind.terminalLabel
-        val scope=rememberCoroutineScope()
-        var busy by remember(row){mutableStateOf(false)}
-        var error by remember(row){mutableStateOf("")}
-        AlertDialog({if(!busy)status=null},title={Text(action)},text={
-            Text(error.ifEmpty {if(row.active)"停用「"+row.name+"」后，录入时将无法选择该终端。历史账目会保留。" else "恢复「"+row.name+"」后可重新选择该终端。"})
-        },confirmButton={TextButton({
-            busy=true
-            scope.launch {
-                try {repo.saveItem(row.copy(active=!row.active));status=null}
-                catch(e:CancellationException){throw e}
-                catch(_:Exception){error="操作失败，请重试"}
-                finally {busy=false}
-            }
-        },enabled=!busy){Text(action)}},dismissButton={TextButton({status=null},enabled=!busy){Text("取消")}})
-    }
+    status?.let {row->RemovalSheet(repo,row.id,row.name,true,{status=null}){status=null}}
     edit?.let {row->
         val exists=d.directory.any {it.id==row.id}
         var links by remember(row){mutableStateOf(row.hospitalIds)}

@@ -367,7 +367,8 @@ internal fun Volume(report:Report,initial:String,go:(String)->Unit,active:Boolea
 }
 
 @Composable
-internal fun Doctor(id:String,go:(String)->Unit,back:()->Unit){
+internal fun Doctor(id:String,go:(String)->Unit,back:()->Unit,contacts:ContactRepository?){
+    var clearing by remember {mutableStateOf(false)}
     val d=LocalDesk.current
     val p=d.current
     val events by produceState<List<Pair<LedgerEvent,Long>>>(emptyList(),id,d.rows,d.rates,d.bills){
@@ -377,6 +378,7 @@ internal fun Doctor(id:String,go:(String)->Unit,back:()->Unit){
         }
     }
     var filter by rememberSaveable(id,p?.id){mutableIntStateOf(0)}
+    if(clearing && contacts!=null)RemovalSheet(contacts,id,d.name(id),false,{clearing=false}){clearing=false}
     Page("个人账本",back,actions={ShareAction {go("statement/"+id)}}){
         if(p==null){item {EmptyProducts(go)};return@Page}
         item {SummaryCard(SummaryKind.Detail) {
@@ -386,6 +388,9 @@ internal fun Doctor(id:String,go:(String)->Unit,back:()->Unit){
             val v=d.balances[id]?:Position()
             Text("应兑现 "+displayMoney(v.due)+"    已兑现 "+displayMoney(v.paid),color=hint)
         }}
+        if(d.doctors[id]?.archived==true && contacts!=null && d.left(id)!=0L)item {
+            OutlinedButton({clearing=true},Modifier.fillMaxWidth()){Text("处理历史余额")}
+        }
         if(d.doctors[id]?.archived==false && p.active)item {Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
             listOf("录销量" to "sales","记兑现" to "payment","转余额" to "move").take(if(d.fees.payout)3 else 1).forEach {(label,path)->
                 OutlinedButton({go("$path/$id")},Modifier.weight(1f),enabled=path!="move" || d.left(id)>0){Text(label)}
@@ -395,8 +400,8 @@ internal fun Doctor(id:String,go:(String)->Unit,back:()->Unit){
         val shown=if(filter==0)events else events.filter {it.first.kind+1==filter}
         if(shown.isEmpty())item {Caption("暂无记录")}
         items(shown,key={it.first.id}){(e,total)->
-            val ink=listOf(Color(0xff00623c),Color(0xffa01c32),Color(0xff784000))[e.kind]
-            val bg=listOf(Color(0xffd6f9e9),Color(0xffffe4e7),Color(0xffffedb1))[e.kind]
+            val ink=listOf(Color(0xff00623c),Color(0xffa01c32),Color(0xff784000),Color(0xff194275))[e.kind]
+            val bg=listOf(Color(0xffd6f9e9),Color(0xffffe4e7),Color(0xffffedb1),Color(0xffdceaff))[e.kind]
             CompositionLocalProvider(LocalContentColor provides ink){
                 Column(Modifier.fillMaxWidth().clip(paperShape).background(bg).clickable {go("record/"+(if(e.kind==0)"sale" else "bill")+"/"+e.id)}.padding(16.dp),verticalArrangement=Arrangement.spacedBy(5.dp)){
                     Strip(e.label){Text(e.change?.let {(if(it>=0)"+" else "−")+displayMoney(kotlin.math.abs(it))}?:"待定价",fontWeight=FontWeight.Bold)}

@@ -55,22 +55,18 @@ internal fun Catalog(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
         items(order.rows,key={it.id}){p->order.Cell(this,p.id){
             val q=totals[p.id]?:ProductVolume(p.id,0,0)
             Surface(onClick={d.select(p.id)},shape=paperShape,modifier=Modifier.fillMaxWidth()){
-                Column(Modifier.padding(start=14.dp,end=6.dp,top=8.dp,bottom=14.dp)){
-                    Row(verticalAlignment=Alignment.CenterVertically){
+                Row(Modifier.fillMaxWidth().heightIn(min=listRowHeight).padding(start=14.dp,end=4.dp,top=9.dp,bottom=9.dp),verticalAlignment=Alignment.CenterVertically){
                         Box {
-                            Icon(p.symbol,null,Modifier.background(MaterialTheme.colorScheme.primary,paperShape).padding(9.dp).size(22.dp),tint=Color.White)
+                            Icon(p.symbol,null,Modifier.background(MaterialTheme.colorScheme.primary,paperShape).padding(7.dp).size(22.dp),tint=Color.White)
                             if(p.id==d.current?.id)Icon(Icons.Outlined.Check,"已选",Modifier.align(Alignment.BottomEnd).offset(3.dp,3.dp).background(Color(0xff108664),androidx.compose.foundation.shape.CircleShape).padding(2.dp).size(14.dp),tint=Color.White)
                         }
-                        Text(p.full+" · "+p.unit,Modifier.weight(1f).padding(horizontal=9.dp),fontWeight=FontWeight.Bold)
-                        Text(displayQty(q.hospital+q.shop)+" "+p.unit,style=MaterialTheme.typography.titleMedium)
+                        Column(Modifier.weight(1f).padding(horizontal=9.dp),verticalArrangement=Arrangement.spacedBy(3.dp)){
+                            Text(p.full+" · "+p.unit,fontWeight=FontWeight.SemiBold)
+                            Caption("医院 "+displayQty(q.hospital)+" · 药店 "+displayQty(q.shop))
+                        }
+                        Text(displayQty(q.hospital+q.shop)+" "+p.unit,fontWeight=FontWeight.Bold,color=MaterialTheme.colorScheme.primary)
                         IconButton({go("productEdit/"+p.id)}){Icon(Icons.Outlined.Edit,"编辑"+p.name,Modifier.size(19.dp))}
                     }
-                    HorizontalDivider(Modifier.padding(vertical=8.dp))
-                    Row(Modifier.fillMaxWidth().padding(end=10.dp),horizontalArrangement=Arrangement.SpaceBetween){
-                        Caption("医院 "+displayQty(q.hospital)+" "+p.unit)
-                        Caption("药店 "+displayQty(q.shop)+" "+p.unit)
-                    }
-                }
             }}
         }
     }
@@ -131,9 +127,28 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
         return
     }
 
-    if(editing==null)Page(if(id=="")"新增产品" else "编辑产品",back){
-        item {Paper {
-            Text("产品资料",fontWeight=FontWeight.Bold)
+    var expanded by rememberSaveable(id){mutableStateOf(id.isEmpty() || !flags.company)}
+    if(editing==null)PageWithFooter(if(id=="")"新增产品" else "编辑产品",back,footer={
+        Button({if(!busy){busy=true;scope.launch(Dispatchers.Main.immediate) {
+            try {
+                val rule=if(!flags.company)null else funding.copy(price=parseAmount(companyPrice?:fallback,2),
+                    opening=if(initialRule==null)parseAmount(opening.removePrefix("-"),2)*(if(opening.startsWith("-"))-1 else 1) else 0)
+                repo.saveProfile(p.copy(unit=p.unit.trim()),prices,funding=rule?.takeUnless {it==initialRule?.copy(month=today,opening=0)})
+                back()
+            }
+            catch(e:IllegalArgumentException){error=e.message.orEmpty()}
+            catch(e:CancellationException){throw e}
+            catch(_:Exception){error="保存失败，请检查产品和单位是否重复"}
+            finally {busy=false}
+        }}},Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal=16.dp,vertical=8.dp).heightIn(min=48.dp),enabled=!busy){Text("保存产品")}
+    }){
+        if(id.isNotEmpty())item {
+            LineWithAction(p.name,"产品资料 · "+p.unit,"",p.symbol,{expanded=!expanded}){
+                Icon(if(expanded)Icons.Outlined.ExpandLess else Icons.Outlined.ChevronRight,"产品资料")
+            }
+        }
+        if(expanded)item {Paper {
+            if(id.isEmpty())Text("产品资料",fontWeight=FontWeight.Bold)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
                 glyphs.forEachIndexed {i,icon->
                     val selected=i==(p.glyph?:0)
@@ -167,18 +182,6 @@ internal fun Profile(repo:SalesRepository,id:String,back:()->Unit){
         }
         if(flags.company)item {FundingEditor(funding,initialRule==null,companyPrice?:fallback,opening,p.unit,
             {funding=it},{companyPrice=it},{opening=it})}
-        item {Button({if(!busy){busy=true;scope.launch(Dispatchers.Main.immediate) {
-            try {
-                val rule=if(!flags.company)null else funding.copy(price=parseAmount(companyPrice?:fallback,2),
-                    opening=if(initialRule==null)parseAmount(opening.removePrefix("-"),2)*(if(opening.startsWith("-"))-1 else 1) else 0)
-                repo.saveProfile(p.copy(unit=p.unit.trim()),prices,funding=rule?.takeUnless {it==initialRule?.copy(month=today,opening=0)})
-                back()
-            }
-            catch(e:IllegalArgumentException){error=e.message.orEmpty()}
-            catch(e:CancellationException){throw e}
-            catch(_:Exception){error="保存失败，请检查产品和单位是否重复"}
-            finally {busy=false}
-        }}},Modifier.fillMaxWidth(),enabled=!busy){Text("保存产品")}}
         if(id.isNotEmpty())item {
             TextButton({confirming=true},Modifier.fillMaxWidth(),enabled=!busy){Text(action,color=MaterialTheme.colorScheme.error)}
         }

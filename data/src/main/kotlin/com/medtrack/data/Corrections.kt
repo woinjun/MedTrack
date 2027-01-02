@@ -27,6 +27,7 @@ private suspend fun SalesRepository.logChange(id:String,product:String,created:L
 private const val stale="记录已更新，请返回重新打开"
 suspend fun SalesRepository.changeEntry(old:BookEntry,next:BookEntry?)=db.withTransaction {
     val dao=db.sales()
+    require(!old.adjustment)
     require(dao.entry(old.id)==old){stale}
     val edited=next?.copy(id=old.id,created=old.created)
     dao.removeEntry(old)

@@ -18,6 +18,94 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk=[29,35],application=Application::class)
 class V2Test {
+    @Test fun clearBalancesKeepsCashAndRestores()=runBlocking {
+        val ctx=ApplicationProvider.getApplicationContext<Application>()
+        val db=Room.inMemoryDatabaseBuilder(ctx,MedTrackDatabase::class.java).build()
+        try {
+            val dao=db.sales()
+            val contacts=ContactRepository(db)
+            val hospital=DirectoryItem(kind=Kind.HOSPITAL,name="医院")
+            contacts.saveItem(hospital)
+            val c=Customer(name="医生",hospital=hospital.id)
+            contacts.save(c,emptyMap(),false)
+            val day="2025-01-10"
+            for(p in listOf("A","B")){
+                dao.save(Product(id=p,name=p))
+                dao.add(Sale(batch=newId(),bucket=p,customer=c.id,product=p,channel="_",month="2025-01",day=day,
+                    hospital=hospital.id,department=null,hospitalName=hospital.name,departmentName="",quantity=10000,unit="盒",description="",note="",lockedPrice=8000))
+                dao.decide(SourceChoice(bucket=p,monthly=false))
+                dao.addEntry(BookEntry(product=p,customer=c.id,cents=if(p=="A")40000 else 90000,date=day,method="现金"))
+                db.accounts().save(FundingRule(p,"2025-01",false,1,1,8000))
+            }
+            val request=RemovalRequest(c.id)
+            val stale=contacts.previewRemoval(request)
+            dao.addEntry(BookEntry(product="A",customer=c.id,cents=100,date=day,method="现金"))
+            assertTrue(runCatching {contacts.applyRemoval(stale,RemovalPolicy.DELETE)}.isFailure)
+            assertEquals(false,db.contacts().customer(c.id)?.archived)
+            contacts.applyRemoval(contacts.previewRemoval(request),RemovalPolicy.CLEAR)
+            assertEquals(true,db.contacts().customer(c.id)?.archived)
+            val dir=File(ctx.filesDir,newId()).apply {mkdirs()}
+            val vault=Portable(db,dir)
+            val backup=vault.create("test-360-clear")
+            vault.clearBusiness()
+            vault.restore(backup.inputStream(),"test-360-clear",File(dir,"point"))
+            vault.audit()
+            for(p in listOf("A","B")){
+                val bills=dao.doctorBills(p,c.id)
+                val rows=dao.doctorSales(p,c.id)
+                val pos=positions(p,rows,emptyList(),bills).getValue(c.id)
+                assertEquals(0L,pos.left)
+                assertEquals(if(p=="A")40100L else 90000L,pos.paid)
+                assertEquals(1,bills.count {it.adjustment})
+                assertEquals(pos.paid,Accounts(rules=db.accounts().history(p)).book(p,emptyList(),bills).spent)
+                assertEquals(0L,ledger(c.id,p,rows,emptyList(),bills).sumOf {it.change!!})
+            }
+            assertEquals(3,dao.entryExport("2025-01-01","9999-12-31",true).size)
+        }finally{db.close()}
+    }
+
+    @Test fun terminalRemovalCombinations()=runBlocking {
+        val ctx=ApplicationProvider.getApplicationContext<Application>()
+        for(mask in 0..7){
+            val db=Room.inMemoryDatabaseBuilder(ctx,MedTrackDatabase::class.java).build()
+            try {
+                val repo=ContactRepository(db)
+                val dao=db.sales()
+                val a=db.contacts()
+                for(id in listOf("H","J"))repo.saveItem(DirectoryItem(id,Kind.HOSPITAL,name=id))
+                repo.saveItem(DirectoryItem("S",Kind.PHARMACY,"H","专属"))
+                repo.saveItem(DirectoryItem("T",Kind.PHARMACY,"H","共用",additionalHospitals="J"))
+                for(id in listOf("H","J"))repo.save(Customer(id=id,name=id,hospital=id),emptyMap(),false)
+                dao.save(Product(id="P",name="P"))
+                val day="2025-01-01"
+                val sale=Sale(batch=newId(),bucket="b",customer="H",product="P",channel="_",month="2025-01",day=day,
+                    hospital="H",department=null,hospitalName="H",departmentName="",quantity=1000,unit="盒",description="",note="",lockedPrice=8000)
+                dao.add(sale)
+                dao.add(sale.copy(id=newId(),bucket="s",outlet="专属",pharmacyId="S"))
+                dao.add(sale.copy(id=newId(),bucket="t",outlet="共用",pharmacyId="T",customer="J",hospital="J"))
+                for(id in listOf("b","s","t"))dao.decide(SourceChoice(bucket=id,monthly=false))
+                for(id in listOf("H","S","T"))dao.save(Purchase(product="P",hospital=id,date=day,monthly=false,quantity=2000))
+                dao.addEntry(BookEntry(product="P",customer="H",recipient="J",date=day,cents=100))
+                val doctors=mask and 1!=0
+                val stores=mask and 2!=0
+                val wipe=mask and 4!=0
+                val plan=repo.previewRemoval(RemovalRequest("H",true,doctors,stores))
+                assertEquals(1,plan.exclusive.size)
+                repo.applyRemoval(plan,if(wipe)RemovalPolicy.DELETE else RemovalPolicy.KEEP)
+                assertEquals(false,a.item("H")?.active)
+                assertEquals(!stores,a.item("S")?.active)
+                assertEquals(listOf("J"),a.item("T")?.hospitalIds)
+                assertEquals(true,a.item("T")?.active)
+                if(!doctors)assertNull(a.customer("H")?.hospital)
+                else assertTrue(a.customer("H")?.archived!=false)
+                assertEquals(if(wipe && doctors)0 else 1,dao.entries().first().size)
+                assertEquals(if(!wipe)3 else if(stores || doctors)1 else 2,dao.lines().first().size)
+                assertEquals(if(!wipe)3 else if(stores)1 else 2,dao.purchases().first().size)
+                assertNotNull(a.customer("J"))
+            }finally{db.close()}
+        }
+    }
+
     @Test fun reportsMatchCountedLedger()=runBlocking {
         val ctx=ApplicationProvider.getApplicationContext<Application>()
         val db=Room.inMemoryDatabaseBuilder(ctx,MedTrackDatabase::class.java).build()

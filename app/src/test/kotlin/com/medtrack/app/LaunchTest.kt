@@ -78,7 +78,6 @@ class LaunchTest {
         click("＋ 添加兑现价")
         compose.onNodeWithTag("兑现价（元 / 支）").performTextReplacement("80")
         click("确定")
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存产品"))
         compose.onNodeWithText("保存产品").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
         compose.waitUntil(10000) {compose.onNodeWithText("示例产品 · 支").isDisplayed()}
         back();back()
@@ -432,7 +431,6 @@ class LaunchTest {
         click("＋ 添加兑现价")
         compose.onNodeWithTag("兑现价（元 / 支）").performTextReplacement("40")
         click("确定")
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存产品"))
         click("保存产品")
         compose.waitUntil(10000){compose.onNodeWithText("产品乙 · 支").isDisplayed()}
         back();back()
@@ -448,13 +446,27 @@ class LaunchTest {
         createProduct()
         settings();click("业务管理")
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("结算管理"))
-        click("结算管理");back();back()
+        click("结算管理");back()
+        compose.waitUntil(10000){compose.onNodeWithText("客户管理").isDisplayed()}
+        back()
+        compose.waitUntil(10000){compose.onNodeWithTag("tab_3").isDisplayed()}
         compose.onNodeWithTag("tab_3").performClick()
-        click("结算");click("设置结算账户")
+        click("结算")
+        compose.onNodeWithText("设置结算账户").assertDoesNotExist()
+        settings();click("产品管理")
+        compose.onNodeWithContentDescription("编辑示例产品").performClick()
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("手动到账"))
+        compose.onNodeWithTag("结算价（元 / 支）").assertTextContains("80")
         click("手动到账")
-        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("保存产品"))
         click("保存产品")
+        compose.waitUntil(10000){compose.onNodeWithText("示例产品 · 支").isDisplayed()}
+        back()
+        compose.waitUntil(10000){compose.onNodeWithText("业务管理").isDisplayed()}
+        back()
+        compose.waitUntil(10000){compose.onNodeWithTag("tab_3").isDisplayed()}
+        compose.onNodeWithTag("tab_3").performClick()
+        compose.waitUntil(10000){compose.onNodeWithText("结算").isDisplayed()}
+        click("结算")
         click("登记到账")
         compose.onNodeWithTag("到账金额（元）").performTextReplacement("250")
         click("确认到账")

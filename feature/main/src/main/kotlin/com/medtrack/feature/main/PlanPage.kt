@@ -140,8 +140,8 @@ internal fun PlanPage(repo:SalesRepository,go:(String)->Unit,back:()->Unit){
         BackHandler {close()}
         Page("业绩管理",::close){
             item {Row(horizontalArrangement=Arrangement.spacedBy(8.dp)){
-                if(d.products.count {it.active}>1)Box(Modifier.weight(1f)){ProductPicker(!busy)}
-                Box(Modifier.weight(1f)){Line(YearMonth.parse(month).cn(),"","",Icons.Outlined.DateRange){if(!busy)calendar=true}}
+                if(d.products.count {it.active}>1)Box(Modifier.weight(1f)){ProductPicker(!busy,compact=true)}
+                Box(Modifier.weight(1f)){PlanSelector(YearMonth.parse(month).cn(),Icons.Outlined.DateRange){if(!busy)calendar=true}}
             }}
             item {Column(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xff203e78),Color(0xff2867ac))),paperShape).padding(16.dp),verticalArrangement=Arrangement.spacedBy(9.dp)){
                 CompositionLocalProvider(LocalContentColor provides Color.White){
@@ -209,5 +209,23 @@ private fun EditPlanGoal(title:String,unit:String,value:Long,back:()->Unit,save:
             Input("目标（"+unit+"）",input,decimals=3){input=it}
             Button({q?.let(save)},Modifier.fillMaxWidth(),enabled=q!=null && q<=1000000000000L){Text("确定")}
         }}
+    }
+}
+
+@Composable
+internal fun PlanSelector(text:String,icon:androidx.compose.ui.graphics.vector.ImageVector,action:()->Unit){
+    val scale=androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+    Surface(onClick=action,shape=paperShape,modifier=Modifier.fillMaxWidth().height(58.dp*scale)){
+        BoxWithConstraints(Modifier.fillMaxSize()){
+            val showIcon=maxWidth>=138.dp*scale
+            val narrow=maxWidth<166.dp*scale
+            Row(Modifier.fillMaxSize().padding(horizontal=if(narrow)6.dp else 10.dp),
+                horizontalArrangement=Arrangement.spacedBy(if(narrow)4.dp else 7.dp),verticalAlignment=Alignment.CenterVertically){
+                if(showIcon)Icon(icon,null,Modifier.size(if(narrow)18.dp else 21.dp),tint=MaterialTheme.colorScheme.primary)
+                Text(text,Modifier.weight(1f),maxLines=1,softWrap=false,fontSize=if(narrow)14.sp else 15.sp,
+                    fontWeight=FontWeight.SemiBold,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                Icon(Icons.Outlined.ChevronRight,null,Modifier.size(14.dp),tint=MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }

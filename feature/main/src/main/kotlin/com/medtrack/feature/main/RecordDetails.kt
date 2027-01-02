@@ -76,7 +76,7 @@ internal fun RecordPage(repo:SalesRepository,kind:String,id:String,go:(String)->
         }
         return
     }
-    val label=when {s!=null->"纯销";o!=null->"进货";b?.recipient!=null->"转账";else->"兑现"}
+    val label=when {s!=null->"纯销";o!=null->"进货";b?.adjustment==true->"余额调整";b?.recipient!=null->"转账";else->"兑现"}
     Page(label+"详情",back){
         item {Paper {
             Text(p.full,style=MaterialTheme.typography.titleMedium)
@@ -103,7 +103,7 @@ internal fun RecordPage(repo:SalesRepository,kind:String,id:String,go:(String)->
             Strip("录入时间"){Caption(time(created))}
             Strip("修改时间"){Caption(history.firstOrNull()?.let {time(it.changed)}?:"未修改")}
         }}
-        if(p.active)item {Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+        if(p.active && b?.adjustment!=true)item {Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
             FilledTonalButton({editing=true},Modifier.weight(1f),enabled=!busy){Text("编辑")}
             OutlinedButton({confirm=true},Modifier.weight(1f),enabled=!busy){Text("删除",color=MaterialTheme.colorScheme.error)}
         }}

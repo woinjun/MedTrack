@@ -81,7 +81,7 @@ internal fun Line(title:String,subtitle:String,value:String,icon:ImageVector,act
 }
 @Composable
 internal fun LineWithAction(title:String,subtitle:String,value:String,icon:ImageVector,action:()->Unit,trailing:@Composable ()->Unit){
-    Row(Modifier.fillMaxWidth().clip(paperShape).background(MaterialTheme.colorScheme.surface).clickable(onClick=action).padding(horizontal=14.dp,vertical=if(subtitle.isBlank())10.dp else 13.dp),
+    Row(Modifier.fillMaxWidth().clip(paperShape).background(MaterialTheme.colorScheme.surface).clickable(onClick=action).heightIn(min=listRowHeight).padding(horizontal=14.dp,vertical=10.dp),
         verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
         BadgeIcon(icon)
         Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(3.dp)){
@@ -147,6 +147,8 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
     val policy=d.modes.mode(period).resolve(d.rules.policy(p?.id.orEmpty(),period))
     val title=if(now==YearMonth.now())"本月业绩" else "月度业绩"
     val target=d.plan.totals[now.toString()]
+    val dark=MaterialTheme.colorScheme.background.luminance()<.45f
+    val ink=if(dark)Color.White else Color(0xFF153E74)
     val amounts=d.monthly
     val q=amounts[period]?:0L
     val ratio=target?.takeIf {it>0}?.let {q.toFloat()/it}
@@ -155,12 +157,12 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
         if(p==null){item {EmptyProducts(go)};return@LazyColumn}
         if(d.products.count {it.active}>1)item {ProductPicker()}
         item {
-            Column(Modifier.fillMaxWidth().testTag("primary-performance").heightIn(min=244.dp).background(Brush.linearGradient(listOf(Color(0xFF203E78),Color(0xFF2663A8))),RoundedCornerShape(22.dp)).padding(horizontal=18.dp,vertical=12.dp)) {
-                CompositionLocalProvider(LocalContentColor provides Color.White) {
+            Column(Modifier.fillMaxWidth().testTag("primary-performance").heightIn(min=244.dp).background(Brush.linearGradient(if(dark)listOf(Color(0xFF203E78),Color(0xFF2663A8)) else listOf(Color(0xFFC4E0FF),Color(0xFF8FBEFE))),RoundedCornerShape(22.dp)).padding(horizontal=18.dp,vertical=12.dp)) {
+                CompositionLocalProvider(LocalContentColor provides ink) {
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Text(title,style=MaterialTheme.typography.titleMedium)
-                        TextButton({calendar=true},Modifier.widthIn(max=164.dp),colors=ButtonDefaults.textButtonColors(contentColor=Color.White)){
-                            Text(periodLabel(period),Modifier.background(Color.White.copy(.13f),RoundedCornerShape(12.dp)).padding(10.dp,3.dp),fontSize=13.sp)
+                        TextButton({calendar=true},Modifier.widthIn(max=164.dp),colors=ButtonDefaults.textButtonColors(contentColor=ink)){
+                            Text(periodLabel(period),Modifier.background(Color.White.copy(if(dark).13f else .46f),RoundedCornerShape(12.dp)).padding(10.dp,3.dp),fontSize=13.sp)
                         }
                         if(d.products.count {it.active}<=1)Text(p.full,Modifier.weight(1f),color=hint,fontSize=13.sp,maxLines=2,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                     }
@@ -181,7 +183,7 @@ internal fun Dashboard(go:(String)->Unit,monthClick:(String)->Unit){
                         }
                         GoalRing(ratio)
                     }
-                    HorizontalDivider(Modifier.padding(top=12.dp,bottom=6.dp),color=Color.White.copy(.18f))
+                    HorizontalDivider(Modifier.padding(top=12.dp,bottom=6.dp),color=ink.copy(.18f))
                     Sources(policy,selectedRows,compact=true,open={go(sourcePath("考核"+it,period))})
                 }
             }
@@ -249,15 +251,17 @@ private fun GoalRing(ratio:Float?){
     val progress=remember {androidx.compose.animation.core.Animatable(0f)}
     LaunchedEffect(ratio){progress.animateTo((ratio?:0f).coerceIn(0f,1f),androidx.compose.animation.core.tween(500))}
     val reached=(ratio?:0f)>=1f
-    val ice=if(reached)Color(0xFF86F4BF) else Color(0xFFA3EFFF)
+    val dark=MaterialTheme.colorScheme.background.luminance()<.45f
+    val track=LocalContentColor.current
+    val ice=if(!dark){if(reached)Color(0xFF00604E) else Color(0xFF144A91)}else if(reached)Color(0xFF86F4BF) else Color(0xFFA3EFFF)
     val percent=ratio?.let {java.text.DecimalFormat("0.#").format(it*100)+"%"}?:"未设置"
     Box(Modifier.size(106.dp).testTag("goalRing"),contentAlignment=Alignment.Center){
         Canvas(Modifier.fillMaxSize().padding(6.dp)){
             val stroke=Stroke(9.dp.toPx(),cap=StrokeCap.Round)
-            drawCircle(Color.White.copy(.16f),style=stroke)
+            drawCircle(track.copy(.16f),style=stroke)
             val sweep=progress.value*360f
             if(sweep>0f){
-                drawArc(Brush.linearGradient(listOf(ice,if(reached)Color(0xFF49DFA3) else Color(0xFF53CAFF))),-90f,sweep,false,style=stroke)
+                drawArc(Brush.linearGradient(listOf(ice,if(!dark)ice else if(reached)Color(0xFF49DFA3) else Color(0xFF53CAFF))),-90f,sweep,false,style=stroke)
                 val angle=Math.toRadians(sweep.toDouble())
                 drawCircle(Color(0xFF203E78),3.dp.toPx(),center+Offset(kotlin.math.sin(angle).toFloat(),-kotlin.math.cos(angle).toFloat())*(size.width/2))
             }
@@ -331,3 +335,5 @@ private fun MonthlyLine(data:List<Long>,targets:List<Long?>,year:Int,selected:In
         }}
     }
 }
+
+internal val listRowHeight=74.dp

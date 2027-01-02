@@ -1,5 +1,9 @@
 # Medtrack 代码与账本结构
 
+## 3.6.0 余额调整与档案删除
+
+Room 21 为 BookEntry 新增 adjustment 列。旧数据默认为 0。调整记录使用带符号的分值，个人余额扣除此值，公司支出、兑现统计与付款导出不包含调整。完整备份包含调整。Removal.kt 在事务内重新核对删除范围和金额，按记录 ID 去重，保留历史依赖的终端标识和盘点记录。
+
 ## 3.5.0 读取与计算
 
 SalesDao 使用同一个有效纯销判断条件。以业务键最新一次 SourceChoice 为准，剔除作废记录。导出查询会同时返回未计入的行及状态。Reports.kt 为选中产品组装 ProductRecords，切换时检查产品标识。数据管理只观察计数，产品目录按月和渠道汇总。只有点开所有产品余额才读取其他启用公司结算产品的记录，按产品依次计算，不构建额外的流水明细。
@@ -25,7 +29,7 @@ MedTrackApp 收集数据库变化，在后台构建当前产品的 Desk。DeskSn
 
 OverviewPages.kt 的 SummaryCard 管理卡片尺寸、内边距、圆角和配色。默认字号的基准高度为 208 dp，超长内容和辅助功能大字可扩展。看板本月业绩独立显示。VisualCheckTest 直接比较六个界面组件的实际尺寸。
 
-## Room 20 数据表
+## Room 21 数据表
 
 | 业务范围 | 表 |
 | --- | --- |
@@ -54,6 +58,6 @@ StockProduct 表示某产品开启库存管理，StockLink 保存所选终端，
 | 进货和账本的日期排序 | Purchase(date, created)、BookEntry(date, created) |
 | 实盘日期排序 | StockCount(day) |
 
-[结构文件](../core/database/schemas/com.medtrack.database.MedTrackDatabase/20.json)记录当前实体定义。DatabasePersistenceTest 从历史结构创建带样例数据的数据库，通过 Room 正常打开并核对数据。
+[结构文件](../core/database/schemas/com.medtrack.database.MedTrackDatabase/21.json)记录当前实体定义。DatabasePersistenceTest 从历史结构创建带样例数据的数据库，通过 Room 正常打开并核对数据。
 
-Portable.kt 单独维护备份格式版本。写入格式 19，读取范围为 5 到 19。旧备份省略排序列，按空值恢复。索引由目标数据库建立，无须写入备份。如果以后变更数据列，应同步检查导出表顺序、旧列映射、恢复校验和迁移测试。
+Portable.kt 单独维护备份格式版本。写入格式 20，读取范围为 5 到 20。旧备份省略排序列，按空值恢复。索引由目标数据库建立，无须写入备份。如果以后变更数据列，应同步检查导出表顺序、旧列映射、恢复校验和迁移测试。

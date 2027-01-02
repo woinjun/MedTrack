@@ -152,7 +152,7 @@ fun MedTrackApp(state: MainState, onSave: (AppPreferences) -> Unit, contacts: co
                     "products"->if(sales!=null)Catalog(sales,go,back)
                     "product","productEdit"->if(sales!=null)Profile(sales,id,back)
                     "hospitalBalance","summary"->Balances(route,id,go,back)
-                    "account"->Doctor(id,go,back)
+                    "account"->Doctor(id,go,back,contacts)
                     else->if(sales!=null)Booking(route,id,sales,go,back)
                 }
             }

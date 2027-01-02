@@ -4,7 +4,7 @@
 
 [新增录入面板](screenshots/new-entry.png)按产品开关显示可用操作。手动到账模式下还会显示结算到账。
 
-## 3.5.0 业绩与对账
+## 3.6.0 业绩与对账
 
 | 业绩管理 | 趋势分析 | 个人对账单 |
 | :---: | :---: | :---: |
@@ -16,11 +16,17 @@
 | :---: | :---: | :---: |
 | ![公司结算](screenshots/company.png) | ![兑现](screenshots/balance.png) | ![业务管理](screenshots/business.png) |
 
-## 深海蓝
+## 浅蓝
 
 | 看板 | 纯销 | 兑现 |
 | :---: | :---: | :---: |
-| ![深海蓝看板](screenshots/home.png) | ![纯销](screenshots/sales.png) | ![兑现](screenshots/balance.png) |
+| ![浅蓝看板](screenshots/home.png) | ![纯销](screenshots/sales.png) | ![兑现](screenshots/balance.png) |
+
+## 编辑产品和删除客户
+
+| 公司结算规则 | 产品资料 | 删除客户前核对 |
+| :---: | :---: | :---: |
+| ![编辑产品](screenshots/edit-product.png) | ![展开产品资料](screenshots/product-info.png) | ![清零与保留流水](screenshots/remove-doctor.png) |
 
 ## 设置与概览
 

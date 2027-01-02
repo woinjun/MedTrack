@@ -86,11 +86,10 @@ private fun RowScope.DirectoryFilter(all:String,options:List<Pair<String,String>
 @Composable
 internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryItem>,pick:Boolean,back:()->Unit,add:(()->Unit)?=null,recommend:Boolean=true,select:(String)->Unit){
     var query by rememberSaveable {mutableStateOf("")}
-    var archived by rememberSaveable {mutableStateOf(false)}
     var hospital by rememberSaveable {mutableStateOf("")}
     var department by rememberSaveable {mutableStateOf("")}
     val labels=remember(directory){directory.associate {it.id to it.name}}
-    val pool=remember(people,archived){people.filter {it.archived==archived}}
+    val pool=remember(people){people.filterNot {it.archived}}
     val hospitals=remember(pool,directory){val used=pool.mapNotNull {it.hospital}.toSet();directory.filter {it.id in used}.sortedByDescending {it.active}.map {it.id to it.name}}
     val scope=remember(pool,hospital){pool.filter {hospital=="" || it.hospital==hospital}}
     val departments=remember(scope,labels){scope.mapNotNull {labels[it.department]}.distinct().sorted().map {it to it}}
@@ -112,7 +111,7 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
         }
     }
     val other=remember(matches,frequent){if(frequent.isEmpty())matches else matches.filterNot {it in frequent}}
-    val order=orderFor(if(frequent.isEmpty())matches else frequent+other,com.medtrack.data.OrderList.CUSTOMERS,!pick && !archived && query.isBlank(),{it.id},{it.hospital.orEmpty()})
+    val order=orderFor(if(frequent.isEmpty())matches else frequent+other,com.medtrack.data.OrderList.CUSTOMERS,!pick && query.isBlank(),{it.id},{it.hospital.orEmpty()})
     Page(if(pick)"选择客户" else "客户管理",back,order){
         item {
             ManagementSearch(if(pick)"搜索姓名、医院、科室或手机" else "搜索客户",query,"customerSearch"){query=it}
@@ -121,7 +120,6 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
             DirectoryFilter("全部医院",hospitals,hospital){hospital=it;department=""}
             DirectoryFilter("全部科室",departments,department){department=it}
         }}
-        if(!pick && (archived || people.any {it.archived}))item {Segments(listOf("在册","已删除"),if(archived)1 else 0){archived=it==1;hospital="";department=""}}
         if(add!=null)item {Strip("共 "+matches.size+" 位客户"){Button(add){Icon(Icons.Outlined.Add,null);Text("新增客户")}}}
         else item {Caption("共 "+matches.size+" 位客户")}
         if(matches.isEmpty())item {Text("没有符合条件的客户")}
@@ -132,11 +130,11 @@ internal fun CustomerDirectory(people:List<Customer>,directory:List<DirectoryIte
                 Spacer(Modifier.height(8.dp))
             }
             order.Cell(this,p.id){Card({select(p.id)},Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)){
-                Row(Modifier.fillMaxWidth().padding(14.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
-                    BadgeIcon(DoctorMark,large=true)
+                Row(Modifier.fillMaxWidth().heightIn(min=listRowHeight).padding(horizontal=14.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    BadgeIcon(DoctorMark)
                     Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)){
-                        Text(p.name,fontSize=18.sp,fontWeight=FontWeight.Bold)
-                        val location=listOfNotNull(labels[p.hospital],labels[p.department]).joinToString(" · ")
+                        Text(p.name,fontSize=16.sp,fontWeight=FontWeight.Bold)
+                        val location=listOfNotNull(labels[p.hospital],labels[p.department]).joinToString(" · ").ifBlank {"待关联医院"}
                         if(location.isNotBlank())Text(location,fontSize=14.sp,maxLines=1,overflow=TextOverflow.Ellipsis,color=MaterialTheme.colorScheme.onSurfaceVariant)
                         if(!pick){
                             labels[p.title]?.takeIf {it.isNotBlank()}?.let {Text(it,fontSize=13.sp,color=MaterialTheme.colorScheme.primary)}

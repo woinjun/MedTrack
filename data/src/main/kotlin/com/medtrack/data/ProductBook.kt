@@ -6,8 +6,8 @@ import java.math.RoundingMode
 import java.time.*
 import kotlinx.coroutines.flow.first
 
-data class Position(val due:Long=0,val paid:Long=0,val moved:Long=0) {
-    val left get()=Math.addExact(Math.subtractExact(due,paid),moved)
+data class Position(val due:Long=0,val paid:Long=0,val moved:Long=0,val adjusted:Long=0) {
+    val left get()=Math.subtractExact(Math.addExact(Math.subtractExact(due,paid),moved),adjusted)
 }
 // Quantities are thousandths, prices are cents. Round once per row, including half cents.
 internal fun lineCents(quantity:Long,price:Long):Long {
@@ -19,14 +19,14 @@ internal fun lineCents(quantity:Long,price:Long):Long {
 fun Sale.earned(rates:List<ProductRate>)=unitCents(rates)?.let {lineCents(quantity,it)}
 fun positions(product:String,rows:List<Sale>,rates:List<ProductRate>,entries:List<BookEntry>):Map<String,Position> {
     val result=mutableMapOf<String,Position>()
-    fun add(id:String,d:Long=0,p:Long=0,m:Long=0) {
+    fun add(id:String,d:Long=0,p:Long=0,m:Long=0,a:Long=0) {
         val old=result[id]?:Position()
-        result[id]=Position(Math.addExact(old.due,d),Math.addExact(old.paid,p),Math.addExact(old.moved,m))
+        result[id]=Position(Math.addExact(old.due,d),Math.addExact(old.paid,p),Math.addExact(old.moved,m),Math.addExact(old.adjusted,a))
     }
     for(row in rows)if(row.product==product && !row.voided)add(row.customer,d=row.earned(rates)?:0)
     for(it in entries)if(it.product==product){
         val to=it.recipient
-        if(to==null)add(it.customer,p=it.cents) else {
+        if(it.adjustment)add(it.customer,a=it.cents) else if(to==null)add(it.customer,p=it.cents) else {
             add(it.customer,m=-it.cents)
             add(to,m=it.cents)
         }
@@ -75,6 +75,7 @@ suspend fun SalesRepository.post(entry:BookEntry)=db.withTransaction {
     val dao=db.sales()
     if(dao.entry(entry.id)!=null)return@withTransaction
     LocalDate.parse(entry.date)
+    require(!entry.adjustment)
     require(entry.cents in 1..100000000000000L) {"请填写有效金额"}
     require(dao.product(entry.product)?.active==true && db.contacts().customer(entry.customer)?.archived==false) {"请选择有效产品与客户"}
     val to=entry.recipient

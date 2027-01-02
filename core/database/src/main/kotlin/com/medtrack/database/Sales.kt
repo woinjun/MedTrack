@@ -43,7 +43,8 @@ data class ProductRate(@PrimaryKey val id:String=newId(),val product:String,val 
     ForeignKey(entity=Customer::class,parentColumns=["id"],childColumns=["recipient"])])
 data class BookEntry(@PrimaryKey val id:String=newId(),val product:String,val customer:String,
     val cents:Long,val date:String,val method:String="",val note:String="",val recipient:String?=null,
-    val created:Long=System.currentTimeMillis())
+    val created:Long=System.currentTimeMillis(),
+    @ColumnInfo(defaultValue="0") val adjustment:Boolean=false)
 
 @Entity(primaryKeys=["product","start"],foreignKeys=[
     ForeignKey(entity=Product::class,parentColumns=["id"],childColumns=["product"],onDelete=ForeignKey.CASCADE)])
@@ -88,9 +89,9 @@ interface SalesDao {
     suspend fun doctorSales(product:String,customer:String):List<Sale>
     @Query("SELECT * FROM BookEntry WHERE product=:product AND (customer=:customer OR recipient=:customer)")
     suspend fun doctorBills(product:String,customer:String):List<BookEntry>
-    @Query("SELECT EXISTS(SELECT 1 FROM BookEntry WHERE customer=:customer AND product=:product AND date=:day AND cents=:cents AND recipient IS NULL)")
+    @Query("SELECT EXISTS(SELECT 1 FROM BookEntry WHERE customer=:customer AND product=:product AND date=:day AND cents=:cents AND adjustment=0 AND recipient IS NULL)")
     suspend fun duplicatePayment(customer:String,product:String,day:String,cents:Long):Boolean
-    @Query("SELECT method FROM BookEntry WHERE recipient IS NULL GROUP BY method ORDER BY MAX(date || printf('%020d',created)) DESC")
+    @Query("SELECT method FROM BookEntry WHERE adjustment=0 AND recipient IS NULL GROUP BY method ORDER BY MAX(date || printf('%020d',created)) DESC")
     suspend fun paymentMethods():List<String>
     @Query("SELECT (SELECT COUNT(*) FROM Sale s WHERE "+COUNTED+") AS sales, "+
         "(SELECT COUNT(*) FROM Purchase WHERE counted=1) AS orders, "+
@@ -110,6 +111,15 @@ interface SalesDao {
     @Query("SELECT * FROM Revision WHERE product=:product ORDER BY seq DESC") fun changes(product:String):Flow<List<Revision>>
     @Query("SELECT * FROM Sale WHERE id=:id AND voided=0") suspend fun sale(id:String):Sale?
     @Query("SELECT * FROM Purchase WHERE id=:id") suspend fun purchase(id:String):Purchase?
+    @Query("SELECT s.*, ("+COUNTED+") AS counted FROM Sale s WHERE s.customer IN (:people) OR s.pharmacyId IN (:sites) OR (s.hospital IN (:sites) AND s.outlet IS NULL AND s.channel!='default-5') ORDER BY s.id")
+    suspend fun linkedSales(people:List<String>,sites:List<String>):List<SalesLine>
+    @Query("SELECT * FROM BookEntry WHERE customer IN (:people) OR recipient IN (:people) ORDER BY id")
+    suspend fun linkedBills(people:List<String>):List<BookEntry>
+    @Query("SELECT * FROM Purchase WHERE hospital IN (:sites) ORDER BY id")
+    suspend fun linkedOrders(sites:List<String>):List<Purchase>
+    @Delete suspend fun removeSales(rows:List<Sale>)
+    @Delete suspend fun removeBills(rows:List<BookEntry>)
+    @Delete suspend fun removeOrders(rows:List<Purchase>)
     @Delete suspend fun removeSale(row:Sale)
     @Delete suspend fun removeEntry(row:BookEntry)
     @Delete suspend fun removeOrder(row:Purchase)
@@ -168,7 +178,7 @@ interface SalesDao {
     suspend fun salesExport(from:String,to:String):List<SalesLine>
     @Query("SELECT * FROM Purchase WHERE date BETWEEN :from AND :to ORDER BY date DESC,created DESC")
     suspend fun purchaseExport(from:String,to:String):List<Purchase>
-    @Query("SELECT * FROM BookEntry WHERE date BETWEEN :from AND :to AND (recipient IS NULL)=:payment ORDER BY date DESC,created DESC")
+    @Query("SELECT * FROM BookEntry WHERE date BETWEEN :from AND :to AND adjustment=0 AND (recipient IS NULL)=:payment ORDER BY date DESC,created DESC")
     suspend fun entryExport(from:String,to:String,payment:Boolean):List<BookEntry>
     @Upsert suspend fun save(p:Product)
     @Delete suspend fun remove(p:Product)

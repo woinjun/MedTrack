@@ -67,7 +67,7 @@ internal fun DataScreen(path:String,exchange:Exchange,go:(String)->Unit,back:()-
             val desk=LocalDesk.current
             var reset by remember {mutableStateOf<String?>(null)}
             val records by remember(exchange){exchange.db.sales().recordCounts()}.collectAsState(com.medtrack.database.RecordCounts())
-            val counts="客户 ${desk.people.size} · 产品 ${desk.products.size} · 兑现与转账 ${records.entries} 笔"
+            val counts="客户 ${desk.people.count {!it.archived}} · 产品 ${desk.products.size} · 账款 ${records.entries} 笔"
             reset?.let {raw->AlertDialog({reset=null},title={Text("清空全部业务数据？")},text={Column {
                 Text(counts)
                 Text("将永久删除全部客户、产品、价格、考核规则、库存盘点、进货、销量、兑现、公司结算、转账、旧账、本机恢复点、附件和业务设置，关闭自动备份。保留外观和外部备份。请先备份。")

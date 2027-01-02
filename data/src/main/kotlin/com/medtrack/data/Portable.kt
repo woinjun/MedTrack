@@ -11,7 +11,7 @@ import java.time.*
 import kotlinx.coroutines.flow.first
 
 // Index-only Room migrations do not change the portable row layout.
-private const val BACKUP_VERSION=19
+private const val BACKUP_VERSION=20
 private const val LIMIT=32*1024*1024
 private val magic="MEDTRACK-5-01".toByteArray()
 private val tables=listOf("app_settings","dashboard_widgets","DirectoryItem","Customer","Affiliation",
@@ -125,7 +125,7 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
     }
     suspend fun create(password:String,fingerprint:((String)->Unit)?=null)=db.withTransaction {snapshot(password,fingerprint)}
     private fun loadRows(src:DataInputStream,table:String,write:Boolean,version:Int,terminals:MutableMap<String,Int>) :Int {
-        val names=fields(table).filterNot {version<17 && it=="sortOrder" || version<16 && table=="StockCount" && it in setOf("zeroSince","manual") || version<14 && table=="DirectoryItem" && it=="additionalHospitals" || version<13 && table=="Purchase" && it=="through" || version<12 && table=="PerformanceRule" && it=="paired" || version<11 && table=="Sale" && it=="pharmacyId" || version<10 && table=="Purchase" && it=="unified" || version<9 && table=="Purchase" && it=="restorable" || version<8 && table=="Sale" && it=="outlet" || version<7 && (table=="Product" && it=="glyph" || table=="Sale" && it in listOf("through","lockedPrice"))}
+        val names=fields(table).filterNot {version<20 && table=="BookEntry" && it=="adjustment" || version<17 && it=="sortOrder" || version<16 && table=="StockCount" && it in setOf("zeroSince","manual") || version<14 && table=="DirectoryItem" && it=="additionalHospitals" || version<13 && table=="Purchase" && it=="through" || version<12 && table=="PerformanceRule" && it=="paired" || version<11 && table=="Sale" && it=="pharmacyId" || version<10 && table=="Purchase" && it=="unified" || version<9 && table=="Purchase" && it=="restorable" || version<8 && table=="Sale" && it=="outlet" || version<7 && (table=="Product" && it=="glyph" || table=="Sale" && it in listOf("through","lockedPrice"))}
         require(src.text()==table && src.text()==names.joinToString()) {"备份数据结构不匹配"}
         val count=src.readInt()
         require(count in 0..1000000)
@@ -249,9 +249,10 @@ class Portable(private val db:MedTrackDatabase,private val dir:File) {
             YearMonth.parse(c.getString(0));require(c.getLong(1) in 0..100000000L && c.getInt(2) in 0..1 && c.getInt(3) in 0..1)
         }}
         sql.query("SELECT day,cents FROM CompanyCredit").use {c->while(c.moveToNext()){LocalDate.parse(c.getString(0));require(c.getLong(1) in 1..100000000000000L)}}
-        sql.query("SELECT date,cents,customer,recipient FROM BookEntry").use {c->while(c.moveToNext()){
+        sql.query("SELECT date,cents,customer,recipient,adjustment FROM BookEntry").use {c->while(c.moveToNext()){
             LocalDate.parse(c.getString(0))
-            require(c.getLong(1)>0 && c.getString(2)!=c.getString(3))
+            if(c.getInt(4)==1)require(c.isNull(3) && c.getLong(1)!=0L && c.getLong(1)!=Long.MIN_VALUE)
+            else require(c.getInt(4)==0 && c.getLong(1)>0 && c.getString(2)!=c.getString(3))
         }}
         sql.query("SELECT day,through,lockedPrice FROM Sale").use {c->while(c.moveToNext()){
             if(!c.isNull(1))require(LocalDate.parse(c.getString(0))<=LocalDate.parse(c.getString(1)) && c.getString(0).take(7)==c.getString(1).take(7))

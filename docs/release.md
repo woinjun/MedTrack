@@ -2,13 +2,13 @@
 
 ## 当前状态
 
-3.5.0 使用 com.medtrack.app，versionCode 为 37。正式 APK 沿用本地签名。公开仓库 woinjun/MedTrack 的 Releases 提供安装包和 SHA256SUMS，历史版本可通过 Git 标签查看源代码。
+3.6.0 使用 com.medtrack.app，versionCode 为 38。正式 APK 沿用本地签名。公开仓库 woinjun/MedTrack 的 Releases 提供安装包和 SHA256SUMS，历史版本可通过 Git 标签查看源代码。
 
 正式构建启用 R8 裁剪未使用的依赖。保留 com.medtrack 包内的类、成员、源文件名和行号，关闭混淆与优化。发版前核验签名、DEX 和 Room 生成类，真机重点复测冷启动与覆盖升级。
 
 ## 版本与检查
 
-1. 在 version.properties 写入递增的 versionCode、三段式 versionName 和 stage。CHANGELOG.md 最上面的二级标题应为「版本名-阶段」，例如 3.5.0-stage33。
+1. 在 version.properties 写入递增的 versionCode、三段式 versionName 和 stage。CHANGELOG.md 最上面的二级标题应为「版本名-阶段」，例如 3.6.0-stage34。
 2. 使用 JDK 17、Node 22、Android SDK 35、Build Tools 35.0.0 与项目 Gradle Wrapper。执行以下检查。
 
 ```sh
@@ -41,7 +41,7 @@ node scripts/version.mjs
 
 ## 可选的云端发布流程
 
-1. 获得授权后，从 main 手动触发 Signed release draft，填写与版本文件匹配的标签，例如 v3.5.0。版本回退、已有正式标签或版本不匹配会中止。重新运行请重跑完整工作流。
+1. 获得授权后，从 main 手动触发 Signed release draft，填写与版本文件匹配的标签，例如 v3.6.0。版本回退、已有正式标签或版本不匹配会中止。重新运行请重跑完整工作流。
 2. 构建作业验证并上传未签名 APK 和更新说明，保留 1 天。审批后的签名作业使用独立运行器，通过 Android apksigner 签名并核验证书摘要，生成 SHA256SUMS。签名产物保留 14 天。
 3. 工作流使用 [gh release create --draft](https://cli.github.com/manual/gh_release_create) 生成未发布草稿。核对提交、包名、证书、文件摘要、安装与升级后，另行取得用户明确确认才可发布。不得通过聊天传输密钥。
 4. 版本页内置公开仓库地址。检查更新读取最新正式 Release，草稿不参与更新。

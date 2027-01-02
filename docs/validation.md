@@ -1,3 +1,11 @@
+# Medtrack 3.6.0 验证记录
+
+- testDebugUnitTest、:core:model:test、lintDebug、:app:assembleRelease 通过。183 项测试，0 失败、0 跳过。Lint 0 错误、0 警告。
+- Android 10 和 15 的 Robolectric 测试覆盖旧数据库升级到 Room 21、转账双方、跨产品余额清零、超兑、修改后再确认、备份恢复、手动到账以及医院删除的 8 种勾选组合。旧版兑现流水的金额保持不变，调整标记默认为关闭。
+- 50 万条业务记录的 SQLite 检查通过，单产品纯销口径和全量查询对照一致。示例截图使用模拟数据。
+- 包名 com.medtrack.app，版本码 38。安装包 8503035 字节，签名证书与 3.5.0 一致。已验证对齐、DEX 和关键类。SHA-256 为 7406dde2d37e401ae1c853b0399937454c10e83958b6b8a45e8e0cb6b0418b44。
+- 尚未实测实体手机覆盖升级、第三方 WebDAV 服务或真实用户账本。升级前请保留加密备份。请参阅[真机复测清单](device-acceptance.md)。
+
 # Medtrack 3.5.0 验证记录
 
 - testDebugUnitTest、:core:model:test、lintDebug 与 :app:assembleRelease 均通过。共 177 项测试，0 失败、0 跳过，Lint 0 错误、0 警告。

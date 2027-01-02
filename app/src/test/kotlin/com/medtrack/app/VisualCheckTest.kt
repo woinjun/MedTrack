@@ -79,7 +79,7 @@ class VisualCheckTest {
                     val image=Bitmap.createBitmap(view.width,view.height,Bitmap.Config.ARGB_8888)
                     val canvas=Canvas(image)
                     view.draw(canvas)
-                    if(name=="sales-calendar" || name=="purchase-terminals" || name=="new-entry"){
+                    if(name=="remove-doctor" || name=="sales-calendar" || name=="purchase-terminals" || name=="new-entry"){
                         val dialog=requireNotNull(org.robolectric.shadows.ShadowDialog.getLatestDialog().window).decorView
                         check(dialog.width>0 && dialog.height>0)
                         canvas.drawColor(0x50000000)
@@ -237,17 +237,24 @@ class VisualCheckTest {
                 ui.onNodeWithText(label).performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
                 ui.waitForIdle()
             }
-            tap("林悦");shot("contact-detail");tap("删除");shot("remove-doctor");confirm("确认删除")
-            tap("已删除");tap("林悦");tap("恢复医生");confirm("确认恢复")
-            ui.waitUntil(10000){ui.onNodeWithText("在册").isDisplayed()}
+            tap("林悦");shot("contact-detail");tap("删除");ui.waitUntil(10000){ui.onNodeWithText("确认删除").isDisplayed()};shot("remove-doctor");confirm("确认删除")
+            try {
+                ui.waitUntil(10000){ui.onNodeWithText("新增客户").isDisplayed() && ui.onAllNodesWithText("林悦").fetchSemanticsNodes().isEmpty()}
+            }catch(e:ComposeTimeoutException){throw AssertionError(ui.onAllNodes(isRoot()).fetchSemanticsNodes().indices.joinToString {ui.onAllNodes(isRoot())[it].printToString()},e)}
+            ui.onNodeWithText("已删除").assertDoesNotExist()
             back();tap("产品管理")
             shot("products")
             ui.onNodeWithContentDescription("编辑产品 A").performClick()
             ui.waitForIdle()
             ui.waitUntil(10000){ui.onNodeWithText("编辑产品").isDisplayed()}
+            ui.waitUntil(10000){ui.onNodeWithText("公司结算").isDisplayed()}
+            ui.onNodeWithText("到账方式").assertIsDisplayed()
+            ui.onNodeWithText("结算来源").assertIsDisplayed()
+            shot("edit-product")
+            tap("产品资料 · 盒")
             ui.onNodeWithText("针剂").assertDoesNotExist()
             ui.onNodeWithContentDescription("针剂").assertIsDisplayed()
-            shot("edit-product")
+            shot("product-info")
             ui.onNode(hasScrollToIndexAction(),useUnmergedTree=true).performScrollToNode(hasText("删除产品"))
             tap("删除产品");shot("remove-product");confirm("确认删除")
             ui.waitUntil(10000){ui.onNodeWithText("产品管理").isDisplayed()}

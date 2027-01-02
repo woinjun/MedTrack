@@ -99,8 +99,8 @@ internal fun Sources(rule:PerformanceRule?,rows:List<ActivityRow>,compact:Boolea
                 label.startsWith("医院")->HospitalMark
                 else->Icons.Outlined.Inventory2
             }
-            val ink=if(!compact)markTint(symbol) else if(symbol==HospitalMark)Color(0xFFA3EFFF) else Color.White
-            val background=if(compact)Color.White.copy(.06f) else MaterialTheme.colorScheme.surface.copy(.58f)
+            val ink=if(!compact)markTint(symbol) else LocalContentColor.current
+            val background=if(compact)Color.White.copy(if(LocalContentColor.current==Color.White).06f else .44f) else MaterialTheme.colorScheme.surface.copy(.58f)
             Column(Modifier.weight(1f).clip(MaterialTheme.shapes.small).background(background)
                 .then(if(open!=null)Modifier.heightIn(min=48.dp).clickable {open(label)} else Modifier)
                 .padding(horizontal=9.dp,vertical=6.dp)){

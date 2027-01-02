@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.graphics.Color
@@ -20,11 +21,12 @@ import java.time.*
 import kotlinx.coroutines.*
 
 @Composable
-internal fun ProductPicker(enabled:Boolean=true){
+internal fun ProductPicker(enabled:Boolean=true,compact:Boolean=false){
     val d=LocalDesk.current
     val p=d.current?:return
     var open by remember {mutableStateOf(false)}
-    Line(p.name,p.spec,"",p.symbol){if(enabled)open=true}
+    if(compact)PlanSelector(p.name,p.symbol){if(enabled)open=true}
+    else Line(p.name,p.spec,"",p.symbol){if(enabled)open=true}
     if(open)Sheet("切换产品",{open=false}){
         var search by remember {mutableStateOf("")}
         Input("搜索产品",search){search=it}
@@ -51,12 +53,35 @@ internal fun FundingEditor(r:FundingRule,first:Boolean,price:String,opening:Stri
             Selector("起算月",r.month,Icons.Outlined.DateRange){calendar=true}
             Input("期初余额（元）",opening,change=setOpening)
         }
-        Input("结算价（元 / "+unit+"）",price,decimals=2,change=setPrice)
-        Segments(listOf("自动划入","手动到账"),if(r.manual)1 else 0){change(r.copy(manual=it==1))}
+        val accent=MaterialTheme.colorScheme.primary
+        Surface(shape=MaterialTheme.shapes.medium,color=accent.copy(alpha=.08f)){
+            Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=5.dp),
+                verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+                Text("结算价",Modifier.weight(1f),fontWeight=FontWeight.SemiBold,color=accent)
+                Text("¥",color=accent)
+                TextField(price,{raw->decimalValue(raw.replace('。','.').replace('．','.'),2)?.let(setPrice)},
+                    modifier=Modifier.weight(1.7f).testTag("结算价（元 / "+unit+"）"),
+                    textStyle=MaterialTheme.typography.titleLarge.copy(textAlign=androidx.compose.ui.text.style.TextAlign.End,fontWeight=FontWeight.Bold),
+                    keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Decimal),
+                    singleLine=true,placeholder={Text("结算价")},colors=TextFieldDefaults.colors(
+                        focusedContainerColor=Color.Transparent,unfocusedContainerColor=Color.Transparent,
+                        focusedTextColor=accent,unfocusedTextColor=accent,unfocusedIndicatorColor=accent.copy(.28f)))
+                Text(" / "+unit,Modifier.widthIn(max=68.dp),color=accent)
+            }
+        }
+        Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
+            Text("到账方式",fontWeight=FontWeight.Medium)
+            Box(Modifier.weight(1f)){
+                Segments(listOf("自动划入","手动到账"),if(r.manual)1 else 0){change(r.copy(manual=it==1))}
+            }
+        }
+        HorizontalDivider()
+        Text("结算来源",fontWeight=FontWeight.SemiBold)
         if(mode.purchases){
             SourceRow(false,r.inside){change(r.copy(inside=it))}
             if(mode.channels)SourceRow(true,r.outside){change(r.copy(outside=it))}
         }else Caption("按纯销计算")
+        HorizontalDivider()
         Selector("结算终端",chosen?.let {"已选 "+it.size+" 家"}?:"全部",Icons.Outlined.Store){picker=true}
         if(chosen!=null)TextButton({change(r.copy(terminals=null))}){Text("恢复全部终端")}
     }
@@ -112,7 +137,7 @@ internal fun CompanyPage(repo:SalesRepository,go:(String)->Unit,back:(()->Unit)?
                 Column(Modifier.weight(1f)){MetricLabel("累计支出");Text(displayMoney(book.spent))}
             }
         }}
-        item {Line(if(d.funding==null)"设置结算账户" else "结算设置",d.funding?.let {it.month+" 起 · "+(if(it.manual)"手动到账" else "自动划入")}?:"设置起算月、期初余额与单价","",Icons.Outlined.Tune){go("productEdit/"+p.id)}}
+        if(d.funding==null)item {Caption("请在产品管理中编辑产品，设置公司结算。")}
         if(d.funding!=null){
             item {Paper {
                 Strip("期初余额"){Text(displayMoney(book.opening))}

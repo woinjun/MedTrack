@@ -30,6 +30,7 @@ class DatabasePersistenceTest {
     @Test fun upgradeFrom212KeepsLedger() = upgrade(14)
     @Test fun upgradeFrom220KeepsLedger() = upgrade(15)
     @Test fun upgradeFrom223KeepsTerminalSettingsAndLedger() = upgrade(16)
+    @Test fun upgradeFrom350KeepsBooks() = upgrade(20)
     @Test fun upgradeFrom321KeepsPlans() = upgrade(19)
     @Test fun upgradeFrom300PreservesSortedLedger() = upgrade(18)
     @Test fun upgradeFrom250PreservesUnsortedLedger() = upgrade(17)
@@ -71,6 +72,7 @@ class DatabasePersistenceTest {
                 old.execSQL("INSERT INTO PurchaseExclusion(product,terminal) VALUES('p','h')")
                 old.execSQL("UPDATE StockCount SET manual=1 WHERE terminal='h'")
             }
+            if(version==20)old.execSQL("INSERT INTO BookEntry(id,product,customer,cents,date,method,note,created) VALUES('pay','p','c',12345,'2025-01-01','现金','',1)")
             if(version==10)old.execSQL("UPDATE Sale SET outlet='康宁药店'")
             if(version>=7)old.execSQL("UPDATE Sale SET lockedPrice=8000")
             if(version>=4) {
@@ -84,6 +86,11 @@ class DatabasePersistenceTest {
         }
         val db = Room.databaseBuilder(context, MedTrackDatabase::class.java, file.absolutePath).build()
         try {
+            if(version==20){
+                val entry=requireNotNull(db.sales().entry("pay"))
+                assertEquals(false,entry.adjustment)
+                assertEquals(12345L,entry.cents)
+            }
             if(version>=18)assertEquals(7L,db.contacts().customer("c")?.sortOrder)
             assertEquals(true,db.sales().plans().first().isEmpty())
             assertEquals(AppSettingsEntity(1,"旧空间","DARK"), db.settingsDao().observe().first())
